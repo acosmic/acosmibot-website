@@ -10,6 +10,7 @@ import { riderArt } from './rocket-art.mjs';
 import { flightError, needsReconnect } from './errors.mjs';
 import { DiscordSDK, patchUrlMappings } from '@discord/embedded-app-sdk';
 import { api, refreshBoard, renderBoard, boardReady, currentBoard, setRankedAvailable, setSession, verifiedBest, dailyReset, setDailyPrizes, dailyPrizeHeadline } from './leaderboard.mjs';
+import { dailyOffered, attemptedFromAuth, utcDay } from './daily-lobby.mjs';
 import { createReactionUI } from './reaction-ui.mjs';
 import { predictPlacement, verifiedPlacement, placementCopy } from './placement.mjs';
 import './style.css';
@@ -92,9 +93,12 @@ let finalTarget=0, finalAnim=0, bannerTimer=0;
 const particleCap=()=>reduced?240:600;
 let heatWarning = 0;
 let comboUntil = 0, comboText = '', comboTitle = 'CLOSE CALL', shownCombo = -1, comboTier = '';
-const ENGINE_VERSION='event-horizon-v11';
-// 'standard' or 'daily'. Fly again and R repeat the mode of the last flight.
+const ENGINE_VERSION='event-horizon-v12';
+// 'standard' or 'daily'. Only the Daily button starts a Daily flight; Launch flight,
+// New run and R always start an ordinary flight.
 let flightMode='standard', runMaxCombo=0;
+// The UTC day whose one Daily attempt this pilot has used (null while it is open).
+let dailyAttemptedDay=null;
 // Crash replay re-simulates the verified inputs locally; it never reaches the server.
 let killcam=null;
 const KILLCAM_TICKS=180, KILLCAM_SPEED=.35;
@@ -106,7 +110,8 @@ const boostKeys = new Set(['Space', 'KeyW', 'ArrowUp']);
 let rankedConnected = false;
 let placement = null;
 let casualAvailable = false;
-const launchLabel=()=>casualAvailable?'Launch flight ↗':'Launch ranked run ↗';
+const launchLabel=()=>'Launch flight ↗';
+const dailyAvailable=()=>dailyOffered({ranked:rankedConnected,casual:casualAvailable,watching,attemptedDay:dailyAttemptedDay});
 let discordSdk = null;
 let discordClientId=null,profileBusy=false;
 let connecting = false;
@@ -203,19 +208,23 @@ function abandonTicket(){
   if(old?.runId)void api(`/runs/${encodeURIComponent(old.runId)}/abandon`,{}).catch(()=>{});
 }
 
-// The Daily Challenge needs a ranked server board, so casual and watching modes never show it.
+// Until today's one Daily attempt is used, the lobby and results offer only the Daily
+// button; afterwards only Launch flight. Casual and watching modes never offer it.
 function updateDailyButton(){
-  const show=rankedConnected&&!casualAvailable&&!watching&&['intro','dead'].includes(mode)&&!killcam;
-  setProp('daily-setting','hidden',!show);if(!show)return;
-  const again=mode==='dead'&&flightMode==='daily';
-  $('daily-launch').classList.toggle('back',again);
-  setText('daily-title',again?'Standard ranked run':'Daily Challenge');
-  setText('daily-note',again?'Back to a fresh random flight on the ranked board':`Same course for everyone in this server today · ${dailyReset()}`);
-  setText('daily-prize',dailyPrizeHeadline());setProp('daily-prize','hidden',again);
+  const lobby=['intro','dead'].includes(mode)&&!killcam;
+  const show=lobby&&dailyAvailable();
+  setProp('daily-setting','hidden',!show);
+  setProp('launch','hidden',show);
+  if(!show)return;
+  setText('daily-title','Daily Challenge');
+  setText('daily-note',`Same course for everyone in this server today · One attempt · ${dailyReset()}`);
+  setText('daily-prize',dailyPrizeHeadline());setProp('daily-prize','hidden',false);
 }
+// The Daily button returns at 00:00 UTC without reopening the Activity.
+setInterval(()=>{if(['intro','dead'].includes(mode))updateDailyButton();},30_000);
 function setConnectionState(state, detail = '') {
   $('install-bot').hidden=!['install','casual'].includes(state);
-  if(state!=='ready')$('daily-setting').hidden=true;
+  if(state!=='ready'){$('daily-setting').hidden=true;$('launch').hidden=false;}
   $('connection-retry').textContent=['install','casual'].includes(state)?'Check again':'Retry Discord connection';
   if(state==='casual'){
     $('connection-note').textContent='Play for fun here. For server leaderboards, record posts, and live spectating, ask an admin to add Acosmibot. After installation, choose Check again.';
@@ -225,7 +234,7 @@ function setConnectionState(state, detail = '') {
     $('connection-note').textContent=detail;$('launch').disabled=true;$('launch').textContent='Add Acosmibot to play';
     $('connection-retry').hidden=false;$('leaderboard').hidden=true;return;
   }
-  if (state === 'ready') { $('leaderboard').hidden=false;$('connection-note').textContent=''; $('launch').disabled=false; $('launch').textContent='Launch ranked run ↗'; $('connection-retry').hidden=true; updateDailyButton(); return; }
+  if (state === 'ready') { $('leaderboard').hidden=false;$('connection-note').textContent=''; $('launch').disabled=false; $('launch').textContent=launchLabel(); $('connection-retry').hidden=true; updateDailyButton(); return; }
   if (state === 'external') { $('connection-note').textContent='Launch Event Horizon from Discord to start a flight.'; $('launch').disabled=true; $('launch').textContent='Launch from Discord'; $('connection-retry').hidden=true; return; }
   if (state === 'error') { $('connection-note').textContent=detail || 'Could not verify your Discord session. Retry the connection to rank flights.'; $('launch').disabled=true; $('launch').textContent='Ranked flight unavailable'; $('connection-retry').hidden=false; return; }
   $('connection-note').textContent='Verifying your Discord session and server standings…'; $('launch').disabled=true; $('launch').textContent='Connecting to Discord…';
@@ -261,6 +270,7 @@ async function connectDiscord(approvedAuthorization=null) {
     const auth=await response.json(); if(!auth?.accessToken||(!auth?.sessionToken&&auth.playMode!=='casual'))throw new Error('Discord verification returned an incomplete session.');
     const discordAuth=await discordSdk.commands.authenticate({access_token:auth.accessToken});
     casualAvailable=auth.playMode==='casual';setSession(auth.sessionToken);setRankedAvailable(!casualAvailable);rankedConnected=!casualAvailable;
+    dailyAttemptedDay=attemptedFromAuth(auth.daily);
     setConnectionState(casualAvailable?'casual':'ready');$('load-error').hidden=true;if(!casualAvailable)await refreshBoard();
     if(discordAuth?.scopes?.includes('rpc.activities.write'))presence=new Presence(discordSdk);
     $('live-lobby').hidden=!config.watchEnabled||casualAvailable;
@@ -380,7 +390,7 @@ function syncCombo(){
   const width=`${(remaining*100).toFixed(1)}%`;
   if($('combo-timer-fill').style.width!==width)$('combo-timer-fill').style.width=width;
 }
-async function start(nextMode=flightMode) {
+async function start(nextMode='standard') {
   if(usePixi&&(!gpu||gpu.lost))return;
   if(profileBusy)return;
   if(mode==='preparing')return;
@@ -396,10 +406,17 @@ async function start(nextMode=flightMode) {
   $('launch').textContent='Preparing flight…';
   if(!rankedConnected&&!casualAvailable){mode='intro';setConnectionState('error','Reconnect to Discord before starting a flight.');return;}
   try{
-    flightMode=casualAvailable||nextMode!=='daily'?'standard':'daily';
+    flightMode=casualAvailable||nextMode!=='daily'||!dailyAvailable()?'standard':'daily';
     if(casualAvailable)ticket={casual:true,seed:crypto.getRandomValues(new Uint32Array(1))[0]||1,version:ENGINE_VERSION,maxTicks:36000};
-    else{await boardReady;ticket=await api('/runs',{version:ENGINE_VERSION,...(flightMode==='daily'?{mode:'daily'}:{})});if(!ticket?.runId||ticket.version!==ENGINE_VERSION)throw new Error('The game has updated. Close and reopen the Activity before flying.');}
+    else{
+      await boardReady;ticket=await api('/runs',{version:ENGINE_VERSION,...(flightMode==='daily'?{mode:'daily'}:{})});
+      if(!ticket?.runId||ticket.version!==ENGINE_VERSION)throw new Error('The game has updated. Close and reopen the Activity before flying.');
+      // Starting the Daily uses today's one attempt, even if the flight is left unfinished.
+      if(flightMode==='daily')dailyAttemptedDay=ticket.challengeDate||utcDay();
+    }
   }catch(error){
+    // Another device or an earlier visit already used today's Daily.
+    if(error?.code==='daily_used')dailyAttemptedDay=utcDay();
     abandonTicket();mode='intro';$('load-error').hidden=false;$('load-error').textContent=error.message||'Could not start a ranked flight.';
     if(needsReconnect(error)){rankedConnected=false;setConnectionState('error',$('load-error').textContent);}
     else{setConnectionState('ready');$('retry').disabled=false;$('connection-retry').hidden=error.code!=='active_run_limit';}
@@ -437,8 +454,10 @@ function showOverlay(title,description,action) {
 }
 function pause() {
   if(mode!=='playing'&&mode!=='ready')return;
-  mode='paused'; showOverlay('FLIGHT PAUSED','Take a breath. Your orbit is waiting.','Resume flight');
-  $('results').hidden=true; $('instructions').hidden=false; $('retry').hidden=false;
+  const daily=flightMode==='daily'&&!ticket?.casual;
+  mode='paused'; showOverlay('FLIGHT PAUSED',daily?'Your Daily attempt is still in the air. Leaving this flight forfeits today’s Daily Challenge.':'Take a breath. Your orbit is waiting.','Resume flight');
+  // Restarting a Daily would forfeit it, so a paused Daily offers only Resume or Back to lobby.
+  $('results').hidden=true; $('instructions').hidden=false; $('retry').hidden=daily; $('daily-setting').hidden=true; $('launch').hidden=false;
   $('leaderboard').hidden=!!ticket?.casual;$('back-title').hidden=false;
 }
 function resume() {
@@ -543,7 +562,7 @@ function showPlacement(){
   if(placement===1&&was!==1){sound.play('champion');haptic([40,30,40,30,160],!reduced);}
 }
 function presentResults(){
-  showOverlay(seasonTheme(season).lost,seasonalCopy(run.cause,season),flightMode==='daily'?'Fly the Daily again':'Fly again');
+  showOverlay(seasonTheme(season).lost,seasonalCopy(run.cause,season),flightMode==='daily'?launchLabel():'Fly again');
   showPlacement();
   $('results').hidden=false; $('instructions').hidden=true; $('retry').hidden=true;
   $('leaderboard').hidden=!!ticket?.casual;$('back-title').hidden=false;
@@ -593,9 +612,9 @@ async function submitResult(submission){
   }
 }
 $('resubmit').addEventListener('click',()=>{if(pendingSubmission)void submitResult(pendingSubmission);});
-$('launch').addEventListener('click',()=>mode==='paused'?resume():void start(mode==='dead'?flightMode:'standard'));
-$('retry').addEventListener('click',()=>void start());
-$('daily-launch').addEventListener('click',()=>void start(mode==='dead'&&flightMode==='daily'?'standard':'daily'));
+$('launch').addEventListener('click',()=>mode==='paused'?resume():void start('standard'));
+$('retry').addEventListener('click',()=>void start('standard'));
+$('daily-launch').addEventListener('click',()=>void start('daily'));
 $('crash-replay').addEventListener('click',beginKillcam);
 $('killcam-skip').addEventListener('click',()=>endKillcam(true));
 $('back-title').addEventListener('click',()=>{
@@ -649,7 +668,8 @@ window.addEventListener('keydown',e=>{
   if(e.target?.closest?.('input, textarea'))return;
   if(e.code==='Escape'||e.code==='KeyP') {e.preventDefault();if(!e.repeat){if(mode==='playing'||mode==='ready')pause();else if(mode==='paused')resume();}return;}
   if(killcam&&['Escape','Space','Enter'].includes(e.code)){e.preventDefault();if(!e.repeat)endKillcam(true);return;}
-  if(e.code==='KeyR'&&(mode==='dead'||killcam)&&!e.repeat){e.preventDefault();start();return;}
+  // R never spends the Daily attempt: it flies an ordinary flight once the Daily is used.
+  if(e.code==='KeyR'&&(mode==='dead'||killcam)&&!e.repeat){e.preventDefault();if(!dailyAvailable())start('standard');return;}
   if(e.code==='KeyC'&&mode==='dead'&&!revealPending&&!e.repeat&&!$('crash-replay').hidden){e.preventDefault();beginKillcam();return;}
   if(mode!=='playing'&&mode!=='ready')return;
   if(boostKeys.has(e.code)){e.preventDefault();keys.add(e.code);armFlight();}
@@ -830,7 +850,7 @@ function frame(now) {
       if(replay.length>=ticket.maxTicks){
         if(ticket.casual){finish(true);showOverlay('FLIGHT COMPLETE','Ten-minute flight complete.','Fly again');break;}
         abandonTicket(); mode='intro'; clearInput();
-        showOverlay('FLIGHT LIMIT REACHED','This verified flight reached its replay limit and was not submitted. Start a new ranked flight.','Launch ranked run ↗');
+        showOverlay('FLIGHT LIMIT REACHED','This verified flight reached its replay limit and was not submitted. Start a new flight.',launchLabel());
         $('results').hidden=true;$('instructions').hidden=false;$('retry').hidden=true;$('leaderboard').hidden=false;$('back-title').hidden=false;
         break;
       }
@@ -903,6 +923,6 @@ async function bootRenderer(){
   }
 }
 // Local visual QA only; stripped from production builds.
-if(import.meta.env.DEV)window.__eventHorizonDev={connectLive(options){live?.stop();live=new LiveClient({...options,onMessage:liveMessage,onStatus:setLiveStatus});$('live-lobby').hidden=false;live.start();},fly(){casualAvailable=true;setConnectionState('casual');void start();},banner(){showBanner('NEW PHASE','GRAVITY TIDE','The hole surges · hold altitude','tide');},state:()=>({mode,score:run.score,heat:run.heat,frameMs,stats:gpu?.stats()}),run:()=>run};
+if(import.meta.env.DEV)window.__eventHorizonDev={connectLive(options){live?.stop();live=new LiveClient({...options,onMessage:liveMessage,onStatus:setLiveStatus});$('live-lobby').hidden=false;live.start();},fly(){casualAvailable=true;setConnectionState('casual');void start();},lobby(used=false){rankedConnected=true;casualAvailable=false;dailyAttemptedDay=used?utcDay():null;setConnectionState('ready');},banner(){showBanner('NEW PHASE','GRAVITY TIDE','The hole surges · hold altitude','tide');},state:()=>({mode,score:run.score,heat:run.heat,frameMs,stats:gpu?.stats()}),run:()=>run};
 window.addEventListener('pagehide',event=>{if(event.persisted)return;disposed=true;cancelAnimationFrame(animationFrame);resizeObserver.disconnect();gpu?.destroy();});
 void bootRenderer();

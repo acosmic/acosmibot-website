@@ -7,10 +7,10 @@ import { EventHorizonSettings } from '@/types/features';
 const DAILY_PRIZES = [250_000, 150_000, 100_000, 60_000, 40_000];
 const FULL_PILOTS = 5;
 
-export function validateEventHorizon(value: EventHorizonSettings): string[] {
-  return value.daily_results_enabled && !value.daily_results_channel_id
-    ? ['Choose a channel for Daily Challenge results.']
-    : [];
+// Results are on by default. Without a chosen channel they post where most of that
+// day's Daily pilots launched the game, so no setting here can be invalid.
+export function validateEventHorizon(_value: EventHorizonSettings): string[] {
+  return [];
 }
 
 interface EventHorizonSectionProps {
@@ -27,14 +27,13 @@ const placeStyle: React.CSSProperties = {
 };
 
 export const EventHorizonSection: React.FC<EventHorizonSectionProps> = ({ guildId, value, onChange }) => {
-  const [channelError] = validateEventHorizon(value);
   return (
     <>
       <div className="dashboard-workflow-section">
         <h3 style={{ margin: '0 0 8px', fontSize: 18 }}>Daily Challenge prizes</h3>
         <p className="text-muted small mb-3" style={{ maxWidth: '70ch' }}>
-          Every day everyone in this server flies the same Daily Challenge course. At 00:00 UTC the top {DAILY_PRIZES.length} are
-          paid Acosmicoins to their bank. With fewer than {FULL_PILOTS} pilots, every prize is cut in proportion
+          Every day everyone in this server gets one attempt at the same Daily Challenge course, and each scored flight posts
+          a card in the channel it was launched from. At 00:00 UTC the top {DAILY_PRIZES.length} are paid Acosmicoins to their bank. With fewer than {FULL_PILOTS} pilots, every prize is cut in proportion
           (3 pilots get 3/{FULL_PILOTS} of each prize). Prizes are always on; this setting only controls the results post.
         </p>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(120px, 1fr))', gap: 10 }}>
@@ -52,7 +51,7 @@ export const EventHorizonSection: React.FC<EventHorizonSectionProps> = ({ guildI
         label="Post Daily Challenge results"
         enabled={value.daily_results_enabled}
         onChange={(daily_results_enabled) => onChange({ daily_results_enabled })}
-        description="When the day's prizes are paid, post a results card with the winners and their prizes. Winners are named without being pinged."
+        description="When the day's prizes are paid, post a top 10 results card with each pilot's score and the prizes paid. Pilots are named without being pinged."
       />
 
       <div className="dashboard-workflow-section">
@@ -61,11 +60,11 @@ export const EventHorizonSection: React.FC<EventHorizonSectionProps> = ({ guildI
           value={value.daily_results_channel_id}
           onChange={(daily_results_channel_id) => onChange({ daily_results_channel_id })}
           label="Results channel"
-          placeholder="Choose a text or announcement channel…"
+          placeholder="Where most of the day's pilots launched (default)"
         />
-        {channelError && value.daily_results_enabled && (
-          <div className="invalid-feedback d-block" role="alert">{channelError}</div>
-        )}
+        <p className="text-muted small mt-2 mb-0" style={{ maxWidth: '70ch' }}>
+          Leave this empty to post in the channel most of that day&apos;s Daily pilots launched Event Horizon from.
+        </p>
       </div>
     </>
   );

@@ -78,7 +78,8 @@ export function useGamesConfig(guildId: string) {
           : [],
       },
       event_horizon: {
-        daily_results_enabled: eventHorizon.daily_results_enabled === true,
+        // On unless an admin turned it off (matches the core default).
+        daily_results_enabled: eventHorizon.daily_results_enabled !== false,
         daily_results_channel_id: channelIdOrNull(eventHorizon.daily_results_channel_id),
       },
     };

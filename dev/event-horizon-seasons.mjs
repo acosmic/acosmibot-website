@@ -3,7 +3,7 @@
 const realFetch=window.fetch.bind(window);
 window.fetch=async (input,options)=>{
   const url=String(input);
-  if(url==='/api/event-horizon/config')return new Response(JSON.stringify({enabled:true,watchEnabled:false,seasons:{classic:'playable',halloween:'playable',thanksgiving:'playable',christmas:'playable'},clientId:'preview',version:'event-horizon-v11',dailyPrizes:{amounts:[250000,150000,100000,60000,40000],fullPilots:5}}),{headers:{'Content-Type':'application/json'}});
+  if(url==='/api/event-horizon/config')return new Response(JSON.stringify({enabled:true,watchEnabled:false,seasons:{classic:'playable',halloween:'playable',thanksgiving:'playable',christmas:'playable'},clientId:'preview',version:'event-horizon-v12',dailyPrizes:{amounts:[250000,150000,100000,60000,40000],fullPilots:5}}),{headers:{'Content-Type':'application/json'}});
   if(url.startsWith('/api/event-horizon/'))return new Response(JSON.stringify({error:'Synthetic preview · no server connection'}),{status:503,headers:{'Content-Type':'application/json'}});
   return realFetch(input,options);
 };
@@ -25,3 +25,7 @@ const combos={kind:'combos',scope:'Synthetic preview server',verification:'Previ
 const daily={kind:'daily',challengeDate:'2026-11-06',pilots:2,scope:'Daily Challenge · 2026-11-06',verification:'Same seed for everyone in this server · resets 00:00 UTC',entries:[{playerId:'preview-2',name:'Comet chaser',score:41230,survival:121,maxCombo:18,rank:1},{playerId:'preview-1',name:'Orbit pilot',score:30987,survival:97,maxCombo:9,rank:2}],self:null};
 document.getElementById('board-combos').addEventListener('click',()=>renderBoard(combos));
 document.getElementById('board-daily').addEventListener('click',()=>renderBoard(daily));
+// ?lobby=daily previews the lobby before today's Daily; ?lobby=used after it.
+const lobby=new URLSearchParams(location.search).get('lobby');
+// Runs after the harness's own (failing) Discord connect attempt settles.
+if(lobby)setTimeout(()=>window.__eventHorizonDev.lobby(lobby==='used'),2500);

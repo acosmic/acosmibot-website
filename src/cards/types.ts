@@ -500,3 +500,54 @@ export type LolCardData =
   | LolMatchCardData
   | LolPlayerCardData
   | LolTimelineCardData;
+
+/**
+ * Event Horizon flight card: one scored Daily Challenge flight, or a server
+ * score/combo record from an ordinary flight. Posted by the API to the launch
+ * channel. A Daily flight that also sets a record carries the record flags.
+ */
+export interface EventHorizonFlightCardData {
+  card: 'event-horizon-flight';
+  mode: 'daily' | 'record';
+  playerName: string;
+  /** Discord CDN avatar, or '' for the initial placeholder. */
+  avatarUrl: string;
+  score: number;
+  survivalSeconds: number;
+  maxCombo: number;
+  nearMisses: number;
+  shards: number;
+  serverRecord: boolean;
+  comboRecord: boolean;
+  previousServerRecord: number | null;
+  previousComboRecord: number | null;
+  /** Daily only: YYYY-MM-DD UTC challenge day. */
+  challengeDate?: string;
+  dailyRank?: number | null;
+  dailyPilots?: number | null;
+  /** Set by the renderer from a bundled asset; never accepted from callers. */
+  backgroundImageUrl?: string;
+}
+
+export interface EventHorizonDailyResultsEntry {
+  place: number;
+  name: string;
+  avatarUrl: string;
+  score: number;
+  survivalSeconds: number;
+  maxCombo: number;
+  /** Acosmicoins paid for this place; 0 outside the paid places. */
+  amount: number;
+}
+
+/** End-of-day Daily Challenge top 10 with prizes, posted by the bot. */
+export interface EventHorizonDailyResultsCardData {
+  card: 'event-horizon-daily-results';
+  challengeDate: string;
+  pilots: number;
+  fullPilots: number;
+  totalPaid: number;
+  /** Best first, at most ten. */
+  entries: EventHorizonDailyResultsEntry[];
+  backgroundImageUrl?: string;
+}

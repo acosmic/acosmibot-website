@@ -728,3 +728,62 @@ test('WoW Forever card accepts an optional ruleset and rejects a malformed one',
     global.fetch = originalFetch;
   }
 });
+
+// ---- Event Horizon flight and Daily results cards ----
+function flightPayload(overrides = {}) {
+  return {
+    card: 'event-horizon-flight', mode: 'daily', playerName: 'Pilot', avatarUrl: '', score: 103338, survivalSeconds: 207,
+    maxCombo: 16, nearMisses: 56, shards: 271, serverRecord: false, comboRecord: false, previousServerRecord: null,
+    previousComboRecord: null, challengeDate: '2026-11-30', dailyRank: 2, dailyPilots: 5, ...overrides,
+  };
+}
+
+function resultsPayload(count = 10, overrides = {}) {
+  return {
+    card: 'event-horizon-daily-results', challengeDate: '2026-11-30', pilots: count, fullPilots: 5, totalPaid: 600000,
+    entries: Array.from({ length: count }, (_, i) => ({ place: i + 1, name: `Pilot ${i + 1}`, avatarUrl: '', score: 9000 - i,
+      survivalSeconds: 120, maxCombo: 10, amount: [250000, 150000, 100000, 60000, 40000][i] || 0 })),
+    ...overrides,
+  };
+}
+
+test('Event Horizon Daily and record flight cards render at 1200x675', async () => {
+  for (const payload of [flightPayload(), flightPayload({ serverRecord: true, comboRecord: true, previousServerRecord: 149644, previousComboRecord: 49 }),
+    flightPayload({ mode: 'record', challengeDate: undefined, dailyRank: undefined, dailyPilots: undefined, serverRecord: true, previousServerRecord: 9 })]) {
+    const res = await render(payload);
+    assert.equal(res.status, 200);
+    assert.deepEqual(pngDimensions(res.body), { width: 1200, height: 675 });
+  }
+});
+
+test('Event Horizon results card grows with the number of pilots, up to ten', async () => {
+  const short = await render(resultsPayload(3));
+  const full = await render(resultsPayload(10));
+  assert.equal(short.status, 200);
+  assert.equal(full.status, 200);
+  assert.equal(pngDimensions(short.body).width, 1200);
+  assert.ok(pngDimensions(full.body).height > pngDimensions(short.body).height);
+});
+
+test('Event Horizon cards reject untrusted images, caller artwork and malformed facts', async () => {
+  for (const payload of [
+    flightPayload({ avatarUrl: 'https://evil.example/a.png' }),
+    flightPayload({ avatarUrl: 'http://cdn.discordapp.com/a.png' }),
+    flightPayload({ backgroundImageUrl: 'data:image/png;base64,AAAA' }),
+    flightPayload({ score: -1 }),
+    flightPayload({ score: 1.5 }),
+    flightPayload({ playerName: '' }),
+    flightPayload({ playerName: 'x'.repeat(65) }),
+    flightPayload({ mode: 'weekly' }),
+    flightPayload({ challengeDate: 'today' }),
+    flightPayload({ mode: 'record' }),
+    resultsPayload(0),
+    resultsPayload(11),
+    resultsPayload(3, { entries: resultsPayload(3).entries.map((e, i) => ({ ...e, place: i === 1 ? 5 : e.place })) }),
+    resultsPayload(2, { entries: resultsPayload(2).entries.map((e) => ({ ...e, avatarUrl: 'https://169.254.169.254/x.png' })) }),
+    resultsPayload(2, { fullPilots: 0 }),
+  ]) {
+    const res = await render(payload);
+    assert.equal(res.status, 400, JSON.stringify(payload).slice(0, 120));
+  }
+});
