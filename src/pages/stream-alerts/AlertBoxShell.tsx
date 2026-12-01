@@ -90,6 +90,7 @@ export const AlertBoxShell: React.FC<{
   const alerts = useQuery({ queryKey: alertsKey, queryFn: () => streamAlertsApi.getAlerts(accountId) });
   const settings = useQuery({ queryKey: settingsKey, queryFn: () => streamAlertsApi.getAlertSettings(accountId) });
   const library = useAssets(accountId);
+  const status = useStreamStatus(accountId);
   const assets = useMemo(() => library.data?.assets ?? [], [library.data]);
 
   const [alertDraft, setAlertDraft] = useState<{ kind: StreamAlertType; alert: StreamAlertKindSettings } | null>(null);
@@ -371,7 +372,7 @@ export const AlertBoxShell: React.FC<{
           <TwitchPill account={account} onOpen={() => go({ page: 'connections' })} />
         </div>
         <div className="stream-box__top-row is-link">
-          {isOwner ? <ObsLinkCard account={account} compact /> : (
+          {isOwner ? <ObsLinkCard account={account} compact canvas={savedGeneral.canvas} viewport={status.data?.overlay_viewport ?? null} /> : (
             <p className="stream-accounts__empty stream-box__obs-note">Only {account.owner_username} can see the OBS link.</p>
           )}
           <TestMenu account={account} savedAlert={savedAlert} samples={samples} />

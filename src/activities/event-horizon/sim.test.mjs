@@ -83,7 +83,7 @@ test('late-game crossing generation remains deterministic',()=>{
   assert.deepEqual(a,b);assert.ok(a.stormStarted);
 });
 
-// ---- v11 combos ----
+// ---- v12 combos ----
 import {comboBonus,comboWindow,RAZOR_GAP,CLOSE_GAP} from './sim.mjs';
 // One orbiting hazard about to pass the pilot at the given hull clearance.
 function pass(s,gap,type='rock'){
@@ -113,9 +113,16 @@ test('combos have no cap and add diminishing score',()=>{
   assert.ok(comboBonus(30)-comboBonus(18)<comboBonus(12)-comboBonus(0));
   for(let c=1;c<200;c++)assert.ok(comboBonus(c)>comboBonus(c-1));
 });
-test('the combo window tightens as the chain grows, down to three seconds',()=>{
-  assert.equal(comboWindow(0),6);assert.ok(comboWindow(20)<comboWindow(10));assert.equal(comboWindow(60),3);assert.equal(comboWindow(500),3);
-  const s=createRun(6);pass(s,.07);assert.equal(s.comboClock,comboWindow(1)-DT+DT);
+test('every close call refreshes the same six-second window, however long the chain',()=>{
+  for(const combo of [0,1,12,60,500])assert.equal(comboWindow(combo),6);
+  const s=createRun(6);pass(s,.07);assert.equal(s.comboClock,6-DT+DT);
+  s.combo=80;pass(s,.07);assert.equal(s.comboClock,6-DT+DT);
+});
+test('a rock in the lane beside the shard lane counts as a close call',()=>{
+  // Shard lanes keep rocks at least .12 away: .12 minus a .033 rock leaves .087 of clearance.
+  assert.equal(CLOSE_GAP,.105);
+  assert.deepEqual(pass(createRun(9),.12-.033).find(e=>e.type==='near'),{type:'near',combo:1,grade:'close'});
+  assert.equal(pass(createRun(9),.106).some(e=>e.type==='near'),false);
 });
 test('the instant near-miss bonus grows with the chain',()=>{
   const short=createRun(7),long=createRun(7);

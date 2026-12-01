@@ -5,8 +5,8 @@ import {darkn1deView,SIGHTINGS,SIGHT_SECONDS,ARRIVAL,BREACH,holeTimeOffset,creat
 import {readFile} from 'node:fs/promises';
 import {existsSync} from 'node:fs';
 import {createHash} from 'node:crypto';
-const verifier=new URL('../../../../acosmibot-api/api/game_engines/event_horizon_v11.mjs',import.meta.url);
-test('browser and v11 verifier are byte-identical',{skip:!existsSync(verifier)&&'API sibling checkout not present'},async()=>assert.equal(await readFile(new URL('./sim.mjs',import.meta.url),'utf8'),await readFile(verifier,'utf8')));
+const verifier=new URL('../../../../acosmibot-api/api/game_engines/event_horizon_v12.mjs',import.meta.url);
+test('browser and v12 verifier are byte-identical',{skip:!existsSync(verifier)&&'API sibling checkout not present'},async()=>assert.equal(await readFile(new URL('./sim.mjs',import.meta.url),'utf8'),await readFile(verifier,'utf8')));
 function at(seconds){const s=createRun(42);s.time=seconds-DT;s.tick=Math.round(seconds*60)-1;s.nextWave=s.nextCrosser=1e6;s.stormStarted=true;return s;}
 function safeTick(s,input={}){s.phase=1;s.heat=0;step(s,input);}
 test('sightings are short, silent, cosmetic and never consume RNG',()=>{
@@ -94,10 +94,25 @@ test('all v10 gameplay before four minutes retains the v8 checkpoint',{skip:!exi
  // Frozen from the immutable v8 engine with this exact seed/input fixture.
  assert.equal(createHash('sha256').update(JSON.stringify(checkpoint(await import(v10.href)))).digest('hex'),'ee8925fcdd592e48bb659de911619db5dedd23e6e39357ea850105f4d8a406d1');
 });
-test('v11 changes only scoring and combos before four minutes',{skip:!existsSync(v10)&&'API sibling checkout not present'},async()=>{
+test('v12 changes only scoring and combos before four minutes',{skip:!existsSync(v10)&&'API sibling checkout not present'},async()=>{
  const scoring=['score','combo','comboClock','nearMisses','events'];
  const strip=a=>{for(const key of scoring)delete a[key];return a;};
  assert.deepEqual(strip(checkpoint({createRun,step})),strip(checkpoint(await import(v10.href))));
+});
+const v11=new URL('../../../../acosmibot-api/api/game_engines/event_horizon_v11.mjs',import.meta.url);
+test('v12 flies identically to v11 and only scores more close calls',{skip:!existsSync(v11)&&'API sibling checkout not present'},async()=>{
+ const old=await import(v11.href);
+ for(const seed of [3,42,901]){
+  const a=createRun(seed),b=old.createRun(seed);
+  for(let i=0;i<60*90&&a.alive;i++){
+   // A simple shard-chasing pilot; both engines receive identical controls.
+   const shard=a.objects.filter(o=>o.type==='shard'&&o.angle>0).sort((x,y)=>x.angle-y.angle)[0];
+   const input={boost:a.radius+a.velocity*.25<(shard?.radius??.8),dash:false};
+   step(a,input);old.step(b,input);
+  }
+  for(const key of ['tick','alive','radius','shards'])assert.equal(a[key],b[key],key);
+  assert.ok(a.nearMisses>=b.nearMisses);
+ }
 });
 
 for(const radius of [.55,.65,.85,1.04])test('boss corridors can collect ten shards with normal physics from '+radius,()=>{

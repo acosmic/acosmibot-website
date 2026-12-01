@@ -1,4 +1,4 @@
-// Pure, seeded 60 Hz ranked simulation. Kept byte-identical to the API v11 verifier.
+// Pure, seeded 60 Hz ranked simulation. Kept byte-identical to the API v12 verifier.
 export const DT = 1 / 60;
 export const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 export function createRun(seed = 1) {
@@ -15,10 +15,11 @@ export const isInverted = s => s.darkStage === 1;
 // Combos have no cap. The first 12 stacks keep the original +8% each; later
 // stacks add less and less, so a long chain matters without running away.
 export const comboBonus = combo => combo <= 12 ? combo * .08 : .96 + .3 * (Math.sqrt(combo) - Math.sqrt(12));
-// The chain window tightens as it grows: 6 seconds at zero, 3 seconds from 60 stacks.
-export const comboWindow = combo => Math.max(3, 6 - combo * .05);
+// Every close call refreshes the same 6-second chain window, however long the chain.
+export const comboWindow = () => 6;
 // Clearance between the pilot's hull and a hazard edge. Hulls touch below .028.
-export const RAZOR_GAP = .06, CLOSE_GAP = .085;
+// A rock in the lane beside a shard lane usually counts as a close call.
+export const RAZOR_GAP = .06, CLOSE_GAP = .105;
 function addCombo(s, stacks) { s.combo += stacks; s.comboClock = comboWindow(s.combo); }
 function nearMiss(s, gap, base) {
   const razor = gap < RAZOR_GAP;

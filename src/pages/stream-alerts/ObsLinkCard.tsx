@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { streamAlertsApi, StreamAlertAccount } from '@/api/streamAlerts';
+import { streamAlertsApi, StreamAlertAccount, StreamAlertCanvas } from '@/api/streamAlerts';
 import { plainError } from '@/utils/streamAlertAccounts';
+import { DEFAULT_CANVAS, viewportAdvice } from '@/utils/streamAlertDesigns';
 
 type Notice = { tone: 'ok' | 'error'; text: string };
 
@@ -32,7 +33,12 @@ export const ObsLinkCard: React.FC<{
   account: StreamAlertAccount;
   /** The top bar's form: one row, with the OBS steps folded away. */
   compact?: boolean;
-}> = ({ account, compact = false }) => {
+  /** The account's canvas: the size the browser source should have. */
+  canvas?: StreamAlertCanvas;
+  /** The browser source's window size, as the overlay last reported it. */
+  viewport?: StreamAlertCanvas | null;
+}> = ({ account, compact = false, canvas = DEFAULT_CANVAS, viewport = null }) => {
+  const advice = viewportAdvice(viewport, canvas);
   const [shownUrl, setShownUrl] = useState<string | null>(null);
   const [busy, setBusy] = useState<'show' | 'copy' | 'regenerate' | null>(null);
   const [confirming, setConfirming] = useState(false);
@@ -120,7 +126,7 @@ export const ObsLinkCard: React.FC<{
           <ol>
             <li>In OBS, add a source and choose Browser.</li>
             <li>Paste your link into the URL box.</li>
-            <li>Set Width to 1920 and Height to 1080, then choose OK.</li>
+            <li>Set Width to {canvas.width} and Height to {canvas.height} (your canvas), then choose OK.</li>
           </ol>
         </div>
 
@@ -198,6 +204,8 @@ export const ObsLinkCard: React.FC<{
           {notice.text}
         </p>
       )}
+
+      {advice && <p className={`stream-box__size-advice is-${advice.tone}`} role="status">{advice.text}</p>}
 
       {compact ? (
         <details className="stream-box__obs-help">

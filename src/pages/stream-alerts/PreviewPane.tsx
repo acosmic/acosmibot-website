@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import type { PreviewConfig } from '@/utils/streamAlertBox';
+import { canvasOf, formatSize } from '@/utils/streamAlertDesigns';
 import type { PreviewHandle, PreviewResult } from './previewHandle';
 import './StreamAlertsPanel.css';
 
@@ -182,10 +183,13 @@ export const PreviewPane: React.FC<{
     }, Math.round(FLOOD_MS / (FLOOD_COUNT / 4)));
   };
 
+  // The frame has the canvas shape, so the overlay fills it the way it fills OBS.
+  const canvas = canvasOf(savedConfig?.general);
+
   return (
     <section className="stream-alerts stream-box__preview" aria-label="Overlay preview">
-      <div className="stream-alerts__screen" style={{ '--preview-bg': background } as React.CSSProperties}>
-        <span className="stream-alerts__scene-label">Preview of your stream (1920 × 1080)</span>
+      <div className="stream-alerts__screen" style={{ '--preview-bg': background, aspectRatio: `${canvas.width} / ${canvas.height}` } as React.CSSProperties}>
+        <span className="stream-alerts__scene-label">Preview of your stream ({formatSize(canvas)})</span>
         <span className="stream-alerts__cam">Camera</span>
         <iframe
           ref={frameRef}

@@ -1,10 +1,10 @@
 import React, { useRef } from 'react';
-import type { StreamAlertAnimationNames, StreamAlertAsset, StreamAlertLook, StreamAlertType } from '@/api/streamAlerts';
-import { fontCss, formatLength, insertAtCursor, MAX_TEMPLATE_LENGTH, templateProblem, uploadedFontFamily, variableLabel } from '@/utils/streamAlertDesigns';
+import type { StreamAlertAnimationNames, StreamAlertAsset, StreamAlertCanvas, StreamAlertLook, StreamAlertType } from '@/api/streamAlerts';
+import { chipVariables, DEFAULT_CANVAS, fontCss, formatLength, insertAtCursor, MAX_TEMPLATE_LENGTH, templateProblem, uploadedFontFamily, variableLabel } from '@/utils/streamAlertDesigns';
 import { hasMessage, LAYOUTS, nameLabel, STYLES } from '@/utils/streamAlertBox';
 import { QuickUpload } from './assetUpload';
 import { CustomDesignEditor } from './CustomDesignEditor';
-import { FieldError } from './TextBoxProperties';
+import { FieldError } from './FieldError';
 
 const seconds = (ms: number | null) => (ms === null ? '' : String(Math.round(ms / 100) / 10));
 const toMs = (value: string) => {
@@ -43,10 +43,12 @@ export const LookForm: React.FC<{
   variables: string[];
   names: StreamAlertAnimationNames;
   values: Record<string, string>;
-  /** The problem for a field of this look ("template", "font.family", "custom.texts.0.template"), or null. */
+  /** The problem for a field of this look ("template", "font.family", "custom.layers.0.template"), or null. */
   problem: (field: string) => string | null;
-  focusText?: number | null;
-}> = ({ accountId, idPrefix, kind, look, onChange, mode, assets, assetsLoading, fonts, variables, names, values, problem, focusText }) => {
+  focusLayer?: number | null;
+  /** The account's canvas, for the custom designer. */
+  canvas?: StreamAlertCanvas;
+}> = ({ accountId, idPrefix, kind, look, onChange, mode, assets, assetsLoading, fonts, variables, names, values, problem, focusLayer, canvas = DEFAULT_CANVAS }) => {
   const templateInput = useRef<HTMLInputElement>(null);
   const set = (patch: Partial<StreamAlertLook>) => onChange({ ...look, ...patch });
   const id = (field: string) => fieldId(idPrefix, field);
@@ -152,7 +154,7 @@ export const LookForm: React.FC<{
       )}
 
       {look.style === 'custom' && !defaults && (
-        <SettingsCard title="Custom design" id={id('custom-title')} about="Drag the media and the text boxes on the screen. The text fills in with the sample values beside the preview.">
+        <SettingsCard title="Custom design" id={id('custom-title')} about="Layers of videos, pictures and text at exact pixels of your canvas. Drag them on the stage or type their position. The text fills in with the sample values beside the preview.">
           <CustomDesignEditor
             accountId={accountId}
             kind={kind}
@@ -160,11 +162,13 @@ export const LookForm: React.FC<{
             onChange={(custom) => set({ custom })}
             assets={assets}
             assetsLoading={assetsLoading}
+            canvas={canvas}
             fonts={fonts}
             variables={variables}
+            names={names}
             values={values}
             problem={(field) => problem(field ? `custom.${field}` : 'custom')}
-            focusText={focusText}
+            focusLayer={focusLayer}
           />
         </SettingsCard>
       )}
@@ -242,7 +246,7 @@ export const LookForm: React.FC<{
                 />
               </label>
               <div className="stream-props__chips" role="group" aria-label="Add a variable where the cursor is">
-                {variables.map((name) => (
+                {chipVariables(variables).map((name) => (
                   <button
                     key={name}
                     type="button"

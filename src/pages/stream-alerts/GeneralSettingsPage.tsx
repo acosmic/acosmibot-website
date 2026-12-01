@@ -16,8 +16,9 @@ import {
   normalizeGeneral,
   validateGeneral,
 } from '@/utils/streamAlertBox';
+import { CANVAS_LIMITS, CANVAS_PRESETS, formatSize } from '@/utils/streamAlertDesigns';
 import { SettingsCard } from './LookForm';
-import { FieldError } from './TextBoxProperties';
+import { FieldError } from './FieldError';
 
 const PROFANITY_MODES: { value: StreamAlertProfanityMode; label: string }[] = [
   { value: 'off', label: 'Off' },
@@ -101,6 +102,7 @@ export const GeneralSettingsPage: React.FC<{
   const [triedSave, setTriedSave] = useState(false);
   const [serverProblem, setServerProblem] = useState<FieldProblem | null>(null);
   const [notice, setNotice] = useState<PageNotice | null>(null);
+  const [customCanvas, setCustomCanvas] = useState(false);
   const localProblems = useMemo(() => validateGeneral(general), [general]);
   const problemAt = (field: string) => {
     if (serverProblem?.field === field) return serverProblem.error;
@@ -136,6 +138,8 @@ export const GeneralSettingsPage: React.FC<{
     );
   }
 
+  const isCustomCanvas = customCanvas || !CANVAS_PRESETS.some((preset) => preset.width === general.canvas.width && preset.height === general.canvas.height);
+
   const number = (group: 'minimums' | 'message_minimums', kind: string, label: string, unit: string) => {
     const field = `${group}.${kind}`;
     const value = (general[group] as Record<string, number>)[kind];
@@ -166,6 +170,60 @@ export const GeneralSettingsPage: React.FC<{
         <p>These rules apply to every alert. Safe Mode and pause are in the live controls at the top.</p>
       </header>
       <div className="stream-box__settings is-single">
+        <SettingsCard
+          title="Canvas"
+          id="stream-general-canvas-title"
+          about="The size of your stream in OBS. Alerts are placed in these pixels, and uploads are converted up to this size."
+        >
+          <p className="stream-props__hint">Match OBS → Settings → Video → Base (Canvas) Resolution.</p>
+          <div className="stream-box__choices" role="radiogroup" aria-labelledby="stream-general-canvas-title">
+            {CANVAS_PRESETS.map((preset) => {
+              const current = !isCustomCanvas && general.canvas.width === preset.width && general.canvas.height === preset.height;
+              return (
+                <label key={preset.label} className={`stream-box__choice ${current ? 'is-current' : ''}`}>
+                  <input
+                    type="radio"
+                    name="stream-general-canvas"
+                    value={preset.label}
+                    checked={current}
+                    onChange={() => { setCustomCanvas(false); change({ ...general, canvas: { width: preset.width, height: preset.height } }); }}
+                  />
+                  <span><strong>{formatSize(preset)}</strong><small>{preset.label}</small></span>
+                </label>
+              );
+            })}
+            <label className={`stream-box__choice ${isCustomCanvas ? 'is-current' : ''}`}>
+              <input type="radio" name="stream-general-canvas" value="custom" checked={isCustomCanvas} onChange={() => setCustomCanvas(true)} />
+              <span><strong>Custom</strong><small>Any size you type</small></span>
+            </label>
+          </div>
+          {isCustomCanvas && (
+            <div className="stream-box__grid">
+              {(['width', 'height'] as const).map((side) => (
+                <label key={side} className="stream-props__field">
+                  <span>{side === 'width' ? 'Width' : 'Height'} (pixels)</span>
+                  <input
+                    className="form-control"
+                    type="number"
+                    inputMode="numeric"
+                    min={side === 'width' ? CANVAS_LIMITS.minWidth : CANVAS_LIMITS.minHeight}
+                    max={side === 'width' ? CANVAS_LIMITS.maxWidth : CANVAS_LIMITS.maxHeight}
+                    step={2}
+                    value={Number.isFinite(general.canvas[side]) ? general.canvas[side] : ''}
+                    aria-invalid={Boolean(problemAt('canvas'))}
+                    aria-describedby={problemAt('canvas') ? 'stream-general-canvas' : undefined}
+                    onChange={(event) => change({ ...general, canvas: { ...general.canvas, [side]: wholeInput(event.target.value) } })}
+                  />
+                </label>
+              ))}
+            </div>
+          )}
+          <FieldError id="stream-general-canvas" text={problemAt('canvas')} />
+          <p className="stream-props__hint">
+            Saved designs keep working after a change: OBS scales them to the new size. Upload a video again to get it at a bigger size.
+          </p>
+        </SettingsCard>
+
         <SettingsCard title="Profanity filter" id="stream-general-profanity-title" about="Words are matched whole, in any case, also when spelled with numbers or symbols (such as 5h1t).">
           <label className="stream-props__field">
             <span>When a bad word shows up</span>

@@ -101,10 +101,18 @@ test('a missing alert reads as on and classic; an old phase 4 design reads as th
   assert.equal(plain.enabled, true);
   assert.equal(plain.look.style, 'classic');
   assert.deepEqual(plain.variations, []);
-  assert.equal(plain.look.template, '{name} is now following!');
+  // New looks use the kind's name alias; the defaults look (no kind) keeps {name}.
+  assert.equal(plain.look.template, '{follower} is now following!');
+  assert.equal(normalizeAlert(undefined, 'hypetrain').look.template, 'Hype train level {level}!');
+  assert.equal(defaultLook().template, '{name} is now following!');
   const legacy = normalizeAlert(undefined, 'raid', { video: null, image: 13, sound: null, duration_ms: 5000, x: 960, y: 540, scale: 0.75, volume: 0.8, texts: [] });
   assert.equal(legacy.look.style, 'custom');
-  assert.equal(legacy.look.custom?.image, 13);
+  assert.equal(legacy.look.custom?.version, 2);
+  assert.deepEqual(legacy.look.custom?.layers.map((layer) => layer.type === 'media' && layer.image), [13]);
+  // A saved v2 custom look keeps its layers through normalising.
+  const saved = normalizeLook({ style: 'custom', custom: { version: 2, canvas: { width: 3840, height: 2160 }, duration_ms: null, layers: [{ id: 'l_0000abcd', type: 'media', video: 12, x: 121, y: 0, w: 1758, h: 2160 }] } }, 'follow');
+  assert.deepEqual(saved.custom?.canvas, { width: 3840, height: 2160 });
+  assert.equal(saved.custom?.layers[0].id, 'l_0000abcd');
   // Partial looks are filled with the defaults, in a fixed order.
   const partial = normalizeLook({ style: 'preset', font: { color: '#ff0000' }, sound: 14 }, 'cheer');
   assert.equal(partial.font.color, '#ff0000');
@@ -293,4 +301,48 @@ test('animation names come from the API when it sends them', () => {
   assert.ok(animationNames(null).show.includes('glitch'));
   assert.deepEqual(animationNames({ show: ['none', 'fade'] }).show, ['none', 'fade']);
   assert.ok(animationNames({ show: [] }).show.includes('pop'));
+});
+
+test('General settings carry the canvas: default 1920 x 1080, checked like the API, and passed to the preview', () => {
+  assert.deepEqual(defaultGeneral().canvas, { width: 1920, height: 1080 });
+  assert.deepEqual(normalizeGeneral({}).canvas, { width: 1920, height: 1080 });
+  const uhd = normalizeGeneral({ canvas: { width: 3840, height: 2160 } });
+  assert.deepEqual(uhd.canvas, { width: 3840, height: 2160 });
+  assert.deepEqual(generalSettingsPart(uhd).canvas, { width: 3840, height: 2160 }, 'saved with General settings');
+  assert.equal(sameGeneralSettings(uhd, normalizeGeneral({})), false);
+  assert.deepEqual(validateGeneral(uhd), []);
+  assert.deepEqual(validateGeneral({ ...uhd, canvas: { width: 3841, height: 2160 } }), [
+    { field: 'canvas', error: 'The canvas must be between 640 × 360 and 7680 × 4320, in even numbers.' },
+  ]);
+  assert.deepEqual(validateGeneral({ ...uhd, canvas: { width: Number.NaN, height: 2160 } }).map((item) => item.field), ['canvas']);
+  // The overlay reads config.general.canvas, for saved settings and drafts alike.
+  const saved = savedPreviewConfig({}, uhd);
+  assert.deepEqual((saved.general as typeof uhd).canvas, { width: 3840, height: 2160 });
+  const draft = draftPreviewConfig({ saved, kind: 'follow', draft: normalizeAlert(undefined, 'follow'), variation: null, assets: library });
+  assert.deepEqual((draft.config.general as typeof uhd).canvas, { width: 3840, height: 2160 });
+});
+
+test('a custom draft previews as a resolved v2 design, and says so when one of its files is not ready', () => {
+  const custom = {
+    version: 2, canvas: { width: 1920, height: 1080 }, duration_ms: null, sound: null, sound_volume: 0.8,
+    layers: [
+      { id: 'l_00000000', type: 'media', video: 12, x: 560, y: 240, w: 800, h: 600, show: 'fade', hide: 'fade' },
+      { id: 'l_00000001', type: 'text', template: '{follower} is here', x: 0, y: 0, w: 800, h: 120, font: 'asset:15', size: 64, intro: 'fade', loop: 'none', outro: 'fade' },
+    ],
+  };
+  const draft = normalizeAlert({ look: { style: 'custom', custom } }, 'follow');
+  assert.deepEqual(validateAlert(draft, 'follow', { assets: library }), []);
+  const built = draftPreviewConfig({ saved: savedPreviewConfig({}, null), kind: 'follow', draft, variation: null, assets: library });
+  assert.equal(built.problem, null);
+  const look = built.config.alerts.follow!.look;
+  assert.equal(look.style, 'custom');
+  assert.equal(look.custom?.version, 2);
+  assert.equal((look.custom?.layers[0] as { video: { url: string } }).video.url, 'https://media.test/12');
+  assert.equal((look.custom?.layers[1] as { font: string }).font, 'acosmic-font-15');
+  // A layer's file still converting: the preview says so instead of playing without it.
+  const waiting = normalizeAlert({ look: { style: 'custom', custom: { ...custom, layers: [{ ...custom.layers[0], video: 16 }, custom.layers[1]] } } }, 'follow');
+  assert.match(draftPreviewConfig({ saved: savedPreviewConfig({}, null), kind: 'follow', draft: waiting, variation: null, assets: library }).problem ?? '', /not ready/);
+  // Field paths of custom layers carry the look prefix.
+  const broken = normalizeAlert({ look: { style: 'custom', custom: { ...custom, layers: [custom.layers[0], { ...custom.layers[1], template: '{bits}' }] } } }, 'follow');
+  assert.deepEqual(validateAlert(broken, 'follow', { assets: library }).map((item) => item.field), ['look.custom.layers.1.template']);
 });

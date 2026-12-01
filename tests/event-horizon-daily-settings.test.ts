@@ -31,3 +31,10 @@ test('Event Horizon results settings save with the Games page but outside its ma
   assert.ok(page.indexOf('title="Keno"') < page.indexOf('title="Event Horizon"'));
   assert.ok(page.lastIndexOf("pointerEvents: masterOff") < page.indexOf('title="Event Horizon"'));
 });
+
+test('Daily results default on and need no channel (the launch channel is the fallback)', async () => {
+  const hook = await read('../src/features/games/useGamesConfig.ts');
+  const section = await read('../src/features/games/EventHorizonSection.tsx');
+  assert.match(hook, /daily_results_enabled: eventHorizon\.daily_results_enabled !== false,/);
+  assert.doesNotMatch(section, /Choose a channel for Daily Challenge results/);
+});

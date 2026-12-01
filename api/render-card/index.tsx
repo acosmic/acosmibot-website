@@ -6,8 +6,9 @@
  * -> resvg-wasm (PNG). This is the canonical image the Discord bot fetches.
  *
  * One endpoint serves every card type: `card: 'weather'`, `card: 'wow-profile'`,
- * `card: 'wow-gear'`, `card: 'wow-talents'`, `card: 'wow-professions'` and
- * `card: 'ai-status'` select their components, while
+ * `card: 'wow-gear'`, `card: 'wow-talents'`, `card: 'wow-professions'`,
+ * `card: 'ai-status'`, `card: 'event-horizon-flight'` and
+ * `card: 'event-horizon-daily-results'` select their components, while
  * anything else falls through to the rank card. That keeps a single
  * CARD_RENDER_URL / RENDER_SHARED_SECRET pair in production.
  *
@@ -56,11 +57,21 @@ import {
   CARD_WIDTH as AI_STATUS_WIDTH,
   CARD_HEIGHT as AI_STATUS_HEIGHT,
 } from '../../src/cards/AIStatusCard';
+import {
+  EventHorizonDailyResultsCard,
+  EventHorizonFlightCard,
+  FLIGHT_CARD_HEIGHT,
+  FLIGHT_CARD_WIDTH,
+  RESULTS_CARD_WIDTH,
+  resultsCardHeight,
+} from '../../src/cards/EventHorizonCards';
 import { isValidLolCard, renderLolPng } from './lol';
 export { isAllowedDataDragonAssetUrl, LOL_RENDER_LIMITS } from './lol';
 export { compactLolText } from '../../src/cards/LolCards';
 import type {
   AIStatusCardData,
+  EventHorizonDailyResultsCardData,
+  EventHorizonFlightCardData,
   LolCardData,
   RankCardData,
   WeatherCardData,
@@ -119,6 +130,16 @@ async function loadAIStatusAssets(): Promise<{ frameImageUrl: string; logoImageU
     };
   }
   return aiStatusAssetsCache;
+}
+
+// Event Horizon key art, bundled beside the function like the AI status frame.
+let eventHorizonArtCache: string | null = null;
+async function loadEventHorizonArt(): Promise<string> {
+  if (eventHorizonArtCache === null) {
+    const art = await readFile(join(__dirname, 'assets', 'event-horizon-key-art.jpg'));
+    eventHorizonArtCache = `data:image/jpeg;base64,${art.toString('base64')}`;
+  }
+  return eventHorizonArtCache;
 }
 
 // SSRF guard: each card may fetch only its purpose-specific CDN over HTTPS.
@@ -802,6 +823,91 @@ function isValidAIStatus(data: unknown): data is AIStatusCardData {
   );
 }
 
+const isCount = (value: unknown, max = 0xffffffff): value is number =>
+  typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= max;
+const isBoundedText = (value: unknown, max: number): value is string =>
+  typeof value === 'string' && value.length <= max;
+const isChallengeDate = (value: unknown): value is string =>
+  typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value);
+const isAvatarSource = (value: unknown): value is string =>
+  typeof value === 'string' && value.length <= 2048
+  && (value === '' || isAllowedImageUrl(value, ALLOWED_AVATAR_HOSTS));
+const isOptionalCount = (value: unknown) => value === null || value === undefined || isCount(value);
+
+export function isValidEventHorizonFlight(data: unknown): data is EventHorizonFlightCardData {
+  if (!data || typeof data !== 'object') return false;
+  const d = data as Record<string, unknown>;
+  const daily = d.mode === 'daily';
+  return (
+    d.card === 'event-horizon-flight'
+    && (d.mode === 'daily' || d.mode === 'record')
+    && isBoundedText(d.playerName, 64) && d.playerName.trim() !== ''
+    && isAvatarSource(d.avatarUrl)
+    && isCount(d.score) && isCount(d.survivalSeconds, 36_000) && isCount(d.maxCombo)
+    && isCount(d.nearMisses) && isCount(d.shards)
+    && typeof d.serverRecord === 'boolean' && typeof d.comboRecord === 'boolean'
+    && isOptionalCount(d.previousServerRecord) && isOptionalCount(d.previousComboRecord)
+    && (daily ? isChallengeDate(d.challengeDate) : d.challengeDate === undefined)
+    && isOptionalCount(d.dailyRank) && isOptionalCount(d.dailyPilots)
+    && d.backgroundImageUrl === undefined
+  );
+}
+
+export function isValidEventHorizonDailyResults(data: unknown): data is EventHorizonDailyResultsCardData {
+  if (!data || typeof data !== 'object') return false;
+  const d = data as Record<string, unknown>;
+  return (
+    d.card === 'event-horizon-daily-results'
+    && isChallengeDate(d.challengeDate)
+    && isCount(d.pilots) && isCount(d.fullPilots, 100) && d.fullPilots > 0 && isCount(d.totalPaid, Number.MAX_SAFE_INTEGER)
+    && Array.isArray(d.entries) && d.entries.length >= 1 && d.entries.length <= 10
+    && d.entries.every((entry, index) => {
+      if (!entry || typeof entry !== 'object') return false;
+      const e = entry as Record<string, unknown>;
+      return (
+        e.place === index + 1
+        && isBoundedText(e.name, 64) && e.name.trim() !== ''
+        && isAvatarSource(e.avatarUrl)
+        && isCount(e.score) && isCount(e.survivalSeconds, 36_000) && isCount(e.maxCombo)
+        && isCount(e.amount, Number.MAX_SAFE_INTEGER)
+      );
+    })
+    && d.backgroundImageUrl === undefined
+  );
+}
+
+async function renderEventHorizonFlightPng(data: EventHorizonFlightCardData): Promise<Buffer> {
+  const [avatarUrl, backgroundImageUrl] = await Promise.all([
+    data.avatarUrl ? imageToDataUri(data.avatarUrl).catch(() => '') : Promise.resolve(''),
+    loadEventHorizonArt().catch(() => ''),
+  ]);
+  const fonts = await loadFonts();
+  const svg = await satori(<EventHorizonFlightCard data={{ ...data, avatarUrl, backgroundImageUrl }} />, {
+    width: FLIGHT_CARD_WIDTH,
+    height: FLIGHT_CARD_HEIGHT,
+    fonts,
+  });
+  return svgToPng(svg, FLIGHT_CARD_WIDTH);
+}
+
+async function renderEventHorizonDailyResultsPng(data: EventHorizonDailyResultsCardData): Promise<Buffer> {
+  // Avatars are fetched once per distinct allowlisted URL; a failure shows the initial.
+  const sources = [...new Set(data.entries.map((entry) => entry.avatarUrl).filter(Boolean))];
+  const inlined = new Map(await Promise.all(
+    sources.map(async (url) => [url, await imageToDataUri(url).catch(() => '')] as const),
+  ));
+  const backgroundImageUrl = await loadEventHorizonArt().catch(() => '');
+  const entries = data.entries.map((entry) => ({ ...entry, avatarUrl: inlined.get(entry.avatarUrl) ?? '' }));
+  const height = resultsCardHeight(entries.length);
+  const fonts = await loadFonts();
+  const svg = await satori(<EventHorizonDailyResultsCard data={{ ...data, entries, backgroundImageUrl }} />, {
+    width: RESULTS_CARD_WIDTH,
+    height,
+    fonts,
+  });
+  return svgToPng(svg, RESULTS_CARD_WIDTH);
+}
+
 function secretsMatch(provided: unknown, expected: string): boolean {
   if (typeof provided !== 'string') return false;
   const a = Buffer.from(provided);
@@ -854,6 +960,31 @@ export async function run(context: any, req: any): Promise<void> {
       // The payload carries public Riot IDs. Never log it or a renderer error,
       // which may include a string from the SVG tree.
       context.log?.error?.('League card render failed');
+      context.res = { status: 500, body: 'Render failed' };
+    }
+    return;
+  }
+
+  if (wowCard === 'event-horizon-flight' || wowCard === 'event-horizon-daily-results') {
+    const flight = wowCard === 'event-horizon-flight';
+    const valid = flight ? isValidEventHorizonFlight(data) : isValidEventHorizonDailyResults(data);
+    if (!valid) {
+      context.res = { status: 400, body: flight ? 'Invalid Event Horizon flight card payload' : 'Invalid Event Horizon results card payload' };
+      return;
+    }
+    try {
+      const png = flight
+        ? await renderEventHorizonFlightPng(data as EventHorizonFlightCardData)
+        : await renderEventHorizonDailyResultsPng(data as EventHorizonDailyResultsCardData);
+      context.res = {
+        status: 200,
+        headers: { 'Content-Type': 'image/png', 'Cache-Control': 'no-store' },
+        body: png,
+        isRaw: true,
+      };
+    } catch {
+      // Payloads carry Discord names; never log them or renderer errors.
+      context.log?.error?.(`${String(wowCard)} card render failed`);
       context.res = { status: 500, body: 'Render failed' };
     }
     return;
