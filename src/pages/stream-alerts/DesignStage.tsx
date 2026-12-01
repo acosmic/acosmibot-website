@@ -1,100 +1,125 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import type { StreamAlertAsset, StreamAlertDesign, StreamAlertDesignText } from '@/api/streamAlerts';
+import type { StreamAlertAsset, StreamAlertDesign, StreamAlertLayer, StreamAlertTextLayer } from '@/api/streamAlerts';
 import {
   arrowStep,
-  boxVisibleAt,
-  fillTemplate,
   fontCss,
   formatLength,
-  mediaRect,
-  moveBox,
-  moveMedia,
-  resizeBox,
-  screenToBoxFraction,
+  formatSize,
+  layerVisibleAt,
+  mediaNaturalSize,
+  moveLayer,
+  resizeLayer,
   screenToStage,
   shrinkToFit,
-  STAGE_HEIGHT,
-  STAGE_WIDTH,
   stageScaleFor,
+  templateParts,
   timelinePercent,
 } from '@/utils/streamAlertDesigns';
 
-/** One colour per text box, used on the stage outline and its timeline markers. */
-export const BOX_COLOURS = ['#22d3ee', '#f472b6', '#fbbf24', '#4ade80'];
+/** One colour per layer position, used on the stage outline, the layer list and the timeline markers. */
+export const LAYER_COLOURS = ['#22d3ee', '#f472b6', '#fbbf24', '#4ade80', '#a78bfa', '#fb923c', '#38bdf8', '#f87171', '#34d399', '#e879f9', '#facc15', '#60a5fa'];
+export const layerColour = (index: number) => LAYER_COLOURS[index % LAYER_COLOURS.length];
 
-type Zoom = 'fit' | 0.5 | 1;
+export type Zoom = 'fit' | 0.5 | 1;
 const ZOOMS: { value: Zoom; label: string }[] = [
   { value: 'fit', label: 'Fit' },
   { value: 0.5, label: '50%' },
   { value: 1, label: '100%' },
 ];
 
-type Drag = { what: 'media' | 'move' | 'resize'; index: number; pointerId: number; startX: number; startY: number; start: StreamAlertDesign };
+type Drag = { what: 'move' | 'resize'; id: string; pointerId: number; startX: number; startY: number; start: StreamAlertLayer };
 
-/** The text of one box, in the box's font, made smaller until it fits when the box says so. */
-const BoxText: React.FC<{ text: StreamAlertDesignText; content: string; scale: number; fontsVersion: number }> = ({ text, content, scale, fontsVersion }) => {
+/** The file a media layer shows, from the library. */
+export const layerAsset = (layer: StreamAlertLayer, assets: readonly StreamAlertAsset[]) => (
+  layer.type === 'media' ? assets.find((asset) => asset.id === (layer.video ?? layer.image)) ?? null : null
+);
+
+/** Width over height that resizing keeps: the file's own shape while Lock ratio is on, else none. */
+export function layerRatio(layer: StreamAlertLayer, assets: readonly StreamAlertAsset[]): number | null {
+  if (layer.type !== 'media' || !layer.keep_ratio) return null;
+  const asset = layerAsset(layer, assets);
+  const { width, height } = asset ? mediaNaturalSize(asset) : { width: layer.w, height: layer.h };
+  return width > 0 && height > 0 ? width / height : null;
+}
+
+const rgba = (hex: string, alpha: number) => {
+  const match = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(hex);
+  if (!match) return `rgba(0, 0, 0, ${alpha})`;
+  return `rgba(${parseInt(match[1], 16)}, ${parseInt(match[2], 16)}, ${parseInt(match[3], 16)}, ${alpha})`;
+};
+
+/** A text layer's words, its placeholders in the highlight colour, made smaller until they fit when the layer says so. */
+const LayerText: React.FC<{ layer: StreamAlertTextLayer; values: Record<string, string>; fontsVersion: number }> = ({ layer, values, fontsVersion }) => {
   const ref = useRef<HTMLDivElement>(null);
-  const base = text.size * scale;
+  const parts = templateParts(layer.template, values);
+  const content = parts.map((part) => part.text).join('');
   useLayoutEffect(() => {
     const element = ref.current;
     const box = element?.parentElement;
     if (!element || !box) return;
-    if (text.fit !== 'shrink') {
-      element.style.fontSize = `${base}px`;
+    if (layer.fit !== 'shrink') {
+      element.style.fontSize = `${layer.size}px`;
       return;
     }
+    // Inside the padded area: a background box keeps its padding around the text.
+    const style = getComputedStyle(box);
+    const room = box.clientHeight - parseFloat(style.paddingTop || '0') - parseFloat(style.paddingBottom || '0');
     const fits = (size: number) => {
       element.style.fontSize = `${size}px`;
-      return element.scrollWidth <= element.clientWidth + 1 && element.offsetHeight <= box.clientHeight + 1;
+      return element.scrollWidth <= element.clientWidth + 1 && element.offsetHeight <= room + 1;
     };
-    element.style.fontSize = `${shrinkToFit(base, fits, 4)}px`;
-  }, [base, content, text.fit, text.font, text.weight, text.italic, text.w, text.h, fontsVersion]);
+    element.style.fontSize = `${shrinkToFit(layer.size, fits, 4)}px`;
+  }, [layer.size, content, layer.fit, layer.font, layer.weight, layer.italic, layer.w, layer.h, layer.outline.width, layer.background, fontsVersion]);
 
+  const stroke = layer.outline.width > 0 ? { WebkitTextStroke: `${layer.outline.width * 2}px ${layer.outline.color}`, paintOrder: 'stroke fill' } : {};
   return (
     <div
       ref={ref}
       className="stream-stage__text"
       style={{
-        fontFamily: fontCss(text.font),
-        fontWeight: text.weight,
-        fontStyle: text.italic ? 'italic' : 'normal',
-        color: text.color,
-        textAlign: text.align,
-        textShadow: text.shadow ? `0 ${2 * scale}px ${8 * scale}px rgba(0, 0, 0, 0.75)` : 'none',
-      }}
+        fontFamily: fontCss(layer.font),
+        fontWeight: layer.weight,
+        fontStyle: layer.italic ? 'italic' : 'normal',
+        color: layer.color,
+        textAlign: layer.align,
+        textShadow: layer.shadow ? '0 0.04em 0.12em rgba(0, 0, 0, 0.75)' : 'none',
+        ...stroke,
+      } as React.CSSProperties}
     >
-      {content}
+      {parts.map((part, index) => (part.variable ? <span key={index} style={{ color: layer.highlight }}>{part.text}</span> : <React.Fragment key={index}>{part.text}</React.Fragment>))}
     </div>
   );
 };
 
 /**
- * The 1920x1080 screen scaled to fit, with the alert's media placed on it and its text boxes
- * drawn over the media, plus the timeline under it. Everything here is in stage pixels; the
- * whole screen is drawn at full size and scaled down, so text wraps as it will in OBS.
+ * The design's canvas scaled to fit (or zoomed), with every layer drawn at its canvas pixels in
+ * list order, plus the timeline under it. Everything here is in canvas pixels: the whole canvas
+ * is drawn at full size and scaled down, so text wraps as it will in OBS.
  */
 export const DesignStage: React.FC<{
   design: StreamAlertDesign;
-  /** The video or picture the design uses, when it is ready. */
-  media: StreamAlertAsset | null;
+  assets: StreamAlertAsset[];
   /** How long the alert lasts, in ms. */
   length: number;
   time: number;
   onTime: (ms: number) => void;
   /** Sample text for each variable. */
   values: Record<string, string>;
-  selected: number | null;
-  onSelect: (index: number | null) => void;
+  selected: string | null;
+  onSelect: (id: string | null) => void;
+  /** Layers hidden while editing (the eye in the layer list). */
+  hidden: readonly string[];
   onChange: (next: StreamAlertDesign) => void;
   fontsVersion: number;
-}> = ({ design, media, length, time, onTime, values, selected, onSelect, onChange, fontsVersion }) => {
+}> = ({ design, assets, length, time, onTime, values, selected, onSelect, hidden, onChange, fontsVersion }) => {
   const outer = useRef<HTMLDivElement>(null);
-  const video = useRef<HTMLVideoElement>(null);
+  const videos = useRef(new Map<string, HTMLVideoElement>());
   const drag = useRef<Drag | null>(null);
   const [width, setWidth] = useState(0);
   const [zoom, setZoom] = useState<Zoom>('fit');
   const [playing, setPlaying] = useState(false);
   const clock = useRef<{ frame: number | null; startedAt: number; from: number }>({ frame: null, startedAt: 0, from: 0 });
+  const { canvas } = design;
 
   useLayoutEffect(() => {
     const element = outer.current;
@@ -106,119 +131,103 @@ export const DesignStage: React.FC<{
     return () => observer.disconnect();
   }, []);
 
-  const scale = zoom === 'fit' ? stageScaleFor(width) : zoom;
-  const rect = mediaRect(design, media);
-  const isVideo = media?.kind === 'video';
+  const scale = zoom === 'fit' ? stageScaleFor(width, canvas.width) : zoom;
+  const selectedLayer = design.layers.find((layer) => layer.id === selected) ?? null;
 
-  // Zoomed in, the stage box shows the alert rather than the top left corner of the screen.
+  // Zoomed in, the stage box shows the selected layer (or the middle) rather than the top left corner.
   useLayoutEffect(() => {
     const element = outer.current;
     if (!element || zoom === 'fit') return;
-    element.scrollLeft = Math.max(0, (rect.left + rect.width / 2) * scale - element.clientWidth / 2);
-    element.scrollTop = Math.max(0, (rect.top + rect.height / 2) * scale - element.clientHeight / 2);
+    const focus = selectedLayer ?? { x: 0, y: 0, w: canvas.width, h: canvas.height };
+    element.scrollLeft = Math.max(0, (focus.x + focus.w / 2) * scale - element.clientWidth / 2);
+    element.scrollTop = Math.max(0, (focus.y + focus.h / 2) * scale - element.clientHeight / 2);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [zoom]);
 
-  // The stage shows the real video frame at the scrubber's time.
-  useEffect(() => {
-    const element = video.current;
-    if (!element || playing) return;
-    const target = time / 1000;
-    if (Math.abs(element.currentTime - target) > 0.02) {
-      try { element.currentTime = target; } catch { /* not seekable yet */ }
+  /** Each video shows its own frame for the time: a layer's video starts when the layer appears. */
+  const syncVideos = useCallback((ms: number, running: boolean) => {
+    for (const layer of design.layers) {
+      if (layer.type !== 'media' || layer.video === null) continue;
+      const element = videos.current.get(layer.id);
+      if (!element) continue;
+      const target = Math.max(0, (ms - layer.appear_ms) / 1000);
+      const shown = layerVisibleAt(layer, ms);
+      if (running && shown) {
+        if (Math.abs(element.currentTime - target) > 0.3) {
+          try { element.currentTime = target; } catch { /* not seekable yet */ }
+        }
+        if (element.paused) element.play().catch(() => { /* muted autoplay can still be refused */ });
+      } else {
+        if (!element.paused) element.pause();
+        if (Math.abs(element.currentTime - target) > 0.02) {
+          try { element.currentTime = target; } catch { /* not seekable yet */ }
+        }
+      }
     }
-  }, [time, playing, media?.url]);
+  }, [design.layers]);
+
+  useEffect(() => { if (!playing) syncVideos(time, false); }, [time, playing, syncVideos]);
 
   const stopClock = useCallback(() => {
     if (clock.current.frame !== null) cancelAnimationFrame(clock.current.frame);
     clock.current.frame = null;
   }, []);
   useEffect(() => () => stopClock(), [stopClock]);
-  useEffect(() => { stopClock(); setPlaying(false); video.current?.pause(); }, [media?.url, stopClock]);
 
+  const pause = () => {
+    stopClock();
+    setPlaying(false);
+    for (const element of videos.current.values()) element.pause();
+  };
   const play = () => {
     const from = time >= length ? 0 : time;
     clock.current = { frame: null, startedAt: performance.now(), from };
     setPlaying(true);
-    if (isVideo && video.current) {
-      const element = video.current;
-      element.currentTime = from / 1000;
-      element.play().catch(() => setPlaying(false));
-      const tick = () => {
-        onTime(Math.min(length, Math.round(element.currentTime * 1000)));
-        if (element.ended || element.paused) { setPlaying(false); clock.current.frame = null; return; }
-        clock.current.frame = requestAnimationFrame(tick);
-      };
-      clock.current.frame = requestAnimationFrame(tick);
-      return;
-    }
     const tick = () => {
       const now = Math.min(length, clock.current.from + (performance.now() - clock.current.startedAt));
       onTime(Math.round(now));
-      if (now >= length) { setPlaying(false); clock.current.frame = null; return; }
+      syncVideos(now, true);
+      if (now >= length) { pause(); return; }
       clock.current.frame = requestAnimationFrame(tick);
     };
     clock.current.frame = requestAnimationFrame(tick);
   };
-  const pause = () => {
-    stopClock();
-    video.current?.pause();
-    setPlaying(false);
-  };
 
-  const startDrag = (event: React.PointerEvent, what: Drag['what'], index = -1) => {
+  const replaceLayer = (base: StreamAlertDesign, layer: StreamAlertLayer) => onChange({ ...base, layers: base.layers.map((item) => (item.id === layer.id ? layer : item)) });
+
+  const startDrag = (event: React.PointerEvent, what: Drag['what'], layer: StreamAlertLayer) => {
     if (event.button !== 0) return;
     event.preventDefault();
     event.stopPropagation();
     (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
     (event.currentTarget as HTMLElement).focus({ preventScroll: true });
-    if (what !== 'media') onSelect(index);
-    drag.current = { what, index, pointerId: event.pointerId, startX: event.clientX, startY: event.clientY, start: design };
+    onSelect(layer.id);
+    drag.current = { what, id: layer.id, pointerId: event.pointerId, startX: event.clientX, startY: event.clientY, start: layer };
   };
-
   const onPointerMove = (event: React.PointerEvent) => {
     const current = drag.current;
     if (!current || current.pointerId !== event.pointerId) return;
-    const dx = event.clientX - current.startX;
-    const dy = event.clientY - current.startY;
-    if (current.what === 'media') {
-      const next = moveMedia(current.start, screenToStage(dx, scale), screenToStage(dy, scale));
-      onChange({ ...current.start, ...next });
-      return;
-    }
-    const startBox = current.start.texts[current.index];
-    if (!startBox) return;
-    const fraction = screenToBoxFraction(dx, dy, scale, mediaRect(current.start, media));
-    const box = current.what === 'move' ? moveBox(startBox, fraction.dx, fraction.dy) : resizeBox(startBox, fraction.dx, fraction.dy);
-    onChange({ ...current.start, texts: current.start.texts.map((item, index) => (index === current.index ? box : item)) });
+    const dx = screenToStage(event.clientX - current.startX, scale);
+    const dy = screenToStage(event.clientY - current.startY, scale);
+    const next = current.what === 'move' ? moveLayer(current.start, dx, dy) : resizeLayer(current.start, dx, dy, layerRatio(current.start, assets));
+    replaceLayer(design, next);
   };
   const endDrag = (event: React.PointerEvent) => {
     if (drag.current?.pointerId === event.pointerId) drag.current = null;
   };
 
-  const keyMedia = (event: React.KeyboardEvent) => {
+  const keyLayer = (event: React.KeyboardEvent, layer: StreamAlertLayer, what: Drag['what']) => {
+    if (event.key === 'Escape') { onSelect(null); return; }
     const step = arrowStep(event.key, event.shiftKey, event.altKey);
     if (!step) return;
     event.preventDefault();
-    onChange({ ...design, ...moveMedia(design, step.dx, step.dy) });
-  };
-  const keyBox = (event: React.KeyboardEvent, index: number, what: 'move' | 'resize') => {
-    if (event.key === 'Escape') { onSelect(null); return; }
-    const step = arrowStep(event.key, event.shiftKey, false);
-    if (!step) return;
-    event.preventDefault();
     event.stopPropagation();
-    // 10 px steps become 1% of the media; Shift makes them 5%.
-    const dx = step.dx / 1000;
-    const dy = step.dy / 1000;
-    const box = design.texts[index];
-    const next = what === 'move' ? moveBox(box, dx, dy) : resizeBox(box, dx, dy);
-    onChange({ ...design, texts: design.texts.map((item, i) => (i === index ? next : item)) });
+    replaceLayer(design, what === 'move' ? moveLayer(layer, step.dx, step.dy) : resizeLayer(layer, step.dx, step.dy, layerRatio(layer, assets)));
   };
 
-  const markers = design.texts.flatMap((text, index) => [
-    { key: `a${index}`, index, ms: text.appear_ms, kind: 'appear' as const },
-    ...(text.disappear_ms === null ? [] : [{ key: `d${index}`, index, ms: text.disappear_ms, kind: 'disappear' as const }]),
+  const markers = design.layers.flatMap((layer, index) => [
+    { key: `a${layer.id}`, index, id: layer.id, ms: layer.appear_ms, kind: 'appear' as const },
+    ...(layer.disappear_ms === null ? [] : [{ key: `d${layer.id}`, index, id: layer.id, ms: layer.disappear_ms, kind: 'disappear' as const }]),
   ]);
 
   return (
@@ -234,74 +243,78 @@ export const DesignStage: React.FC<{
         </div>
       </div>
       <div className="stream-stage__outer" ref={outer}>
-        <div className="stream-stage__sizer" style={{ width: STAGE_WIDTH * scale, height: STAGE_HEIGHT * scale }}>
+        <div className="stream-stage__sizer" style={{ width: canvas.width * scale, height: canvas.height * scale }}>
           <div
             className="stream-stage__world"
-            style={{ width: STAGE_WIDTH, height: STAGE_HEIGHT, transform: `scale(${scale})`, '--stage-scale': scale || 1 } as React.CSSProperties}
+            style={{ width: canvas.width, height: canvas.height, transform: `scale(${scale})`, '--stage-scale': scale || 1 } as React.CSSProperties}
             onPointerMove={onPointerMove}
             onPointerUp={endDrag}
             onPointerCancel={endDrag}
             onPointerDown={(event) => { if (event.target === event.currentTarget) onSelect(null); }}
           >
-            <span className="stream-stage__label">Your stream (1920 × 1080)</span>
-            {media?.url ? (
-              <div
-                className="stream-stage__media"
-                style={{ left: rect.left, top: rect.top, width: rect.width, height: rect.height }}
-                tabIndex={0}
-                role="group"
-                aria-label={`The alert, centred at ${design.x}, ${design.y}. Drag it, or use the arrow keys to move it. Shift moves further, Alt moves 1 pixel.`}
-                onPointerDown={(event) => startDrag(event, 'media')}
-                onKeyDown={keyMedia}
-              >
-                {isVideo ? (
-                  <video ref={video} src={media.url} muted playsInline preload="auto" aria-hidden="true" onEnded={() => setPlaying(false)} />
-                ) : (
-                  <img src={media.url} alt="" draggable={false} />
-                )}
-                {design.texts.map((text, index) => {
-                  const visible = boxVisibleAt(text, time);
-                  const isSelected = selected === index;
-                  if (!visible && !isSelected) return null;
-                  return (
-                    <div
-                      key={index}
-                      className={`stream-stage__box${isSelected ? ' is-selected' : ''}${visible ? '' : ' is-hidden'}`}
-                      style={{ left: `${text.x * 100}%`, top: `${text.y * 100}%`, width: `${text.w * 100}%`, height: `${text.h * 100}%`, '--box-colour': BOX_COLOURS[index] } as React.CSSProperties}
+            <span className="stream-stage__label">Your stream ({formatSize(canvas)})</span>
+            {design.layers.length === 0 && <p className="stream-stage__empty">No layers yet. Add text or a video or picture.</p>}
+            {design.layers.map((layer, index) => {
+              if (hidden.includes(layer.id)) return null;
+              const visible = layerVisibleAt(layer, time) && time < length;
+              const isSelected = selected === layer.id;
+              if (!visible && !isSelected) return null;
+              const asset = layerAsset(layer, assets);
+              const ready = asset && asset.status === 'ready' && asset.url ? asset : null;
+              const name = layer.type === 'text' ? 'Text' : layer.video !== null ? 'Video' : 'Picture';
+              const background: React.CSSProperties = layer.type === 'text' && layer.background
+                ? { background: rgba(layer.background.color, layer.background.opacity), padding: layer.background.padding, borderRadius: layer.background.radius }
+                : {};
+              return (
+                <div
+                  key={layer.id}
+                  className={`stream-stage__layer is-${layer.type}${isSelected ? ' is-selected' : ''}${visible ? '' : ' is-hidden'}`}
+                  style={{ left: layer.x, top: layer.y, width: layer.w, height: layer.h, '--box-colour': layerColour(index), ...(visible ? background : {}) } as React.CSSProperties}
+                  tabIndex={0}
+                  role="group"
+                  aria-label={`Layer ${index + 1}, ${name.toLowerCase()}, at ${Math.round(layer.x)}, ${Math.round(layer.y)}${visible ? '' : ', not shown at this time'}. Drag it, or use the arrow keys to move it. Shift moves further, Alt moves 1 pixel.`}
+                  onPointerDown={(event) => startDrag(event, 'move', layer)}
+                  onKeyDown={(event) => keyLayer(event, layer, 'move')}
+                  onFocus={() => onSelect(layer.id)}
+                >
+                  {!visible && <span className="stream-stage__hidden-note">Not shown at this time</span>}
+                  {visible && layer.type === 'text' && <LayerText layer={layer} values={values} fontsVersion={fontsVersion} />}
+                  {visible && layer.type === 'media' && (ready ? (
+                    layer.video !== null ? (
+                      <video
+                        ref={(element) => { if (element) videos.current.set(layer.id, element); else videos.current.delete(layer.id); }}
+                        src={ready.url ?? undefined}
+                        muted
+                        playsInline
+                        preload="auto"
+                        aria-hidden="true"
+                        style={{ objectFit: layer.keep_ratio ? 'contain' : 'fill' }}
+                        onLoadedData={() => syncVideos(time, playing)}
+                      />
+                    ) : (
+                      <img src={ready.url ?? undefined} alt="" draggable={false} style={{ objectFit: layer.keep_ratio ? 'contain' : 'fill' }} />
+                    )
+                  ) : <span className="stream-stage__hidden-note">This file is not ready, so it cannot be shown here.</span>)}
+                  <span className="stream-stage__tag" aria-hidden="true">{index + 1}</span>
+                  {isSelected && (
+                    <span
+                      className="stream-stage__handle"
                       tabIndex={0}
-                      role="group"
-                      aria-label={`Text ${index + 1}${visible ? '' : ', not shown at this time'}. Drag it, or use the arrow keys to move it.`}
-                      onPointerDown={(event) => startDrag(event, 'move', index)}
-                      onKeyDown={(event) => keyBox(event, index, 'move')}
-                      onFocus={() => onSelect(index)}
-                    >
-                      {visible
-                        ? <BoxText text={text} content={fillTemplate(text.template, values)} scale={design.scale} fontsVersion={fontsVersion} />
-                        : <span className="stream-stage__hidden-note">Not shown at this time</span>}
-                      <span className="stream-stage__tag" aria-hidden="true">{index + 1}</span>
-                      {isSelected && (
-                        <span
-                          className="stream-stage__handle"
-                          tabIndex={0}
-                          role="button"
-                          aria-label={`Resize text ${index + 1}. Use the arrow keys to make it wider, narrower, taller or shorter.`}
-                          onPointerDown={(event) => startDrag(event, 'resize', index)}
-                          onKeyDown={(event) => keyBox(event, index, 'resize')}
-                        />
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-            ) : (
-              <p className="stream-stage__empty">The file for this alert is not ready, so it cannot be shown here.</p>
-            )}
+                      role="button"
+                      aria-label={`Resize layer ${index + 1}. Use the arrow keys to make it wider, narrower, taller or shorter.`}
+                      onPointerDown={(event) => startDrag(event, 'resize', layer)}
+                      onKeyDown={(event) => keyLayer(event, layer, 'resize')}
+                    />
+                  )}
+                </div>
+              );
+            })}
           </div>
         </div>
       </div>
 
       <div className="stream-timeline">
-        <button type="button" onClick={playing ? pause : play} disabled={!media?.url || length <= 0}>
+        <button type="button" onClick={playing ? pause : play} disabled={length <= 0}>
           {playing ? 'Pause' : 'Play'}
         </button>
         <div className="stream-timeline__track">
@@ -319,9 +332,9 @@ export const DesignStage: React.FC<{
             {markers.map((marker) => (
               <span
                 key={marker.key}
-                className={`stream-timeline__marker is-${marker.kind}${selected === marker.index ? ' is-selected' : ''}`}
-                style={{ left: `${timelinePercent(marker.ms, length)}%`, '--box-colour': BOX_COLOURS[marker.index] } as React.CSSProperties}
-                title={`Text ${marker.index + 1} ${marker.kind === 'appear' ? 'appears' : 'disappears'} at ${formatLength(marker.ms)}`}
+                className={`stream-timeline__marker is-${marker.kind}${selected === marker.id ? ' is-selected' : ''}`}
+                style={{ left: `${timelinePercent(marker.ms, length)}%`, '--box-colour': layerColour(marker.index) } as React.CSSProperties}
+                title={`Layer ${marker.index + 1} ${marker.kind === 'appear' ? 'appears' : 'disappears'} at ${formatLength(marker.ms)}`}
               >
                 {marker.index + 1}
               </span>
@@ -331,7 +344,7 @@ export const DesignStage: React.FC<{
         <span className="stream-timeline__time">{formatLength(time)} / {formatLength(length)}</span>
       </div>
       <p className="stream-stage__hint">
-        The stage plays without sound. Markers under the timeline show when each text appears (solid) and disappears (outlined).
+        The stage plays without sound. Markers under the timeline show when each layer appears (solid) and disappears (outlined).
       </p>
     </div>
   );

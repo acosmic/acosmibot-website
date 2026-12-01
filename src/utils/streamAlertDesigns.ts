@@ -1,15 +1,22 @@
 /**
  * Pure helpers for the media library and the alert designer: which variables each alert kind
- * may use, template checks, sample values, the stage and text box maths, and the resolved
- * design the preview overlay gets. Nothing here touches the page, so it is unit tested as is.
+ * may use (with its name alias), template checks, sample values, the canvas, the layer maths,
+ * version 1 to version 2 conversion, and the resolved design the preview overlay gets. Nothing
+ * here touches the page, so it is unit tested as is.
  */
 import type {
   StreamAlertAsset,
   StreamAlertAssetKind,
+  StreamAlertCanvas,
   StreamAlertDesign,
   StreamAlertDesignText,
+  StreamAlertDesignV1,
+  StreamAlertLayer,
   StreamAlertMediaFacts,
+  StreamAlertMediaLayer,
   StreamAlertResolvedDesign,
+  StreamAlertResolvedMediaLayer,
+  StreamAlertTextLayer,
   StreamAlertTier,
   StreamAlertType,
 } from '../api/streamAlerts';
@@ -20,9 +27,6 @@ export const designsQueryKey = (accountId: number) => ['stream-alerts', accountI
 
 /* ---- Alert kinds, variables and fonts ---- */
 
-export const STAGE_WIDTH = 1920;
-export const STAGE_HEIGHT = 1080;
-export const MAX_TEXTS = 4;
 export const MAX_TEMPLATE_LENGTH = 200;
 
 export const DESIGN_KINDS: StreamAlertType[] = ['follow', 'sub', 'resub', 'gift', 'cheer', 'raid', 'hypetrain', 'donation'];
@@ -38,23 +42,43 @@ export const KIND_LABELS: Record<StreamAlertType, string> = {
   hypetrain: 'Hype train',
 };
 
-export type TemplateVariable = 'name' | 'amount' | 'message' | 'tier' | 'months' | 'count' | 'bits' | 'viewers' | 'level';
+/** Each kind's own word for the viewer's name. It means exactly {name}; a hype train has none. */
+export const KIND_ALIAS: Record<StreamAlertType, string | null> = {
+  follow: 'follower',
+  sub: 'subscriber',
+  resub: 'subscriber',
+  gift: 'gifter',
+  cheer: 'cheerer',
+  raid: 'raider',
+  donation: 'donor',
+  hypetrain: null,
+};
+export const ALIAS_NAMES = ['follower', 'subscriber', 'gifter', 'cheerer', 'raider', 'donor'] as const;
 
-/** The variables a template may use, per alert kind. Anything else is refused by the API. */
+export type TemplateVariable =
+  | 'name' | (typeof ALIAS_NAMES)[number] | 'amount' | 'message' | 'tier' | 'months' | 'count' | 'bits' | 'viewers' | 'level';
+
+/** The variables a template may use, per alert kind, in the API's order: {name}, the alias, then the rest. */
 export const KIND_VARIABLES: Record<StreamAlertType, TemplateVariable[]> = {
-  follow: ['name'],
-  donation: ['name', 'amount', 'message'],
-  sub: ['name', 'tier'],
-  resub: ['name', 'months', 'tier', 'message'],
-  gift: ['name', 'count', 'tier'],
-  cheer: ['name', 'bits', 'message'],
-  raid: ['name', 'viewers'],
+  follow: ['name', 'follower'],
+  donation: ['name', 'donor', 'amount', 'message'],
+  sub: ['name', 'subscriber', 'tier'],
+  resub: ['name', 'subscriber', 'months', 'tier', 'message'],
+  gift: ['name', 'gifter', 'count', 'tier'],
+  cheer: ['name', 'cheerer', 'bits', 'message'],
+  raid: ['name', 'raider', 'viewers'],
   hypetrain: ['name', 'level'],
 };
 
 /** What each variable is, in the words the page uses. */
 export const VARIABLE_LABELS: Record<TemplateVariable, string> = {
   name: 'Name',
+  follower: "Follower's name",
+  subscriber: "Subscriber's name",
+  gifter: "Gifter's name",
+  cheerer: "Cheerer's name",
+  raider: "Raider's name",
+  donor: "Donor's name",
   amount: 'Amount',
   message: 'Message',
   tier: 'Sub tier',
@@ -63,6 +87,18 @@ export const VARIABLE_LABELS: Record<TemplateVariable, string> = {
   bits: 'Bits',
   viewers: 'Raiders',
   level: 'Level',
+};
+
+/** The message a new look or design starts with: the kind's alias, never a bare {name}. */
+export const KIND_TEMPLATES: Record<StreamAlertType, string> = {
+  follow: '{follower} is now following!',
+  sub: '{subscriber} just subscribed!',
+  resub: '{subscriber} resubscribed for {months} months!',
+  gift: '{gifter} gifted {count} subs!',
+  cheer: '{cheerer} cheered {bits} bits!',
+  raid: '{raider} is raiding with {viewers} viewers!',
+  hypetrain: 'Hype train level {level}!',
+  donation: '{donor} donated {amount}!',
 };
 
 /** The Google Fonts every part of stream alerts knows (API, overlay and this page). */
@@ -104,7 +140,7 @@ export function fontAssetId(font: string): number | null {
   return match ? Number(match[1]) : null;
 }
 
-/** The CSS font-family for a text box's font. */
+/** The CSS font-family for a text layer's font. */
 export function fontCss(font: string): string {
   const id = fontAssetId(font);
   if (id !== null) return `"${uploadedFontFamily(id)}", sans-serif`;
@@ -116,12 +152,18 @@ const bareVariable = (value: string) => value.trim().replace(/^\{/, '').replace(
 
 /**
  * The variables a kind may use: the API's list when it sent one, else the fixed table.
- * `name` is always first.
+ * `name` is always first; the rest keep their order.
  */
 export function variablesFor(kind: StreamAlertType, fromApi?: readonly string[] | null): string[] {
   const list = fromApi && fromApi.length > 0 ? fromApi.map(bareVariable).filter(Boolean) : KIND_VARIABLES[kind] ?? ['name'];
   const unique = [...new Set(list)];
   return ['name', ...unique.filter((name) => name !== 'name')];
+}
+
+/** The variables in the order the chips show them: the kind's alias first, then {name}, then the rest. */
+export function chipVariables(variables: readonly string[]): string[] {
+  const aliases = variables.filter((name) => (ALIAS_NAMES as readonly string[]).includes(name));
+  return [...aliases, ...variables.filter((name) => !aliases.includes(name))];
 }
 
 export const variableLabel = (name: string) => VARIABLE_LABELS[name as TemplateVariable] ?? name;
@@ -149,6 +191,21 @@ export function templateProblem(template: string, kind: StreamAlertType, allowed
 /** The text with each known variable filled in. Unknown ones stay as typed. */
 export function fillTemplate(template: string, values: Readonly<Record<string, string>>): string {
   return template.replace(/\{([^{}]*)\}/g, (whole, name: string) => (name in values ? values[name] : whole));
+}
+
+/** The template in pieces, each filled variable marked so it can be drawn in the highlight colour. */
+export function templateParts(template: string, values: Readonly<Record<string, string>>): { text: string; variable: boolean }[] {
+  const parts: { text: string; variable: boolean }[] = [];
+  let last = 0;
+  for (const match of template.matchAll(/\{([^{}]*)\}/g)) {
+    const at = match.index ?? 0;
+    if (at > last) parts.push({ text: template.slice(last, at), variable: false });
+    const known = match[1] in values;
+    parts.push({ text: known ? values[match[1]] : match[0], variable: known });
+    last = at + match[0].length;
+  }
+  if (last < template.length) parts.push({ text: template.slice(last), variable: false });
+  return parts.filter((part) => part.text !== '');
 }
 
 /** Puts `insert` where the cursor is (replacing a selection) and says where the cursor goes after it. */
@@ -214,11 +271,14 @@ const counted = (value: number) => value.toLocaleString('en-US');
 
 /**
  * The text each variable is filled with on the stage, as the overlay fills it: numbers with
- * thousands commas, and a hype train (which has no viewer) named "Hype Train".
+ * thousands commas, a hype train (which has no viewer) named "Hype Train", and every alias the
+ * same as the name.
  */
 export function sampleTemplateValues(samples: SampleValues, kind?: StreamAlertType): Record<string, string> {
+  const name = kind === 'hypetrain' ? 'Hype Train' : samples.name.trim() || 'Nova';
   return {
-    name: kind === 'hypetrain' ? 'Hype Train' : samples.name.trim() || 'Nova',
+    name,
+    ...Object.fromEntries(ALIAS_NAMES.map((alias) => [alias, name])),
     amount: samples.amount.trim() || '$5.00',
     message: samples.message.slice(0, 220),
     tier: tierLabel(samples.tier),
@@ -234,12 +294,14 @@ export function sampleTemplateValues(samples: SampleValues, kind?: StreamAlertTy
 const sampleNumber = (samples: SampleValues, name: 'months' | 'count' | 'bits' | 'viewers' | 'level', fallback: number) => wholeOr(samples[name], fallback);
 const NUMBER_FALLBACK = { months: 14, count: 5, bits: 500, viewers: 42, level: 2 } as const;
 
+const usesVariable = (kind: StreamAlertType, name: TemplateVariable) => KIND_VARIABLES[kind].includes(name);
+
 /** The options the overlay's `AcosmicFX.fire(kind, options)` takes for these sample values. */
 export function sampleFireOptions(kind: StreamAlertType, samples: SampleValues): Record<string, unknown> {
   const filled = sampleTemplateValues(samples);
   const options: Record<string, unknown> = { user: filled.name, test: true };
-  if (KIND_VARIABLES[kind].includes('message')) options.text = samples.message;
-  if (KIND_VARIABLES[kind].includes('tier')) options.tier = samples.tier;
+  if (usesVariable(kind, 'message')) options.text = samples.message;
+  if (usesVariable(kind, 'tier')) options.tier = samples.tier;
   if (kind === 'donation') options.amount = filled.amount;
   const number = NUMBER_VARIABLE[kind];
   if (number) options.value = sampleNumber(samples, number, NUMBER_FALLBACK[number]);
@@ -252,28 +314,82 @@ export function sampleTestInput(kind: StreamAlertType, samples: SampleValues) {
   const input: { type: StreamAlertType; name: string; message?: string; tier?: StreamAlertTier; value?: number; amount_minor?: number } = {
     type: kind, name: filled.name.slice(0, 32),
   };
-  if (KIND_VARIABLES[kind].includes('message') && samples.message.trim()) input.message = samples.message.trim().slice(0, 200);
-  if (KIND_VARIABLES[kind].includes('tier')) input.tier = samples.tier;
+  if (usesVariable(kind, 'message') && samples.message.trim()) input.message = samples.message.trim().slice(0, 200);
+  if (usesVariable(kind, 'tier')) input.tier = samples.tier;
   if (kind === 'donation') input.amount_minor = amountMinor(samples.amount);
   const number = NUMBER_VARIABLE[kind];
   if (number) input.value = sampleNumber(samples, number, NUMBER_FALLBACK[number]);
   return input;
 }
 
-/* ---- Stage and text box maths ---- */
+/* ---- Canvas ---- */
 
-export interface Rect {
-  left: number;
-  top: number;
-  width: number;
-  height: number;
+/** The canvas an account has until it picks one, and the one version 1 designs were made for. */
+export const DEFAULT_CANVAS: StreamAlertCanvas = { width: 1920, height: 1080 };
+export const V1_CANVAS: StreamAlertCanvas = { width: 1920, height: 1080 };
+export const CANVAS_LIMITS = { minWidth: 640, maxWidth: 7680, minHeight: 360, maxHeight: 4320 } as const;
+export const CANVAS_PRESETS: { width: number; height: number; label: string }[] = [
+  { width: 1280, height: 720, label: '720p' },
+  { width: 1920, height: 1080, label: '1080p' },
+  { width: 2560, height: 1440, label: '1440p' },
+  { width: 3840, height: 2160, label: '4K' },
+];
+export const CANVAS_ERROR = 'The canvas must be between 640 × 360 and 7680 × 4320, in even numbers.';
+
+/** "3840 × 2160". */
+export const formatSize = (size: { width: number; height: number }) => `${size.width} × ${size.height}`;
+
+/** Null when the canvas can be saved, else the sentence the API would give. */
+export function canvasProblem(canvas: { width: unknown; height: unknown } | null | undefined): string | null {
+  const { width, height } = canvas ?? {};
+  const even = (value: unknown, min: number, max: number) => typeof value === 'number' && Number.isInteger(value) && value % 2 === 0 && value >= min && value <= max;
+  return even(width, CANVAS_LIMITS.minWidth, CANVAS_LIMITS.maxWidth) && even(height, CANVAS_LIMITS.minHeight, CANVAS_LIMITS.maxHeight) ? null : CANVAS_ERROR;
 }
 
+/** A canvas from the API (or nothing), with the default for whatever is missing. Typed values are kept so the check can name them. */
+export function normalizeCanvas(raw: unknown): StreamAlertCanvas {
+  const source = raw && typeof raw === 'object' ? raw as Record<string, unknown> : {};
+  const pick = (value: unknown, fallback: number) => (typeof value === 'number' && !Number.isNaN(value) ? value : fallback);
+  return { width: pick(source.width, DEFAULT_CANVAS.width), height: pick(source.height, DEFAULT_CANVAS.height) };
+}
+
+/** The canvas in general settings (or a preview's copy of them), always a usable size. */
+export function canvasOf(general: unknown): StreamAlertCanvas {
+  const canvas = normalizeCanvas(general && typeof general === 'object' ? (general as Record<string, unknown>).canvas : null);
+  return canvasProblem(canvas) ? { ...DEFAULT_CANVAS } : canvas;
+}
+
+export const sameSize = (a: StreamAlertCanvas, b: StreamAlertCanvas) => a.width === b.width && a.height === b.height;
+
+/** True when the two sizes have the same shape, within `tolerance` (1%). */
+export function sameShape(a: StreamAlertCanvas, b: StreamAlertCanvas, tolerance = 0.01): boolean {
+  if (!(a.width > 0 && a.height > 0 && b.width > 0 && b.height > 0)) return false;
+  const ratio = a.width / a.height;
+  const other = b.width / b.height;
+  return Math.abs(ratio - other) / other <= tolerance;
+}
+
+/**
+ * What the OBS link card says about the browser source's size: a warning when its shape is not
+ * the canvas shape (alerts would land in the wrong place), a note when it is only smaller.
+ */
+export function viewportAdvice(viewport: StreamAlertCanvas | null | undefined, canvas: StreamAlertCanvas): { tone: 'warn' | 'note'; text: string } | null {
+  if (!viewport || !(viewport.width > 0 && viewport.height > 0)) return null;
+  const seen = `Your OBS browser source is ${formatSize(viewport)}.`;
+  if (!sameShape(viewport, canvas)) {
+    return { tone: 'warn', text: `${seen} Set its Width to ${canvas.width} and Height to ${canvas.height} (your canvas) so alerts land in the right place.` };
+  }
+  if (viewport.width < canvas.width || viewport.height < canvas.height) {
+    return { tone: 'note', text: `${seen} Set it to ${formatSize(canvas)} for full sharpness.` };
+  }
+  return null;
+}
+
+/* ---- Stage maths ---- */
+
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
-const round = (value: number, places: number) => {
-  const factor = 10 ** places;
-  return Math.round(value * factor) / factor;
-};
+/** Pixels are kept to one decimal place, here and in the API. Halves round up. */
+export const round1 = (value: number) => Math.round(value * 10) / 10;
 
 /** Size of a media file (its own pixels). A file with unknown size counts as 800x600. */
 export function mediaNaturalSize(facts: { width?: number | null; height?: number | null } | null | undefined): { width: number; height: number } {
@@ -282,33 +398,13 @@ export function mediaNaturalSize(facts: { width?: number | null; height?: number
   return { width, height };
 }
 
-/** Where the media sits on the 1920x1080 stage: centred on x, y at `scale` times its own size. */
-export function mediaRect(design: Pick<StreamAlertDesign, 'x' | 'y' | 'scale'>, facts: { width?: number | null; height?: number | null } | null | undefined): Rect {
-  const { width, height } = mediaNaturalSize(facts);
-  const w = width * design.scale;
-  const h = height * design.scale;
-  return { left: design.x - w / 2, top: design.y - h / 2, width: w, height: h };
+/** A size made smaller (never bigger) until it fits inside the canvas, keeping its shape. */
+export function fitInside(size: { width: number; height: number }, canvas: StreamAlertCanvas): { width: number; height: number } {
+  const k = Math.min(1, canvas.width / size.width, canvas.height / size.height);
+  return { width: round1(size.width * k), height: round1(size.height * k) };
 }
 
-/** The centre after moving by stage pixels, kept on the screen and in whole pixels. */
-export function moveMedia(position: { x: number; y: number }, dx: number, dy: number): { x: number; y: number } {
-  return {
-    x: Math.round(clamp(position.x + dx, 0, STAGE_WIDTH)),
-    y: Math.round(clamp(position.y + dy, 0, STAGE_HEIGHT)),
-  };
-}
-
-export const MIN_SCALE = 0.1;
-export const MAX_SCALE = 3;
-export const clampScale = (scale: number) => round(clamp(Number.isFinite(scale) ? scale : 1, MIN_SCALE, MAX_SCALE), 2);
-
-/** A good first scale: the file's own size, made smaller when it would cover most of the screen. */
-export function fittingScale(facts: { width?: number | null; height?: number | null } | null | undefined): number {
-  const { width, height } = mediaNaturalSize(facts);
-  return clampScale(Math.min(1, (STAGE_WIDTH * 0.8) / width, (STAGE_HEIGHT * 0.8) / height));
-}
-
-/** How far the arrow keys move the alert: 10 px, 50 px with Shift, 1 px with Alt. */
+/** How far the arrow keys move a layer: 10 px, 50 px with Shift, 1 px with Alt. */
 export function arrowStep(key: string, shift: boolean, alt: boolean): { dx: number; dy: number } | null {
   const step = alt ? 1 : shift ? 50 : 10;
   if (key === 'ArrowLeft') return { dx: -step, dy: 0 };
@@ -318,49 +414,19 @@ export function arrowStep(key: string, shift: boolean, alt: boolean): { dx: numb
   return null;
 }
 
-/** The stage's scale for a box this many screen pixels wide. */
-export const stageScaleFor = (boxWidth: number) => (boxWidth > 0 ? boxWidth / STAGE_WIDTH : 0);
+/** The stage's scale for a box this many screen pixels wide, showing a canvas this wide. */
+export const stageScaleFor = (boxWidth: number, canvasWidth: number = DEFAULT_CANVAS.width) => (boxWidth > 0 && canvasWidth > 0 ? boxWidth / canvasWidth : 0);
 
-/** Screen pixels moved over a stage shown at `stageScale`, as stage pixels. */
+/** Screen pixels moved over a stage shown at `stageScale`, as canvas pixels. */
 export const screenToStage = (screenPixels: number, stageScale: number) => (stageScale > 0 ? screenPixels / stageScale : 0);
-
-/** Screen pixels moved over the media, as fractions of the media box. */
-export function screenToBoxFraction(dx: number, dy: number, stageScale: number, media: Rect): { dx: number; dy: number } {
-  if (stageScale <= 0 || media.width <= 0 || media.height <= 0) return { dx: 0, dy: 0 };
-  return { dx: dx / stageScale / media.width, dy: dy / stageScale / media.height };
-}
-
-/** Where a text box sits on the stage. */
-export function boxRect(box: Pick<StreamAlertDesignText, 'x' | 'y' | 'w' | 'h'>, media: Rect): Rect {
-  return { left: media.left + box.x * media.width, top: media.top + box.y * media.height, width: box.w * media.width, height: box.h * media.height };
-}
-
-export const MIN_BOX = 0.04;
-type BoxGeometry = Pick<StreamAlertDesignText, 'x' | 'y' | 'w' | 'h'>;
-
-/** The box moved by fractions of the media, kept inside the media. */
-export function moveBox<B extends BoxGeometry>(box: B, dx: number, dy: number): B {
-  return { ...box, x: round(clamp(box.x + dx, 0, 1 - box.w), 4), y: round(clamp(box.y + dy, 0, 1 - box.h), 4) };
-}
-
-/** The box resized from its bottom right corner, kept inside the media and at least a little bigger than nothing. */
-export function resizeBox<B extends BoxGeometry>(box: B, dw: number, dh: number): B {
-  return { ...box, w: round(clamp(box.w + dw, MIN_BOX, 1 - box.x), 4), h: round(clamp(box.h + dh, MIN_BOX, 1 - box.y), 4) };
-}
-
-/** True when the box shows at `ms` into the alert. */
-export function boxVisibleAt(box: Pick<StreamAlertDesignText, 'appear_ms' | 'disappear_ms'>, ms: number): boolean {
-  return ms >= box.appear_ms && (box.disappear_ms === null || ms < box.disappear_ms);
-}
-
-/** How long the alert lasts: the video's length, or the image's `duration_ms`. */
-export function alertLength(design: Pick<StreamAlertDesign, 'video' | 'duration_ms'>, video: { duration_ms?: number | null } | null | undefined): number {
-  if (design.video !== null && Number(video?.duration_ms) > 0) return Number(video?.duration_ms);
-  return design.duration_ms;
-}
 
 /** Where a time sits on the timeline, 0 to 100. */
 export const timelinePercent = (ms: number, length: number) => (length > 0 ? clamp((ms / length) * 100, 0, 100) : 0);
+
+/** True when the layer shows at `ms` into the alert. */
+export function layerVisibleAt(layer: Pick<StreamAlertLayer, 'appear_ms' | 'disappear_ms'>, ms: number): boolean {
+  return ms >= layer.appear_ms && (layer.disappear_ms === null || ms < layer.disappear_ms);
+}
 
 /**
  * The largest font size from `size` down to `min` that `fits`. Halves the gap each step, so a
@@ -379,68 +445,332 @@ export function shrinkToFit(size: number, fits: (size: number) => boolean, min =
   return Math.floor(low * 2) / 2;
 }
 
-/* ---- Designs ---- */
+/* ---- Layers ---- */
 
-const SECOND_TEMPLATE: Record<StreamAlertType, string> = {
-  follow: 'Thanks for the follow!',
-  donation: '{amount}',
-  sub: '{tier}',
-  resub: '{months} months',
-  gift: 'gifted {count} subs',
-  cheer: '{bits} bits',
-  raid: '{viewers} raiders',
-  hypetrain: 'Level {level}',
-};
-const BOX_TOPS = [0.4, 0.58, 0.74, 0.2];
+export const MAX_LAYERS = 12;
+export const MAX_MEDIA_LAYERS = 4;
+export const MAX_TEXT_LAYERS = 8;
+export const MIN_LAYER_SIZE = 8;
+export const LAYER_ID = /^l_[0-9a-f]{8}$/;
 
-/** A new text box: the name first, then the kind's own detail, then the message where there is one. */
-export function defaultText(kind: StreamAlertType, index: number, media?: { width?: number | null; height?: number | null } | null): StreamAlertDesignText {
-  const { height } = mediaNaturalSize(media);
-  const template = index === 0 ? '{name}'
-    : index === 1 ? SECOND_TEMPLATE[kind]
-      : index === 2 && KIND_VARIABLES[kind].includes('message') ? '{message}'
-        : 'Thank you!';
-  const tall = index === 0 ? 0.16 : 0.12;
+/** The id a converted or filled-in layer gets: "l_" and its index as 8 hex digits. */
+export const layerIdAt = (index: number) => `l_${index.toString(16).padStart(8, '0')}`;
+
+/** A new "l_" + 8 hex id that no layer of the design has yet. */
+export function newLayerId(taken: readonly string[], random: () => number = Math.random): string {
+  for (let attempt = 0; attempt < 1000; attempt += 1) {
+    let hex = '';
+    for (let i = 0; i < 8; i += 1) hex += Math.floor(Math.min(0.9999999, Math.max(0, random())) * 16).toString(16);
+    const id = `l_${hex}`;
+    if (!taken.includes(id)) return id;
+  }
+  for (let n = 0; ; n += 1) {
+    const id = layerIdAt(n);
+    if (!taken.includes(id)) return id;
+  }
+}
+
+export function layerCounts(layers: readonly StreamAlertLayer[]): { media: number; text: number; total: number } {
+  const media = layers.filter((layer) => layer.type === 'media').length;
+  return { media, text: layers.length - media, total: layers.length };
+}
+
+/** Whether one more layer of this type fits under the limits, and if not, why. */
+export function canAddLayer(layers: readonly StreamAlertLayer[], type: StreamAlertLayer['type']): string | null {
+  const counts = layerCounts(layers);
+  if (counts.total >= MAX_LAYERS) return `A design can have at most ${MAX_LAYERS} layers.`;
+  if (type === 'media' && counts.media >= MAX_MEDIA_LAYERS) return `A design can have at most ${MAX_MEDIA_LAYERS} videos or pictures.`;
+  if (type === 'text' && counts.text >= MAX_TEXT_LAYERS) return `A design can have at most ${MAX_TEXT_LAYERS} text layers.`;
+  return null;
+}
+
+type MediaInfo = Pick<StreamAlertAsset, 'id' | 'kind' | 'width' | 'height'>;
+
+/** A video or picture layer at the file's own size (smaller only when it is bigger than the canvas), in the middle of the canvas. */
+export function newMediaLayer(media: MediaInfo, canvas: StreamAlertCanvas, id: string): StreamAlertMediaLayer {
+  const size = fitInside(mediaNaturalSize(media), canvas);
   return {
+    id,
+    type: 'media',
+    video: media.kind === 'video' ? media.id : null,
+    image: media.kind === 'video' ? null : media.id,
+    x: round1((canvas.width - size.width) / 2),
+    y: round1((canvas.height - size.height) / 2),
+    w: size.width,
+    h: size.height,
+    keep_ratio: true,
+    volume: 1,
+    appear_ms: 0,
+    disappear_ms: null,
+    show: 'fade',
+    hide: 'fade',
+  };
+}
+
+/** A text layer across the middle 60% of the canvas, with its top at `top` (else in the middle). */
+export function newTextLayer(canvas: StreamAlertCanvas, id: string, template: string, top?: number): StreamAlertTextLayer {
+  const w = Math.round(canvas.width * 0.6);
+  const h = Math.round(canvas.height * 0.12);
+  return {
+    id,
+    type: 'text',
     template,
-    x: 0.1,
-    y: BOX_TOPS[index % BOX_TOPS.length],
-    w: 0.8,
-    h: tall,
+    x: round1((canvas.width - w) / 2),
+    y: round1(clamp(top ?? (canvas.height - h) / 2, 0, Math.max(0, canvas.height - h))),
+    w,
+    h,
     font: 'Poppins',
-    size: Math.round(clamp(height * (index === 0 ? 0.1 : 0.07), 8, 400)),
+    size: Math.round(clamp(canvas.height * 0.06, 8, 800)),
     color: '#ffffff',
-    weight: index === 0 ? 700 : 400,
+    highlight: '#61daf1',
+    weight: 700,
     italic: false,
     align: 'center',
     shadow: true,
+    outline: { color: '#000000', width: 0 },
+    background: null,
     appear_ms: 0,
     disappear_ms: null,
-    entrance: 'fade',
+    intro: 'fade',
+    loop: 'none',
+    outro: 'fade',
     fit: 'shrink',
   };
 }
 
-/** A first design for a video or picture: in the middle of the screen with the name on it. */
-export function newDesign(kind: StreamAlertType, media: Pick<StreamAlertAsset, 'id' | 'kind' | 'width' | 'height' | 'duration_ms'>): StreamAlertDesign {
+/** The text a new text layer starts with: the kind's message first, then its message variable, then a thank you. */
+export function nextTextTemplate(kind: StreamAlertType, layers: readonly StreamAlertLayer[]): string {
+  const texts = layers.filter((layer): layer is StreamAlertTextLayer => layer.type === 'text');
+  if (texts.length === 0) return KIND_TEMPLATES[kind];
+  if (KIND_VARIABLES[kind].includes('message') && !texts.some((text) => text.template.includes('{message}'))) return '{message}';
+  return 'Thank you!';
+}
+
+/** A first design for a video or picture: the file at its own size in the middle, with the kind's message above it. */
+export function newDesign(kind: StreamAlertType, media: MediaInfo, canvas: StreamAlertCanvas = DEFAULT_CANVAS): StreamAlertDesign {
+  const layer = newMediaLayer(media, canvas, layerIdAt(0));
+  const textHeight = Math.round(canvas.height * 0.12);
+  const gap = Math.round(canvas.height * 0.02);
+  // Above the media when there is room, else across its lower part.
+  const top = layer.y >= textHeight + gap ? layer.y - textHeight - gap : layer.y + layer.h * 0.7;
   return {
-    video: media.kind === 'video' ? media.id : null,
-    image: media.kind === 'image' ? media.id : null,
+    version: 2,
+    canvas: { ...canvas },
+    duration_ms: media.kind === 'video' ? null : 6000,
     sound: null,
-    duration_ms: 6000,
-    x: STAGE_WIDTH / 2,
-    y: STAGE_HEIGHT / 2,
-    scale: fittingScale(media),
-    volume: 0.8,
-    texts: [defaultText(kind, 0, media)],
+    sound_volume: 0.8,
+    layers: [layer, newTextLayer(canvas, layerIdAt(1), KIND_TEMPLATES[kind], round1(top))],
   };
 }
 
-const numberOr = (value: unknown, fallback: number) => (typeof value === 'number' && Number.isFinite(value) ? value : fallback);
-const idOrNull = (value: unknown) => (typeof value === 'number' && Number.isInteger(value) && value > 0 ? value : null);
+/** "Start with text only": one text layer in the middle, shown for six seconds. */
+export function newTextDesign(kind: StreamAlertType, canvas: StreamAlertCanvas = DEFAULT_CANVAS): StreamAlertDesign {
+  const text = newTextLayer(canvas, layerIdAt(0), KIND_TEMPLATES[kind]);
+  const h = Math.round(canvas.height * 0.16);
+  return {
+    version: 2,
+    canvas: { ...canvas },
+    duration_ms: 6000,
+    sound: null,
+    sound_volume: 0.8,
+    layers: [{ ...text, h, y: round1((canvas.height - h) / 2), size: Math.round(clamp(canvas.height * 0.07, 8, 800)) }],
+  };
+}
 
-/** A design from the API with every field present and in a fixed order, so two copies compare by JSON. */
-export function normalizeDesign(raw: Partial<StreamAlertDesign> | null | undefined): StreamAlertDesign {
+/** The layer moved by canvas pixels, in whole pixels. It may go partly off the canvas. */
+export function moveLayer<L extends Pick<StreamAlertLayer, 'x' | 'y'>>(layer: L, dx: number, dy: number): L {
+  return { ...layer, x: Math.round(layer.x + dx), y: Math.round(layer.y + dy) };
+}
+
+/**
+ * The layer resized from its bottom right corner by canvas pixels. With `ratio` (width over
+ * height) the height follows the width. Never smaller than 8 px.
+ */
+export function resizeLayer<L extends Pick<StreamAlertLayer, 'w' | 'h'>>(layer: L, dw: number, dh: number, ratio: number | null): L {
+  const w = Math.max(MIN_LAYER_SIZE, Math.round(layer.w + dw));
+  if (ratio && ratio > 0) return { ...layer, w, h: Math.max(MIN_LAYER_SIZE, round1(w / ratio)) };
+  return { ...layer, w, h: Math.max(MIN_LAYER_SIZE, Math.round(layer.h + dh)) };
+}
+
+/** One of X, Y, Width or Height typed in. With `ratio`, typing a width or height changes the other too. */
+export function setLayerGeometry<L extends Pick<StreamAlertLayer, 'x' | 'y' | 'w' | 'h'>>(layer: L, field: 'x' | 'y' | 'w' | 'h', value: number, ratio: number | null): L {
+  if (!Number.isFinite(value)) return layer;
+  const typed = round1(value);
+  if (field === 'x' || field === 'y') return { ...layer, [field]: typed };
+  if (!ratio || ratio <= 0) return { ...layer, [field]: typed };
+  return field === 'w' ? { ...layer, w: typed, h: round1(typed / ratio) } : { ...layer, h: typed, w: round1(typed * ratio) };
+}
+
+/** The layer in the middle of the canvas. */
+export function centreLayer<L extends Pick<StreamAlertLayer, 'x' | 'y' | 'w' | 'h'>>(layer: L, canvas: StreamAlertCanvas): L {
+  return { ...layer, x: round1((canvas.width - layer.w) / 2), y: round1((canvas.height - layer.h) / 2) };
+}
+
+/** A media layer at the file's exact own size, around the same centre. */
+export function actualSize<L extends Pick<StreamAlertLayer, 'x' | 'y' | 'w' | 'h'>>(layer: L, media: { width?: number | null; height?: number | null } | null | undefined): L {
+  const { width, height } = mediaNaturalSize(media);
+  const cx = layer.x + layer.w / 2;
+  const cy = layer.y + layer.h / 2;
+  return { ...layer, w: width, h: height, x: round1(cx - width / 2), y: round1(cy - height / 2) };
+}
+
+/** A copy of the layer with a new id, a little down and to the right, right above the original. Null when the limits are reached. */
+export function duplicateLayer(design: StreamAlertDesign, index: number, random: () => number = Math.random): StreamAlertDesign | null {
+  const layer = design.layers[index];
+  if (!layer || canAddLayer(design.layers, layer.type)) return null;
+  const offset = Math.round(design.canvas.height * 0.02);
+  const copy = { ...JSON.parse(JSON.stringify(layer)), id: newLayerId(design.layers.map((item) => item.id), random), x: layer.x + offset, y: layer.y + offset } as StreamAlertLayer;
+  const layers = design.layers.slice();
+  layers.splice(index + 1, 0, copy);
+  return { ...design, layers };
+}
+
+/** Moves a layer one place towards the top (+1, drawn over more) or the bottom (-1). */
+export function moveLayerInList(design: StreamAlertDesign, index: number, delta: -1 | 1): StreamAlertDesign {
+  const to = index + delta;
+  if (index < 0 || to < 0 || to >= design.layers.length) return design;
+  const layers = design.layers.slice();
+  const [moved] = layers.splice(index, 1);
+  layers.splice(to, 0, moved);
+  return { ...design, layers };
+}
+
+/**
+ * The design redrawn for another canvas, the way OBS scales it: every position and size times
+ * the smaller of the two axis ratios.
+ */
+export function rescaleDesign(design: StreamAlertDesign, canvas: StreamAlertCanvas): StreamAlertDesign {
+  const k = Math.min(canvas.width / design.canvas.width, canvas.height / design.canvas.height);
+  if (!Number.isFinite(k) || k <= 0) return design;
+  const box = <L extends StreamAlertLayer>(layer: L): L => ({ ...layer, x: round1(layer.x * k), y: round1(layer.y * k), w: round1(layer.w * k), h: round1(layer.h * k) });
+  return {
+    ...design,
+    canvas: { ...canvas },
+    layers: design.layers.map((layer) => {
+      if (layer.type === 'media') return box(layer);
+      return {
+        ...box(layer),
+        size: Math.round(clamp(layer.size * k, 8, 800)),
+        outline: { ...layer.outline, width: round1(clamp(layer.outline.width * k, 0, 20)) },
+        background: layer.background
+          ? { ...layer.background, padding: Math.round(clamp(layer.background.padding * k, 0, 200)), radius: Math.round(clamp(layer.background.radius * k, 0, 200)) }
+          : null,
+      };
+    }),
+  };
+}
+
+type DurationInfo = Pick<StreamAlertAsset, 'id' | 'kind' | 'duration_ms'>;
+
+/**
+ * How long the alert lasts, as the overlay times it: its set length, else the latest end of its
+ * video layers (a layer ends when its video does, or at its disappear time if that is sooner),
+ * at most 30 seconds. Six seconds while that is not known.
+ */
+export function designLength(design: Pick<StreamAlertDesign, 'duration_ms' | 'layers'>, assets: readonly DurationInfo[]): number {
+  if (design.duration_ms !== null) return design.duration_ms;
+  let latest = 0;
+  for (const layer of design.layers) {
+    if (layer.type !== 'media' || layer.video === null) continue;
+    const asset = assets.find((item) => item.id === layer.video);
+    const length = Number(asset?.duration_ms) || 0;
+    if (length <= 0) continue;
+    const end = Math.min(layer.appear_ms + length, layer.disappear_ms ?? Number.POSITIVE_INFINITY);
+    latest = Math.max(latest, end);
+  }
+  return latest > 0 ? Math.min(30000, latest) : 6000;
+}
+
+export const hasVideoLayer = (layers: readonly StreamAlertLayer[]) => layers.some((layer) => layer.type === 'media' && layer.video !== null);
+
+/* ---- Version 1 to version 2 ---- */
+
+/** What version 1 to version 2 conversion needs to know about the media file. */
+export type V1MediaFacts = { width?: number | null; height?: number | null; has_audio?: boolean | null } | null | undefined;
+
+/**
+ * A phase 4 design as layers, exactly as the API and the overlay convert it: the media becomes
+ * a layer at its old size and place on the 1920x1080 stage, and each text box a text layer at
+ * its place on the media. `sizeOf` gives the media file's facts (800x600 when unknown). As in
+ * version 1, a video with its own sound drops the extra sound.
+ */
+export function convertV1Design(v1: StreamAlertDesignV1, sizeOf: (id: number) => V1MediaFacts = () => null): StreamAlertDesign {
+  const mediaId = v1.video ?? v1.image;
+  const media = mediaId === null ? null : sizeOf(mediaId);
+  const { width: w0, height: h0 } = mediaNaturalSize(media);
+  const mw = w0 * v1.scale;
+  const mh = h0 * v1.scale;
+  const mx = v1.x - mw / 2;
+  const my = v1.y - mh / 2;
+  const layers: StreamAlertLayer[] = [];
+  if (mediaId !== null) {
+    layers.push({
+      id: layerIdAt(layers.length),
+      type: 'media',
+      video: v1.video,
+      image: v1.video === null ? v1.image : null,
+      x: round1(mx),
+      y: round1(my),
+      w: round1(mw),
+      h: round1(mh),
+      keep_ratio: true,
+      volume: v1.volume,
+      appear_ms: 0,
+      disappear_ms: null,
+      show: 'none',
+      hide: 'none',
+    });
+  }
+  for (const text of v1.texts) {
+    layers.push({
+      id: layerIdAt(layers.length),
+      type: 'text',
+      template: text.template,
+      x: round1(mx + text.x * mw),
+      y: round1(my + text.y * mh),
+      w: round1(text.w * mw),
+      h: round1(text.h * mh),
+      font: text.font,
+      size: Math.round(text.size * v1.scale),
+      color: text.color,
+      highlight: text.color,
+      weight: text.weight,
+      italic: text.italic,
+      align: text.align,
+      shadow: text.shadow,
+      outline: { color: '#000000', width: 0 },
+      background: null,
+      appear_ms: text.appear_ms,
+      disappear_ms: text.disappear_ms,
+      intro: text.entrance === 'fade' ? 'fade' : text.entrance === 'typewriter' ? 'typewriter' : 'none',
+      loop: 'none',
+      outro: 'none',
+      fit: text.fit,
+    });
+  }
+  return {
+    version: 2,
+    canvas: { ...V1_CANVAS },
+    duration_ms: v1.video !== null ? null : v1.duration_ms,
+    sound: v1.video !== null && media?.has_audio ? null : v1.sound,
+    sound_volume: 0.8,
+    layers,
+  };
+}
+
+/* ---- Normalising and comparing ---- */
+
+type Loose = Record<string, unknown>;
+const isObject = (value: unknown): value is Loose => Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+const numberOr = (value: unknown, fallback: number) => (typeof value === 'number' && Number.isFinite(value) ? value : fallback);
+/** A typed value is kept even when it is not a number, so the check can name the field. */
+const typedOr = (value: unknown, fallback: number) => (typeof value === 'number' ? value : fallback);
+const idOrNull = (value: unknown) => (typeof value === 'number' && Number.isInteger(value) && value > 0 ? value : null);
+const timeOrNull = (value: unknown) => (typeof value === 'number' && Number.isFinite(value) ? value : null);
+const str = (value: unknown, fallback: string) => (typeof value === 'string' ? value : fallback);
+
+/** A phase 4 design with every field present. */
+export function normalizeDesignV1(raw: Partial<StreamAlertDesignV1> | null | undefined): StreamAlertDesignV1 {
   const source = raw ?? {};
   const texts = Array.isArray(source.texts) ? source.texts : [];
   return {
@@ -448,15 +778,15 @@ export function normalizeDesign(raw: Partial<StreamAlertDesign> | null | undefin
     image: idOrNull(source.image),
     sound: idOrNull(source.sound),
     duration_ms: numberOr(source.duration_ms, 6000),
-    x: numberOr(source.x, STAGE_WIDTH / 2),
-    y: numberOr(source.y, STAGE_HEIGHT / 2),
+    x: numberOr(source.x, V1_CANVAS.width / 2),
+    y: numberOr(source.y, V1_CANVAS.height / 2),
     scale: numberOr(source.scale, 1),
     volume: numberOr(source.volume, 0.8),
-    texts: texts.slice(0, MAX_TEXTS).map((text) => normalizeText(text)),
+    texts: texts.slice(0, 4).map((text) => normalizeTextV1(text)),
   };
 }
 
-function normalizeText(raw: Partial<StreamAlertDesignText>): StreamAlertDesignText {
+function normalizeTextV1(raw: Partial<StreamAlertDesignText>): StreamAlertDesignText {
   return {
     template: typeof raw.template === 'string' ? raw.template : '',
     x: numberOr(raw.x, 0.1),
@@ -477,23 +807,118 @@ function normalizeText(raw: Partial<StreamAlertDesignText>): StreamAlertDesignTe
   };
 }
 
+/** True for a phase 4 design: no version 2 and no layers. */
+export const isV1Design = (raw: unknown): boolean => isObject(raw) && raw.version !== 2 && !Array.isArray(raw.layers);
+
+function normalizeLayer(raw: Loose, id: string): StreamAlertLayer {
+  const base = {
+    id,
+    x: typedOr(raw.x, 0),
+    y: typedOr(raw.y, 0),
+    w: typedOr(raw.w, 400),
+    h: typedOr(raw.h, 200),
+  };
+  const timing = { appear_ms: typedOr(raw.appear_ms, 0), disappear_ms: timeOrNull(raw.disappear_ms) };
+  if (raw.type === 'text') {
+    const outline = isObject(raw.outline) ? raw.outline : {};
+    const background = isObject(raw.background) ? raw.background : null;
+    return {
+      id,
+      type: 'text',
+      template: str(raw.template, ''),
+      x: base.x,
+      y: base.y,
+      w: base.w,
+      h: base.h,
+      font: typeof raw.font === 'string' && raw.font ? raw.font : 'Poppins',
+      size: typedOr(raw.size, 72),
+      color: str(raw.color, '#ffffff'),
+      highlight: str(raw.highlight, '#61daf1'),
+      weight: raw.weight === 700 ? 700 : 400,
+      italic: raw.italic === true,
+      align: raw.align === 'left' || raw.align === 'right' ? raw.align : 'center',
+      shadow: raw.shadow === true,
+      outline: { color: str(outline.color, '#000000'), width: typedOr(outline.width, 0) },
+      background: background
+        ? { color: str(background.color, '#000000'), opacity: typedOr(background.opacity, 0.6), padding: typedOr(background.padding, 24), radius: typedOr(background.radius, 16) }
+        : null,
+      ...timing,
+      intro: str(raw.intro, 'none'),
+      loop: str(raw.loop, 'none'),
+      outro: str(raw.outro, 'none'),
+      fit: raw.fit === 'none' ? 'none' : 'shrink',
+    };
+  }
+  return {
+    id,
+    type: 'media',
+    video: idOrNull(raw.video),
+    image: idOrNull(raw.image),
+    x: base.x,
+    y: base.y,
+    w: base.w,
+    h: base.h,
+    keep_ratio: raw.keep_ratio !== false,
+    volume: typedOr(raw.volume, 1),
+    ...timing,
+    show: str(raw.show, 'none'),
+    hide: str(raw.hide, 'none'),
+  };
+}
+
+/**
+ * A design from the API (version 1 or 2) as version 2, with every field present and in a fixed
+ * order, so two copies compare by JSON. A layer without a good id gets the first free index id.
+ */
+export function normalizeDesign(raw: unknown, sizeOf?: (id: number) => V1MediaFacts): StreamAlertDesign {
+  if (isV1Design(raw)) return convertV1Design(normalizeDesignV1(raw as Partial<StreamAlertDesignV1>), sizeOf);
+  const source = isObject(raw) ? raw : {};
+  const rawLayers = (Array.isArray(source.layers) ? source.layers : []).filter(isObject);
+  const kept = new Set<string>();
+  const ids = rawLayers.map((layer) => {
+    const id = typeof layer.id === 'string' && LAYER_ID.test(layer.id) && !kept.has(layer.id) ? layer.id : null;
+    if (id) kept.add(id);
+    return id;
+  });
+  const layers = rawLayers.map((layer, index) => {
+    let id = ids[index];
+    if (!id) {
+      let n = index;
+      while (kept.has(layerIdAt(n))) n += 1;
+      id = layerIdAt(n);
+      kept.add(id);
+    }
+    return normalizeLayer(layer, id);
+  });
+  return {
+    version: 2,
+    canvas: normalizeCanvas(source.canvas),
+    duration_ms: source.duration_ms === null ? null : typedOr(source.duration_ms, 6000),
+    sound: idOrNull(source.sound),
+    sound_volume: typedOr(source.sound_volume, 0.8),
+    layers,
+  };
+}
+
 /** True when the two designs would save the same. */
-export function sameDesign(a: StreamAlertDesign | null | undefined, b: StreamAlertDesign | null | undefined): boolean {
+export function sameDesign(a: unknown, b: unknown): boolean {
   if (!a || !b) return !a && !b;
   return JSON.stringify(normalizeDesign(a)) === JSON.stringify(normalizeDesign(b));
 }
 
-/** "texts[0].template" and "texts.0.template" both become "texts.0.template". */
+/** "layers[0].template" and "layers.0.template" both become "layers.0.template". */
 export function normalizeField(field: unknown): string | null {
   if (typeof field !== 'string' || !field.trim()) return null;
   return field.trim().replace(/\[(\d+)\]/g, '.$1').replace(/^\./, '');
 }
 
-/** The text box a field path is about, or null. */
-export function fieldTextIndex(field: string | null): number | null {
-  const match = /^texts\.(\d+)(\.|$)/.exec(field ?? '');
+/** The layer a field path is about, or null. */
+export function fieldLayerIndex(field: string | null): number | null {
+  const match = /^layers\.(\d+)(\.|$)/.exec(field ?? '');
   return match ? Number(match[1]) : null;
 }
+
+/* ---- Checks before saving ---- */
 
 export interface DesignProblem {
   field: string;
@@ -513,52 +938,93 @@ function assetProblem(id: number | null, kind: StreamAlertAssetKind, assets: rea
   return null;
 }
 
+const HEX = /^#[0-9a-f]{6}$/i;
+const between = (value: unknown, min: number, max: number) => typeof value === 'number' && Number.isFinite(value) && value >= min && value <= max;
+
+/** The animation names a design may use (the look's lists). */
+export interface DesignNames {
+  show: readonly string[];
+  hide: readonly string[];
+  intro: readonly string[];
+  loop: readonly string[];
+  outro: readonly string[];
+}
+
 /**
- * Everything the API would refuse, found before sending, each with the field it is about.
- * The API checks again; this only spares a round trip and points at the right input.
+ * Everything the API would refuse, found before sending, each with the field it is about
+ * ("layers.2.template"). The API checks again; this only spares a round trip and points at the
+ * right input.
  */
 export function validateDesign(
   design: StreamAlertDesign,
   kind: StreamAlertType,
   assets: readonly LibraryAsset[],
-  options: { variables?: readonly string[]; fonts?: readonly string[] } = {},
+  options: { variables?: readonly string[]; fonts?: readonly string[]; names?: DesignNames } = {},
 ): DesignProblem[] {
   const problems: DesignProblem[] = [];
   const add = (field: string, error: string | null) => { if (error) problems.push({ field, error }); };
   const allowed = options.variables ?? variablesFor(kind);
   const fonts = options.fonts ?? DESIGN_FONTS;
+  const names = options.names;
+  const counts = layerCounts(design.layers);
 
-  if (design.video === null && design.image === null) add('video', 'Pick a video or a picture for this alert.');
-  add('video', assetProblem(design.video, 'video', assets));
-  if (design.video === null) add('image', assetProblem(design.image, 'image', assets));
+  add('canvas', canvasProblem(design.canvas));
+  if (counts.total === 0) add('layers', 'A design needs at least one layer.');
+  else if (counts.total > MAX_LAYERS) add('layers', `A design can have at most ${MAX_LAYERS} layers.`);
+  else if (counts.media > MAX_MEDIA_LAYERS) add('layers', `A design can have at most ${MAX_MEDIA_LAYERS} videos or pictures.`);
+  else if (counts.text > MAX_TEXT_LAYERS) add('layers', `A design can have at most ${MAX_TEXT_LAYERS} text layers.`);
+
+  if (design.duration_ms === null) {
+    if (counts.total > 0 && counts.media === 0) add('duration_ms', 'A text-only design needs a length in seconds.');
+    else if (counts.media > 0 && !hasVideoLayer(design.layers)) add('duration_ms', 'Only a video can set the length. Type how many seconds to show it.');
+  } else if (!between(design.duration_ms, 1000, 30000)) add('duration_ms', 'Show the alert for 1 to 30 seconds.');
   add('sound', assetProblem(design.sound, 'sound', assets));
-  if (design.video === null && !(design.duration_ms >= 1000 && design.duration_ms <= 30000)) {
-    add('duration_ms', 'Show a picture for 1 to 30 seconds.');
-  }
-  if (!(design.x >= 0 && design.x <= STAGE_WIDTH)) add('x', 'The alert has to stay on the screen.');
-  if (!(design.y >= 0 && design.y <= STAGE_HEIGHT)) add('y', 'The alert has to stay on the screen.');
-  if (!(design.scale >= MIN_SCALE && design.scale <= MAX_SCALE)) add('scale', 'Size must be from 10% to 300%.');
-  if (!(design.volume >= 0 && design.volume <= 1)) add('volume', 'Volume must be from 0% to 100%.');
-  if (design.texts.length > MAX_TEXTS) add('texts', `An alert can have up to ${MAX_TEXTS} texts.`);
+  if (!between(design.sound_volume, 0, 1)) add('sound_volume', 'Sound volume must be from 0% to 100%.');
 
-  design.texts.forEach((text, index) => {
-    const at = (name: string) => `texts.${index}.${name}`;
-    add(at('template'), templateProblem(text.template, kind, allowed));
-    const fontId = fontAssetId(text.font);
-    if (fontId !== null) add(at('font'), assetProblem(fontId, 'font', assets));
-    else if (!fonts.includes(text.font)) add(at('font'), 'Pick a font from the list.');
-    if (!(Number.isInteger(text.size) && text.size >= 8 && text.size <= 400)) add(at('size'), 'Text size must be a whole number from 8 to 400.');
-    if (!/^#[0-9a-f]{6}$/i.test(text.color)) add(at('color'), 'Pick a colour.');
-    if (!(text.appear_ms >= 0 && text.appear_ms <= 30000)) add(at('appear_ms'), 'Appear time must be from 0 to 30 seconds.');
-    if (text.disappear_ms !== null && !(text.disappear_ms > text.appear_ms && text.disappear_ms <= 30000)) {
-      add(at('disappear_ms'), 'The text has to disappear after it appears, and within 30 seconds.');
+  const seen = new Set<string>();
+  design.layers.forEach((layer, index) => {
+    const at = (name: string) => `layers.${index}.${name}`;
+    if (!LAYER_ID.test(layer.id) || seen.has(layer.id)) add(at('id'), 'This layer has a broken id. Delete it and add it again.');
+    seen.add(layer.id);
+    if (!(Number.isFinite(layer.x) && Number.isFinite(layer.y))) add(at('x'), 'Type a position in pixels.');
+    if (!(Number.isFinite(layer.w) && Number.isFinite(layer.h) && layer.w > 0 && layer.h > 0)) add(at('w'), 'Width and height must be more than 0.');
+    if (!between(layer.appear_ms, 0, 30000)) add(at('appear_ms'), 'Appear time must be from 0 to 30 seconds.');
+    if (layer.disappear_ms !== null && !(between(layer.disappear_ms, 0, 30000) && layer.disappear_ms > layer.appear_ms)) {
+      add(at('disappear_ms'), 'The layer has to disappear after it appears, and within 30 seconds.');
     }
-    const inside = [text.x, text.y, text.w, text.h].every((value) => value >= 0 && value <= 1)
-      && text.w > 0 && text.h > 0 && text.x + text.w <= 1.0001 && text.y + text.h <= 1.0001;
-    if (!inside) add(at('x'), 'The text box has to stay on the video or picture.');
+    if (layer.type === 'media') {
+      if (layer.video === null && layer.image === null) add(at('video'), 'Pick a video or a picture for this layer.');
+      else if (layer.video !== null && layer.image !== null) add(at('video'), 'Pick either a video or a picture, not both.');
+      else if (layer.video !== null) add(at('video'), assetProblem(layer.video, 'video', assets));
+      else add(at('image'), assetProblem(layer.image, 'image', assets));
+      if (!between(layer.volume, 0, 1)) add(at('volume'), 'Volume must be from 0% to 100%.');
+      if (names && !names.show.includes(layer.show)) add(at('show'), 'Pick how the layer comes in.');
+      if (names && !names.hide.includes(layer.hide)) add(at('hide'), 'Pick how the layer goes away.');
+      return;
+    }
+    add(at('template'), templateProblem(layer.template, kind, allowed));
+    const fontId = fontAssetId(layer.font);
+    if (fontId !== null) add(at('font'), assetProblem(fontId, 'font', assets));
+    else if (!fonts.includes(layer.font)) add(at('font'), 'Pick a font from the list.');
+    if (!(Number.isInteger(layer.size) && layer.size >= 8 && layer.size <= 800)) add(at('size'), 'Text size must be a whole number from 8 to 800.');
+    if (!HEX.test(layer.color)) add(at('color'), 'Pick a colour.');
+    if (!HEX.test(layer.highlight)) add(at('highlight'), 'Pick a highlight colour.');
+    if (!HEX.test(layer.outline.color)) add(at('outline.color'), 'Pick an outline colour.');
+    if (!between(layer.outline.width, 0, 20)) add(at('outline.width'), 'Outline width must be from 0 to 20.');
+    if (layer.background) {
+      if (!HEX.test(layer.background.color)) add(at('background.color'), 'Pick a background colour.');
+      if (!between(layer.background.opacity, 0, 1)) add(at('background.opacity'), 'Background opacity must be from 0% to 100%.');
+      if (!between(layer.background.padding, 0, 200)) add(at('background.padding'), 'Padding must be from 0 to 200.');
+      if (!between(layer.background.radius, 0, 200)) add(at('background.radius'), 'Corner rounding must be from 0 to 200.');
+    }
+    if (names && !names.intro.includes(layer.intro)) add(at('intro'), 'Pick how the text comes in.');
+    if (names && !names.loop.includes(layer.loop)) add(at('loop'), 'Pick a letter animation.');
+    if (names && !names.outro.includes(layer.outro)) add(at('outro'), 'Pick how the text goes away.');
   });
   return problems;
 }
+
+/* ---- What the preview overlay gets ---- */
 
 const facts = (asset: LibraryAsset): StreamAlertMediaFacts => ({
   url: asset.url ?? '',
@@ -569,47 +1035,90 @@ const facts = (asset: LibraryAsset): StreamAlertMediaFacts => ({
   has_alpha: asset.has_alpha,
 });
 
+const readyAsset = (assets: readonly LibraryAsset[], id: number | null, kind: StreamAlertAssetKind) => (
+  id === null ? null : assets.find((item) => item.id === id && item.kind === kind && item.status === 'ready' && item.url) ?? undefined
+);
+
+/** True when a file the design uses is not ready (or gone): its layer would not show. */
+export function designMissingFiles(design: StreamAlertDesign, assets: readonly LibraryAsset[]): boolean {
+  if (readyAsset(assets, design.sound, 'sound') === undefined) return true;
+  return design.layers.some((layer) => {
+    if (layer.type === 'media') return readyAsset(assets, layer.video ?? layer.image, layer.video !== null ? 'video' : 'image') === undefined;
+    const fontId = fontAssetId(layer.font);
+    return fontId !== null && readyAsset(assets, fontId, 'font') === undefined;
+  });
+}
+
 /**
- * The draft as the overlay would get it once saved: asset ids replaced by the library's facts
- * and uploaded fonts given their family. Null when a file it needs is not ready (or gone).
+ * The draft as the overlay would get it once saved, as the API resolves it: asset ids replaced
+ * by the library's facts and uploaded fonts given their family. A media layer whose file is not
+ * ready is left out; null when nothing is left, or a sound or font is not ready.
  */
 export function resolveDraft(design: StreamAlertDesign, assets: readonly LibraryAsset[]): StreamAlertResolvedDesign | null {
-  const ready = (id: number | null, kind: StreamAlertAssetKind) => {
-    if (id === null) return null;
-    const asset = assets.find((item) => item.id === id && item.kind === kind && item.status === 'ready' && item.url);
-    return asset ?? undefined;
-  };
-  const video = ready(design.video, 'video');
-  const image = design.video === null ? ready(design.image, 'image') : null;
-  const sound = ready(design.sound, 'sound');
-  if (video === undefined || image === undefined || sound === undefined) return null;
-  if (!video && !image) return null;
+  const sound = readyAsset(assets, design.sound, 'sound');
+  if (sound === undefined) return null;
   const fonts: { family: string; url: string }[] = [];
-  const texts: StreamAlertDesignText[] = [];
-  for (const text of design.texts) {
-    const fontId = fontAssetId(text.font);
-    if (fontId === null) {
-      texts.push({ ...text });
+  const layers: StreamAlertResolvedDesign['layers'] = [];
+  for (const layer of design.layers) {
+    if (layer.type === 'media') {
+      const video = layer.video !== null ? readyAsset(assets, layer.video, 'video') : null;
+      const image = layer.video === null ? readyAsset(assets, layer.image, 'image') : null;
+      if (!video && !image) continue;
+      const resolved: StreamAlertResolvedMediaLayer = {
+        ...layer,
+        video: video ? facts(video) : null,
+        image: image ? { url: image.url ?? '', width: image.width, height: image.height } : null,
+      };
+      layers.push(resolved);
       continue;
     }
-    const font = ready(fontId, 'font');
+    const fontId = fontAssetId(layer.font);
+    if (fontId === null) {
+      layers.push({ ...layer });
+      continue;
+    }
+    const font = readyAsset(assets, fontId, 'font');
     if (!font) return null;
     const family = uploadedFontFamily(fontId);
     if (!fonts.some((item) => item.family === family)) fonts.push({ family, url: font.url ?? '' });
-    texts.push({ ...text, font: family });
+    layers.push({ ...layer, font: family });
   }
+  if (layers.length === 0) return null;
   return {
-    video: video ? facts(video) : null,
-    image: image ? facts(image) : null,
-    sound: sound ? facts(sound) : null,
+    version: 2,
+    canvas: { ...design.canvas },
     duration_ms: design.duration_ms,
-    x: design.x,
-    y: design.y,
-    scale: design.scale,
-    volume: design.volume,
-    texts,
+    sound: sound ? { url: sound.url ?? '' } : null,
+    sound_volume: design.sound_volume,
+    layers,
     fonts,
   };
+}
+
+/* ---- Copy a design to other alerts ---- */
+
+/**
+ * The design as another kind's alert would get it: the kind's name alias becomes the target's
+ * ({follower} to {subscriber}, or {name} for a hype train). Says why when the target lacks a
+ * variable the design uses, as the API does.
+ */
+export function mapDesignToKind(
+  design: StreamAlertDesign,
+  from: StreamAlertType,
+  to: StreamAlertType,
+  allowed: readonly string[] = variablesFor(to),
+): { design: StreamAlertDesign; reason: null } | { design: null; reason: string } {
+  const fromAlias = KIND_ALIAS[from];
+  const toAlias = KIND_ALIAS[to] ?? 'name';
+  const layers = design.layers.map((layer) => (
+    layer.type === 'text' && fromAlias ? { ...layer, template: layer.template.split(`{${fromAlias}}`).join(`{${toAlias}}`) } : layer
+  ));
+  for (const layer of layers) {
+    if (layer.type !== 'text') continue;
+    const missing = templateVariables(layer.template).find((name) => !allowed.includes(name));
+    if (missing !== undefined) return { design: null, reason: `Uses {${missing}}, which ${KIND_LABELS[to]} alerts do not have.` };
+  }
+  return { design: { ...design, layers }, reason: null };
 }
 
 /* ---- Media library ---- */

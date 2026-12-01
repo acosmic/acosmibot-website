@@ -113,6 +113,8 @@ export interface StreamAlertStatus {
   settings: StreamAlertSettings;
   /** Null until the owner connects Twitch. An API from before Connect Twitch leaves it out. */
   twitch?: StreamAlertTwitchChannel | null;
+  /** The OBS browser source's window size, as the overlay last reported it. Null when not known. */
+  overlay_viewport?: StreamAlertCanvas | null;
 }
 
 /** One kind of Twitch event the API listens for. `status` is Twitch's own word ("enabled" when it works) or "failed". */
@@ -241,7 +243,7 @@ export type StreamAlertTextAlign = 'left' | 'center' | 'right';
 export type StreamAlertTextEntrance = 'none' | 'fade' | 'typewriter';
 export type StreamAlertTextFit = 'shrink' | 'none';
 
-/** A text box drawn on the alert's media. Position and size are fractions of the media box. */
+/** A phase 4 (version 1) text box drawn on the alert's media. Position and size are fractions of the media box. */
 export interface StreamAlertDesignText {
   template: string;
   x: number;
@@ -264,8 +266,8 @@ export interface StreamAlertDesignText {
   fit: StreamAlertTextFit;
 }
 
-/** What `PUT /designs/<kind>` takes. `x` and `y` are the centre of the alert on the 1920x1080 screen. */
-export interface StreamAlertDesign {
+/** A phase 4 (version 1) design. `x` and `y` are the centre of the media on the 1920x1080 screen. Read only: it is converted to version 2. */
+export interface StreamAlertDesignV1 {
   video: number | null;
   image: number | null;
   sound: number | null;
@@ -275,6 +277,90 @@ export interface StreamAlertDesign {
   scale: number;
   volume: number;
   texts: StreamAlertDesignText[];
+}
+
+/** The size of the streamer's OBS canvas, in pixels. */
+export interface StreamAlertCanvas {
+  width: number;
+  height: number;
+}
+
+/** Fields every layer has. Position and size are pixels of the design's canvas, from its top left corner. */
+interface StreamAlertLayerBase {
+  /** "l_" and 8 lowercase hex digits, unique in the design. */
+  id: string;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  appear_ms: number;
+  /** null: shown until the alert ends. */
+  disappear_ms: number | null;
+}
+
+/** A video or picture from the media library. Exactly one of `video` and `image` is set. */
+export interface StreamAlertMediaLayer extends StreamAlertLayerBase {
+  type: 'media';
+  video: number | null;
+  image: number | null;
+  /** True: the file keeps its shape inside the box. False: it is stretched to fill it. */
+  keep_ratio: boolean;
+  /** 0 to 1, videos only. */
+  volume: number;
+  show: string;
+  hide: string;
+}
+
+export interface StreamAlertTextOutline {
+  color: string;
+  /** 0 to 20 px; 0 is no outline. */
+  width: number;
+}
+
+export interface StreamAlertTextBackground {
+  color: string;
+  /** 0 to 1. */
+  opacity: number;
+  padding: number;
+  radius: number;
+}
+
+/** A line of text with placeholders, such as "{follower} just followed!". */
+export interface StreamAlertTextLayer extends StreamAlertLayerBase {
+  type: 'text';
+  template: string;
+  /** A font from the shared list, or "asset:<id>" for an uploaded font. */
+  font: string;
+  /** Pixels of the design's canvas, 8 to 800. */
+  size: number;
+  color: string;
+  /** The colour the placeholders are drawn in. */
+  highlight: string;
+  weight: 400 | 700;
+  italic: boolean;
+  align: StreamAlertTextAlign;
+  shadow: boolean;
+  outline: StreamAlertTextOutline;
+  background: StreamAlertTextBackground | null;
+  intro: string;
+  loop: string;
+  outro: string;
+  fit: StreamAlertTextFit;
+}
+
+export type StreamAlertLayer = StreamAlertMediaLayer | StreamAlertTextLayer;
+
+/** A custom design (version 2): up to 12 layers on the canvas it was made for. List order is stacking order, first is the bottom. */
+export interface StreamAlertDesign {
+  version: 2;
+  /** The canvas the coordinates were made for. OBS scales the design to the account's canvas. */
+  canvas: StreamAlertCanvas;
+  /** null: until the longest video layer ends. Else 1000 to 30000. */
+  duration_ms: number | null;
+  /** An extra sound played once at the start. */
+  sound: number | null;
+  sound_volume: number;
+  layers: StreamAlertLayer[];
 }
 
 /** What the overlay is told about a media file in a resolved design. */
@@ -287,8 +373,20 @@ export interface StreamAlertMediaFacts {
   has_alpha?: boolean;
 }
 
+export interface StreamAlertResolvedMediaLayer extends Omit<StreamAlertMediaLayer, 'video' | 'image'> {
+  video: StreamAlertMediaFacts | null;
+  image: StreamAlertMediaFacts | null;
+}
+
 /** A design with asset ids replaced by facts, as the overlay and the preview get it. */
-export interface StreamAlertResolvedDesign extends Omit<StreamAlertDesign, 'video' | 'image' | 'sound'> {
+export interface StreamAlertResolvedDesign extends Omit<StreamAlertDesign, 'sound' | 'layers'> {
+  sound: { url: string } | null;
+  layers: Array<StreamAlertResolvedMediaLayer | StreamAlertTextLayer>;
+  fonts: { family: string; url: string }[];
+}
+
+/** A phase 4 design with asset ids replaced by facts (the old designs route). */
+export interface StreamAlertResolvedDesignV1 extends Omit<StreamAlertDesignV1, 'video' | 'image' | 'sound'> {
   video: StreamAlertMediaFacts | null;
   image: StreamAlertMediaFacts | null;
   sound: StreamAlertMediaFacts | null;
@@ -297,8 +395,8 @@ export interface StreamAlertResolvedDesign extends Omit<StreamAlertDesign, 'vide
 
 export interface StreamAlertDesigns {
   success: boolean;
-  designs: Partial<Record<StreamAlertType, StreamAlertDesign>>;
-  resolved: Partial<Record<StreamAlertType, StreamAlertResolvedDesign>>;
+  designs: Partial<Record<StreamAlertType, StreamAlertDesignV1>>;
+  resolved: Partial<Record<StreamAlertType, StreamAlertResolvedDesignV1>>;
   /** The font names a text box may use (besides uploaded fonts). */
   fonts: string[];
   /** The variables each kind's templates may use. */
@@ -344,7 +442,7 @@ export interface StreamAlertLook {
   animation: { show: string; hide: string };
   text: { intro: string; loop: string; outro: string };
   font: StreamAlertLookFont;
-  /** The phase 4 design, used by the custom style. */
+  /** The layered design the custom style uses. */
   custom: StreamAlertDesign | null;
 }
 
@@ -419,6 +517,8 @@ export interface StreamAlertGeneral {
   delay_ms: number;
   interrupt: boolean;
   moderation: { mode: StreamAlertModerationMode; seconds: number };
+  /** The OBS canvas size: the overlay's stage, and the largest size uploads are converted to. */
+  canvas: StreamAlertCanvas;
   /** The look "Global editing" copies parts of into every alert. */
   defaults: StreamAlertLook;
 }
@@ -426,6 +526,13 @@ export interface StreamAlertGeneral {
 /** The look parts "Apply to all alerts" can copy from the defaults. */
 export type StreamAlertDefaultsField =
   | 'layout' | 'size' | 'volume' | 'sound_volume' | 'duration_ms' | 'text_delay_ms' | 'animation' | 'text' | 'font';
+
+/** What "Copy this design to" did: the alerts that got it, and the ones skipped with a sentence why. */
+export interface StreamAlertCopyDesignResult {
+  success: boolean;
+  copied: StreamAlertType[];
+  skipped: { kind: StreamAlertType; reason: string }[];
+}
 
 export type StreamAlertModerationDecision = 'approve' | 'block';
 
@@ -556,9 +663,9 @@ export const streamAlertsApi = {
   getDesigns: (accountId: number) =>
     api.fetch<StreamAlertDesigns>(`${account(accountId)}/designs`),
 
-  /** A 400 carries `field`, the path of the part of the design it is about. */
-  saveDesign: (accountId: number, kind: StreamAlertType, design: StreamAlertDesign) =>
-    api.fetch<{ success: boolean; design: StreamAlertDesign; resolved: StreamAlertResolvedDesign | null }>(`${account(accountId)}/designs/${kind}`, {
+  /** The phase 4 route. A 400 carries `field`, the path of the part of the design it is about. */
+  saveDesign: (accountId: number, kind: StreamAlertType, design: StreamAlertDesignV1) =>
+    api.fetch<{ success: boolean; design: StreamAlertDesignV1; resolved: StreamAlertResolvedDesignV1 | null }>(`${account(accountId)}/designs/${kind}`, {
       method: 'PUT',
       body: JSON.stringify(design),
     }),
@@ -582,6 +689,16 @@ export const streamAlertsApi = {
     api.fetch<{ success: boolean; general: StreamAlertGeneral }>(`${account(accountId)}/alert-settings`, {
       method: 'PUT',
       body: JSON.stringify(general),
+    }),
+
+  /**
+   * Copies the saved custom design of this alert (or of one of its variations) into the own look
+   * of each target alert. Targets whose kind lacks a variable the design uses are skipped.
+   */
+  copyDesign: (accountId: number, kind: StreamAlertType, targets: StreamAlertType[], variation: string | null) =>
+    api.fetch<StreamAlertCopyDesignResult>(`${account(accountId)}/alerts/${kind}/copy-design`, {
+      method: 'POST',
+      body: JSON.stringify({ targets, variation }),
     }),
 
   /** Copies the listed parts of the saved defaults into each kind's own look. Variations stay as they are. */

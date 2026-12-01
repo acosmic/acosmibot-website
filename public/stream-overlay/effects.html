@@ -5,7 +5,8 @@
 <meta charset="utf-8">
 <title>Acosmic — Reward Effects</title>
 <!--
-  Transparent overlay for channel point effects. Top browser source in OBS, 1920x1080.
+  Transparent overlay for channel point effects. Top browser source in OBS, sized like the OBS canvas (general.canvas
+  in the alert settings, default 1920x1080). Alerts are drawn on a stage of that size, scaled evenly and centred in the window.
 
   Reward effects: boop, meteor, news, flood, rewind.
   Alerts (one card at a time, queued): donation, follow, sub, resub, gift, cheer, raid, hypetrain.
@@ -62,15 +63,17 @@ html,body{margin:0;height:100%;overflow:hidden;background:transparent;font-famil
 .don .n b{flex:none;color:var(--a);text-shadow:0 0 1.4vw color-mix(in srgb,var(--a) 70%,transparent)}
 .don .t{font-weight:600;font-size:1.5vw;line-height:1.3;color:#e6f0ff;margin-top:.35vw;max-width:46vw;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
 .don .tag{position:absolute;top:-.9vw;right:1.4vw;background:#ffb800;color:#04121c;font:600 .95vw "JetBrains Mono",monospace;letter-spacing:.14em;padding:.15vw .7vw;border-radius:.3vw}
-/* A custom alert design: a 1920x1080 stage scaled to the page, the media box on it, text boxes inside the media box. */
+/* A custom alert design: a stage the size of the canvas (fitStage sets it), its layers placed on it in canvas px. */
 .cus{left:0;top:0;width:1920px;height:1080px;transform-origin:0 0}
 .cus .box{position:absolute}
-.cus video,.cus img{position:absolute;left:0;top:0;width:100%;height:100%;display:block}
-.cus .tb{position:absolute;display:flex;align-items:center;line-height:1.15;white-space:pre-wrap;overflow-wrap:normal}
-.cus .tb.fit{overflow:hidden}
+.cus video,.cus img{position:absolute;left:0;top:0;width:100%;height:100%;display:block;object-fit:contain}
+.cus .tb{position:absolute;box-sizing:border-box;display:flex;align-items:center;line-height:1.15;white-space:pre-wrap;overflow-wrap:normal}
 .cus .tb > div{width:100%}
+.cus .w{display:inline-block;white-space:pre}
+.cus .l,.cus .m{display:inline-block}
 .cus .tag{position:absolute;top:-17px;right:27px;background:#ffb800;color:#04121c;font:600 18px "JetBrains Mono",monospace;letter-spacing:.14em;padding:3px 13px;border-radius:6px}
-/* A preset alert look: the same 1920x1080 stage, one block centred on it (media above, under or beside the text). */
+/* A preset alert look: the same canvas-sized stage, one block centred on it (media above, under or beside the text).
+   On a canvas other than 1920x1080 the block is zoomed so the text keeps its size on screen; media keeps its own px. */
 .ax{left:0;top:0;width:1920px;height:1080px;transform-origin:0 0;display:flex;align-items:center;justify-content:center}
 .ax .blk{position:relative;display:flex;flex-direction:column;align-items:center;gap:18px}
 .ax .blk.side{flex-direction:row;gap:40px}
@@ -126,7 +129,8 @@ html,body{margin:0;height:100%;overflow:hidden;background:transparent;font-famil
     HOSTED = { key: key, url: /^http:\/\/(localhost|127\.0\.0\.1):\d{1,5}$/.test(api) ? api : "https://api.acosmibot.com", hosted: true };
   })();
   var MODE = q.get("offline") ? "offline" : HOSTED ? "hosted" : "local";
-  var W = 1920, H = 1080;
+  var W = 1920, H = 1080;   // the effects canvas (#cv), stretched over the window as always
+  var SW = 1920, SH = 1080; // the alert stage: general.canvas from the alert settings (applyConfig)
   var cv = document.getElementById("cv"), ctx = cv.getContext("2d");
   var fx = document.getElementById("fx"), toast = document.getElementById("toast"), toastT;
   function now() { return performance.now() / 1000; }
@@ -918,7 +922,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:transparent;font-famil
     var style = look && look.style;
     if (v.countOnly || !look || (style !== "custom" && style !== "preset")) return showCard(item, style === "classic" ? look : null, style === "classic" ? P : null);
     if (!P) return showCard(item, null);
-    try { if (style === "custom") showCustom(item, P, v); else showPreset(item, look, P, v); } catch (e) {   // a look this page cannot draw
+    try { if (style === "custom") showLayers(item, P, v); else showPreset(item, look, P, v); } catch (e) {   // a look this page cannot draw
       if (cur && cur.media) { cur.d && cur.d.remove(); var c = cur; cur = null; endCustom(c); }
       showCard(item, null);
     }
@@ -1023,7 +1027,10 @@ html,body{margin:0;height:100%;overflow:hidden;background:transparent;font-famil
   // 3 weights 400 and 700 upright and italic. Asking Google for a style a family lacks fails the whole stylesheet.
   var GFONTS = { "Poppins": 3, "Montserrat": 3, "Bebas Neue": 0, "Oswald": 1, "Playfair Display": 3, "Lora": 3, "Merriweather": 3, "Roboto Slab": 1,
     "Pacifico": 0, "Caveat": 1, "Permanent Marker": 0, "Righteous": 0, "Bangers": 0, "Orbitron": 1, "Press Start 2P": 0 };
-  var VARS = { donation: ["amount", "message"], sub: ["tier"], resub: ["months", "tier", "message"], gift: ["count", "tier"], cheer: ["bits", "message"], raid: ["viewers"], hypetrain: ["level"] };
+  // ALIAS: a kind's own word for {name} ({follower}, {subscriber}...), filled and highlighted exactly like {name}.
+  var ALIAS = { follow: "follower", sub: "subscriber", resub: "subscriber", gift: "gifter", cheer: "cheerer", raid: "raider", donation: "donor" };
+  var VARS = { donation: ["donor", "amount", "message"], follow: ["follower"], sub: ["subscriber", "tier"], resub: ["subscriber", "months", "tier", "message"], gift: ["gifter", "count", "tier"],
+    cheer: ["cheerer", "bits", "message"], raid: ["raider", "viewers"], hypetrain: ["level"] };
   var LOADED = {}, cfgGen = 0, media = {}, loadingKeys = {}, fontFaces = {}, gfontLink = null;
   var MEDIA_VOL = q.get("volume") == null ? 1 : clamp(VOL, 0, 1);   // ?volume= scales uploaded media too
   function fnum(v, d, a, b) { v = parseFloat(v); return isFinite(v) ? clamp(v, a, b) : d; }
@@ -1123,12 +1130,13 @@ html,body{margin:0;height:100%;overflow:hidden;background:transparent;font-famil
     config = obj(config) || {};
     var gen = ++cfgGen, next = {}, failed = {}, used = {}, jobs = [], alerts = readAlerts(config);
     loadingKeys = {};
-    CONF.general = obj(config.general); PROF = profanity(CONF.general);
+    CONF.general = obj(config.general); PROF = profanity(CONF.general); setCanvas(CONF.general);
     function why(key) { return function (e) { failed[key] = (e && e.message) || "could not load"; }; }
     function load(key, look) {
       var d = obj(look.custom), md = obj(look.media) || {}, main, sound;
       if (look.style === "custom") {
         if (!d) { failed[key] = "no design"; return; }
+        if (isV2(d)) return loadLayers(key, look, d);
         main = obj(d.video) && d.video.url ? "video" : obj(d.image) && d.image.url ? "image" : null;
         if (!main) { failed[key] = "no video or image"; return; }
         // A sound plays with an image, or with a video that has no sound of its own.
@@ -1138,10 +1146,11 @@ html,body{margin:0;height:100%;overflow:hidden;background:transparent;font-famil
           (used[t.font] = used[t.font] || {})[(t.italic && GFONTS[t.font] === 3 ? "italic " : "") + (t.weight >= 700 && GFONTS[t.font] ? "700" : "400")] = 1;
         });
         (Array.isArray(d.fonts) ? d.fonts : []).forEach(function (f) { if (f && f.family && f.url) jobs.push(loadFont(f).catch(function () {})); });
+        // A design from before layers (v1): converted to layers with its media's size, then drawn like any other.
         jobs.push(Promise.all([loadMedia(main, String(d[main].url)), sound ? loadMedia("sound", sound) : null]).then(function (r) {
-          next[key] = { look: look, d: d, main: main, src: r[0].src, sound: r[1] ? r[1].src : null, keys: [r[0].key].concat(r[1] ? [r[1].key] : []),
-            w: fnum(d[main].width, 0, 0, 8192) || r[0].w || 800, h: fnum(d[main].height, 0, 0, 8192) || r[0].h || 600,
-            dur: r[0].dur || fnum(d[main].duration_ms, 0, 0, 60000) };
+          var d2 = v1ToV2(d, fnum(d[main].width, 0, 0, 8192) || r[0].w || 800, fnum(d[main].height, 0, 0, 8192) || r[0].h || 600);
+          next[key] = prepared(look, d2, [{ L: d2.layers[0], kind: main, src: r[0].src, dur: r[0].dur || fnum(d[main].duration_ms, 0, 0, 60000) }],
+            r[1] ? r[1].src : null, [r[0].key].concat(r[1] ? [r[1].key] : []), true);
         }, why(key)));
         return;
       }
@@ -1163,6 +1172,30 @@ html,body{margin:0;height:100%;overflow:hidden;background:transparent;font-famil
           dur: main === "video" ? r[0].dur || fnum(md.video.duration_ms, 0, 0, 60000) : 0 };
       }, why(key)));
     }
+    // A layered design (v2): every media layer that loads is kept (one that does not is left out); the look fails only
+    // when no layer is left. Its sound plays once at the start.
+    function loadLayers(key, look, d) {
+      var ls = (Array.isArray(d.layers) ? d.layers : []).filter(obj).slice(0, 12), mediaLs = [], texts = [];
+      ls.forEach(function (L) {
+        if (L.type === "text") { if (texts.length < 8) texts.push(L); return; }
+        var kind = obj(L.video) && L.video.url ? "video" : obj(L.image) && L.image.url ? "image" : null;
+        if (kind && mediaLs.length < 4) mediaLs.push({ L: L, kind: kind });
+      });
+      texts.forEach(function (t) {
+        var fam = fontName(t.font || "Sora");
+        if (!own(GFONTS, fam)) return;
+        (used[fam] = used[fam] || {})[(t.italic && GFONTS[fam] === 3 ? "italic " : "") + (t.weight >= 700 && GFONTS[fam] ? "700" : "400")] = 1;
+      });
+      (Array.isArray(d.fonts) ? d.fonts : []).forEach(function (f) { if (f && f.family && f.url) jobs.push(loadFont(f).catch(function () {})); });
+      var sound = obj(d.sound) && d.sound.url ? String(d.sound.url) : null;
+      jobs.push(Promise.all(mediaLs.map(function (m) {
+        return loadMedia(m.kind, String(m.L[m.kind].url)).then(function (r) { return { L: m.L, kind: m.kind, src: r.src, key: r.key, dur: r.dur || fnum(m.L[m.kind].duration_ms, 0, 0, 60000) }; }, function () { return null; });
+      }).concat([sound ? loadMedia("sound", sound).catch(function () { return null; }) : null])).then(function (r) {
+        var snd = r.pop(), items = r.filter(Boolean);
+        if (!items.length && !texts.length) { failed[key] = "no layer could be loaded"; return; }
+        next[key] = prepared(look, d, items, snd ? snd.src : null, items.map(function (x) { return x.key; }).concat(snd ? [snd.key] : []), false);
+      }));
+    }
     Object.keys(alerts).forEach(function (type) {
       load(type, alerts[type].look);
       alerts[type].variations.forEach(function (v, i) { load(vkey(type, v, i), v.look); });
@@ -1177,14 +1210,28 @@ html,body{margin:0;height:100%;overflow:hidden;background:transparent;font-famil
   }
   // Phase 4: {kind: resolved design} replaces everything with just those custom looks.
   function applyDesigns(designs) { return applyConfig({ designs: obj(designs) || {} }); }
-  function fitStage(el) { el.style.transform = "scale(" + innerWidth / W + "," + innerHeight / H + ")"; }
+  // ---- The stage: the OBS canvas size (general.canvas), fitted to the window ---------------------
+  // fitStage scales the stage evenly (an alert is never squashed) and centres it, so a Browser source of another shape
+  // shows the whole stage with empty space at the sides or at the top and bottom. A card keeps the size it started with.
+  function setCanvas(g) {
+    var c = obj(g && g.canvas), w = c ? parseInt(c.width, 10) : NaN, h = c ? parseInt(c.height, 10) : NaN;
+    var ok = w >= 640 && w <= 7680 && h >= 360 && h <= 4320;
+    SW = ok ? w : 1920; SH = ok ? h : 1080;
+  }
+  function fitStage(el) {
+    if (!el.sw) { el.sw = SW; el.sh = SH; }
+    var w = el.sw, h = el.sh, s = Math.min(innerWidth / w, innerHeight / h);
+    el.style.width = w + "px"; el.style.height = h + "px";
+    el.style.transform = "translate(" + (innerWidth - w * s) / 2 + "px," + (innerHeight - h * s) / 2 + "px) scale(" + s + ")";
+  }
   window.addEventListener("resize", function () { if (cur && (cur.custom || cur.preset)) fitStage(cur.d); });
   // Template variables, as plain text parts ({hl: true} for a variable's value). {name} is what the built-in card
-  // shows as the name (merged follows included).
+  // shows as the name (merged follows included); the kind's alias ({follower}, {subscriber}...) is the same value.
   function templateParts(tpl, type, o, v) {
     var vals = { name: v.name + (v.hl ? " " + v.hl : ""), amount: o.amount || "$5.00", message: String(o.text || "").slice(0, 220), tier: tierName(o.tier),
       months: num(o.value, 2).toLocaleString("en-US"), count: num(o.value, 1).toLocaleString("en-US"), bits: num(o.value, 100).toLocaleString("en-US"),
       viewers: num(o.value, 1).toLocaleString("en-US"), level: num(o.value, 1).toLocaleString("en-US") };
+    if (ALIAS[type]) vals[ALIAS[type]] = vals.name;
     var ok = ["name"].concat(VARS[type] || []), s = String(tpl == null ? "" : tpl).slice(0, 200), out = [], re = /\{(\w+)\}/g, m, last = 0;
     while ((m = re.exec(s))) {
       if (ok.indexOf(m[1]) < 0) continue;
@@ -1194,40 +1241,136 @@ html,body{margin:0;height:100%;overflow:hidden;background:transparent;font-famil
     if (last < s.length) out.push({ t: s.slice(last) });
     return out;
   }
-  function fillTemplate(tpl, type, o, v) { return templateParts(tpl, type, o, v).map(function (p) { return p.t; }).join(""); }
-  // One text box: placed as fractions of the media box, its size scaled with the media. The whole text is laid out
-  // from the start (the part not typed yet is invisible), so a typewriter entrance never moves or resizes it.
-  function textBox(parent, t, text, w, h, sc) {
-    var b = document.createElement("div"), inner = document.createElement("div"), shown = document.createElement("span"), rest = document.createElement("span");
-    var fit = t.fit !== "none", chars = Array.from(text), size = fnum(t.size, 48, 8, 400) * sc;
-    b.className = "tb" + (fit ? " fit" : "");
-    b.style.left = fnum(t.x, 0, 0, 1) * w + "px"; b.style.top = fnum(t.y, 0, 0, 1) * h + "px";
-    b.style.width = fnum(t.w, 1, 0, 1) * w + "px"; b.style.height = fnum(t.h, 1, 0, 1) * h + "px";
-    b.style.fontFamily = '"' + String(t.font || "Sora").replace(/["\\]/g, "") + '", "Sora", sans-serif';
-    b.style.fontWeight = t.weight >= 700 ? "700" : "400"; b.style.fontStyle = t.italic ? "italic" : "normal";
-    b.style.color = String(t.color || "#ffffff");
-    if (t.shadow) b.style.textShadow = "0 " + 2 * sc + "px " + 8 * sc + "px rgba(0,0,0,.75)";
-    inner.style.textAlign = /^(left|center|right)$/.test(t.align) ? t.align : "center";
-    rest.style.visibility = "hidden";
-    shown.textContent = text; inner.appendChild(shown); inner.appendChild(rest); b.appendChild(inner); parent.appendChild(b);
+
+  // ---- Custom designs: layers on the canvas ----------------------------------------------------
+  // A design (version 2) is {canvas, duration_ms, sound, sound_volume, layers}; each layer is placed in px of
+  // design.canvas (top-left x, y, w, h) and the whole design is scaled to the stage by one factor.
+  function isV2(d) { return d.version === 2 || Array.isArray(d.layers); }
+  function r1(n) { return Math.round(n * 10) / 10; }
+  function lid(i) { return "l_" + ("0000000" + i.toString(16)).slice(-8); }
+  // A design from before layers (v1: one media box centred at x, y on a 1920x1080 stage and scaled, up to four text
+  // boxes placed as fractions of it) as layers, by the same rule as the API and the dashboard. w0, h0: the media's size.
+  function v1ToV2(d, w0, h0) {
+    var sc = fnum(d.scale, 1, 0.1, 3), mw = w0 * sc, mh = h0 * sc, mx = fnum(d.x, 960, 0, 1920) - mw / 2, my = fnum(d.y, 540, 0, 1080) - mh / 2;
+    var video = obj(d.video) && d.video.url ? d.video : null;
+    var layers = [{ id: lid(0), type: "media", video: video, image: video ? null : d.image, x: r1(mx), y: r1(my), w: r1(mw), h: r1(mh), keep_ratio: true,
+      volume: fnum(d.volume, 1, 0, 1), appear_ms: 0, disappear_ms: null, show: "none", hide: "none" }];
+    (Array.isArray(d.texts) ? d.texts.slice(0, 4) : []).filter(obj).forEach(function (t, i) {
+      layers.push({ id: lid(i + 1), type: "text", template: t.template,
+        x: r1(mx + fnum(t.x, 0, 0, 1) * mw), y: r1(my + fnum(t.y, 0, 0, 1) * mh), w: r1(fnum(t.w, 1, 0, 1) * mw), h: r1(fnum(t.h, 1, 0, 1) * mh),
+        font: t.font, size: Math.round(fnum(t.size, 48, 8, 400) * sc), color: t.color, highlight: t.color, weight: t.weight >= 700 ? 700 : 400,
+        italic: !!t.italic, align: t.align, shadow: !!t.shadow, outline: { color: "#000000", width: 0 }, background: null,
+        appear_ms: t.appear_ms == null ? 0 : t.appear_ms, disappear_ms: t.disappear_ms == null ? null : t.disappear_ms,
+        intro: t.entrance === "fade" || t.entrance === "typewriter" ? t.entrance : "none", loop: "none", outro: "none", fit: t.fit === "none" ? "none" : "shrink" });
+    });
+    return { version: 2, canvas: { width: 1920, height: 1080 }, duration_ms: video ? null : d.duration_ms == null ? null : d.duration_ms,
+      sound: d.sound || null, sound_volume: 0.8, layers: layers, fonts: d.fonts };
+  }
+  // What showLayers needs: the layers in stacking order (first = bottom; a media layer only if its file loaded),
+  // the sound, and the alert's length.
+  function prepared(look, d, items, sound, keys, v1) {
+    var out = [], nText = 0;
+    (Array.isArray(d.layers) ? d.layers : []).filter(obj).slice(0, 12).forEach(function (L) {
+      if (L.type === "text") { if (nText++ < 8) out.push({ L: L, kind: "text" }); return; }
+      for (var i = 0; i < items.length; i++) if (items[i].L === L) return out.push(items[i]);
+    });
+    return { look: look, d: d, layers: out, sound: sound, keys: keys, total: designLength(d, out), v1: v1 };
+  }
+  // duration_ms, or (null) until the last video layer ends: its appear time plus its length, or its disappear time if
+  // that comes first. 6 s when neither is known; never over 30 s.
+  function designLength(d, ls) {
+    if (d.duration_ms != null && isFinite(parseFloat(d.duration_ms))) return fnum(d.duration_ms, 6000, 1000, 30000);
+    var end = 0;
+    ls.forEach(function (x) {
+      if (x.kind !== "video" || !x.dur) return;
+      var a = fnum(x.L.appear_ms, 0, 0, 30000), g = x.L.disappear_ms == null ? Infinity : fnum(x.L.disappear_ms, Infinity, 0, 30000);
+      end = Math.max(end, Math.min(a + x.dur, g));
+    });
+    return end ? Math.min(30000, end) : 6000;
+  }
+  function designScale(d) {
+    var c = obj(d.canvas) || {};
+    return Math.min(SW / fnum(c.width, 1920, 1, 20000), SH / fnum(c.height, 1080, 1, 20000));
+  }
+  function place(el, L, k) {
+    el.style.left = fnum(L.x, 0, -20000, 20000) * k + "px"; el.style.top = fnum(L.y, 0, -20000, 20000) * k + "px";
+    el.style.width = fnum(L.w, 1, 1, 20000) * k + "px"; el.style.height = fnum(L.h, 1, 1, 20000) * k + "px";
+  }
+  function rgba(c, a) {
+    c = cssColor(c, "#000000").slice(1);
+    if (c.length < 6) c = c.split("").map(function (x) { return x + x; }).join("");
+    return "rgba(" + parseInt(c.slice(0, 2), 16) + "," + parseInt(c.slice(2, 4), 16) + "," + parseInt(c.slice(4, 6), 16) + "," + a + ")";
+  }
+  function layerTimes(L) {
+    return { appear: fnum(L.appear_ms, 0, 0, 30000), gone: L.disappear_ms == null ? Infinity : fnum(L.disappear_ms, Infinity, 0, 30000) };
+  }
+  // A video or picture layer. It shows at appear_ms with its show animation and hides at disappear_ms with its hide
+  // animation; with no disappear_ms it stays, and its hide animation ends with the alert. A video starts when it shows.
+  // f: how far the animations move (their distances are for a 1920 px wide stage).
+  function mediaLayer(root, x, k, T, card, f) {
+    var L = x.L, box = document.createElement("div"), el = document.createElement(x.kind === "video" ? "video" : "img"), state = 0;
+    var tm = layerTimes(L), show = pick(L.show, SHOW_MS, "none"), hide = pick(L.hide, HIDE_MS, "none");
+    var hideAt = tm.gone < T ? tm.gone : Math.max(tm.appear + SHOW_MS[show], T - HIDE_MS[hide]), offAt = tm.gone < T ? hideAt + HIDE_MS[hide] : Infinity;
+    box.className = "box"; place(box, L, k); box.style.visibility = "hidden";
+    if (L.keep_ratio === false) el.style.objectFit = "fill";
+    if (x.kind === "video") { el.playsInline = true; el.preload = "auto"; el.volume = fnum(L.volume, 1, 0, 1) * MEDIA_VOL; card.media.push(el); }
+    el.src = x.src; box.appendChild(el); root.appendChild(box);
+    function off() { state = 3; box.style.visibility = "hidden"; try { el.pause(); } catch (e) {} }
+    return {
+      box: box, el: el, off: off,
+      // Ready to start: a picture decoded, a video that shows at once playing, a later one loaded.
+      ready: x.kind === "image" ? el.decode() : tm.appear === 0 ? playMedia(el) : new Promise(function (res, rej) {
+        if (el.readyState >= 2) return res();
+        el.onloadeddata = function () { res(); }; el.onerror = rej;
+      }),
+      update: function (ms) {
+        if (state === 0 && ms >= tm.appear) {
+          state = 1; box.style.visibility = "";
+          if (show !== "none") boxAnim(box, show, true, false, null, f);
+          if (x.kind === "video" && tm.appear > 0) playMedia(el).catch(off);
+        }
+        if (state === 1 && ms >= hideAt) { state = 2; if (hide !== "none") boxAnim(box, hide, false, false, null, f); else if (tm.gone < T) off(); }
+        if (state === 2 && ms >= offAt) off();
+      }
+    };
+  }
+  // A text layer: the template with its variables in the highlight colour, letter by letter (spell) so the preset
+  // looks' intro, loop and outro animations (textFx) work here too. Shadow, outline and an optional background box
+  // (the layer's whole box, its padding inside); "shrink" makes the text smaller until it fits the box.
+  function textLayer(root, L, k, T, type, o, v) {
+    var b = document.createElement("div"), inner = document.createElement("div"), tpl = document.createElement("span"), ls = [], state = 0;
+    var color = cssColor(L.color, "#ffffff"), hl = cssColor(L.highlight, "#61daf1"), bg = obj(L.background), ol = obj(L.outline) || {};
+    var pad = bg ? fnum(bg.padding, 0, 0, 200) * k : 0, size = fnum(L.size, 48, 8, 800) * k, ow = fnum(ol.width, 0, 0, 20) * k;
+    var sh = L.shadow ? "0 .042em .167em rgba(0,0,0,.75)" : "0 0 0 transparent";
+    b.className = "tb"; place(b, L, k); b.style.visibility = "hidden";
+    b.style.fontFamily = '"' + (L.font ? fontName(L.font) : "Sora") + '", "Sora", sans-serif';
+    b.style.fontWeight = L.weight >= 700 ? "700" : "400"; b.style.fontStyle = L.italic ? "italic" : "normal"; b.style.color = color;
+    b.style.setProperty("--hl", hl); b.style.setProperty("--sh", sh); b.style.textShadow = sh;
+    // The stroke is drawn twice as wide under the letters (paint-order), so `width` px shows outside them.
+    if (ow > 0) { b.style.webkitTextStroke = 2 * ow + "px " + cssColor(ol.color, "#000000"); b.style.paintOrder = "stroke fill"; }
+    if (bg) { b.style.padding = pad + "px"; b.style.background = rgba(bg.color, fnum(bg.opacity, 0.6, 0, 1)); b.style.borderRadius = fnum(bg.radius, 0, 0, 200) * k + "px"; }
+    inner.style.textAlign = /^(left|center|right)$/.test(L.align) ? L.align : "center";
+    templateParts(L.template, type, o, v).forEach(function (p) { spell(tpl, p.t, p.hl ? hl : null, ls); });
+    inner.appendChild(tpl); b.appendChild(inner); root.appendChild(b);
     b.style.fontSize = size + "px";
-    function fits() { return inner.scrollWidth <= inner.clientWidth + 1 && inner.offsetHeight <= b.clientHeight + 1; }
-    if (fit && !fits()) {
+    function fits() { return inner.scrollWidth <= inner.clientWidth + 1 && inner.offsetHeight <= b.clientHeight - 2 * pad + 1; }
+    if (L.fit !== "none" && !fits()) {
       var lo = Math.max(4, size * 0.12), hi = size;
       for (var i = 0; i < 12; i++) { var m = (lo + hi) / 2; b.style.fontSize = m + "px"; if (fits()) lo = m; else hi = m; }
       b.style.fontSize = lo + "px";
     }
-    var appear = fnum(t.appear_ms, 0, 0, 30000), gone = t.disappear_ms == null ? Infinity : fnum(t.disappear_ms, Infinity, 0, 30000);
-    var typeMs = clamp(chars.length * 55, 250, 1500), typed = -1;
-    if (t.entrance === "typewriter") { shown.textContent = ""; rest.textContent = text; typed = 0; }
-    return function (ms) {   // called every frame with the card's clock
-      var on = ms >= appear && ms < gone, e = ms - appear;
-      b.style.visibility = on ? "" : "hidden";
-      if (!on) return;
-      if (t.entrance === "fade") b.style.opacity = String(clamp(e / 400, 0, 1));
-      else if (t.entrance === "typewriter") {
-        var n = Math.min(chars.length, Math.ceil(chars.length * e / typeMs));
-        if (n !== typed) { typed = n; shown.textContent = chars.slice(0, n).join(""); rest.textContent = chars.slice(n).join(""); }
+    var tfx = textFx(b, tpl, null, ls, L), tm = layerTimes(L), intro = pick(L.intro, INTRO, "none");
+    var endAt = tm.gone < T ? tm.gone : Math.max(tm.appear + tfx.introMs, T - tfx.outroMs), offAt = tm.gone < T ? endAt + tfx.outroMs : Infinity;
+    function off() { state = 3; b.style.visibility = "hidden"; }
+    return {
+      box: b,
+      update: function (ms) {
+        if (state === 0 && ms >= tm.appear) {
+          state = 1; b.style.visibility = ""; tfx.start();
+          if (bg && intro !== "none") b.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 300, easing: "ease-out" });
+        }
+        if (state === 1 && ms >= endAt) { state = 2; if (tfx.outroMs) tfx.end(); else if (tm.gone < T) off(); }
+        if (state === 2 && ms >= offAt) off();
       }
     };
   }
@@ -1245,45 +1388,38 @@ html,body{margin:0;height:100%;overflow:hidden;background:transparent;font-famil
     card.halt = function () { if (card.halted) return; card.halted = true; cancelAnimationFrame(card.raf); card.media.forEach(function (p) { try { p.pause(); } catch (e) {} }); };
     return card;
   }
-  function showCustom(item, D, v) {
+  // A custom design on the stage: every layer on one clock (now() - t0); the alert ends at the design's length.
+  // Anything that goes wrong before it is on screen shows the built-in card instead.
+  function showLayers(item, D, v) {
     var o = item.o, d = D.d, card = mediaCard({ type: item.type, timers: [], custom: true, keys: D.keys });
     cur = card;
-    var sc = fnum(d.scale, 1, 0.1, 3), w = D.w * sc, h = D.h * sc, started = false, t0 = 0, vol = fnum(d.volume, 1, 0, 1) * MEDIA_VOL;
-    var root = card.d = add("cus"), box = document.createElement("div"), el;
+    var root = card.d = add("cus"), started = false, t0 = 0, snd = null, T = D.total, k, f;
     fitStage(root); root.style.opacity = "0";
-    box.className = "box";
-    box.style.cssText = "left:" + (fnum(d.x, 960, 0, W) - w / 2) + "px;top:" + (fnum(d.y, 540, 0, H) - h / 2) + "px;width:" + w + "px;height:" + h + "px";
-    root.appendChild(box);
-    if (D.main === "video") { el = document.createElement("video"); el.playsInline = true; el.preload = "auto"; card.media.push(el); }
-    else el = document.createElement("img");
-    el.src = D.src; box.appendChild(el);
-    if (D.sound) { var snd = new Audio(); snd.preload = "auto"; snd.src = D.sound; card.media.push(snd); }
-    card.media.forEach(function (p) { p.volume = vol; });
-    var boxes = (Array.isArray(d.texts) ? d.texts.slice(0, 4) : []).filter(Boolean).map(function (t) { return textBox(box, t, fillTemplate(t.template, item.type, o, v), w, h, sc); });
-    if (o.test) { var tag = document.createElement("div"); tag.className = "tag"; tag.textContent = "TEST"; box.appendChild(tag); }
-    function clock() { return D.main === "video" ? el.currentTime * 1000 : (now() - t0) * 1000; }
-    function tick() { if (card.halted) return; var ms = clock(); boxes.forEach(function (f) { f(ms); }); card.raf = requestAnimationFrame(tick); }
-    boxes.forEach(function (f) { f(0); });
-    // Anything that goes wrong before the card is on screen shows the built-in card instead.
+    k = designScale(d); f = Math.min(SW / 1920, SH / 1080);
+    var ls = D.layers.map(function (x) { return x.kind === "text" ? textLayer(root, x.L, k, T, item.type, o, v) : mediaLayer(root, x, k, T, card, f); });
+    if (o.test && ls.length) {
+      var tag = document.createElement("div"), at = ls.filter(function (l) { return l.el; })[0] || ls[0];
+      tag.className = "tag"; tag.textContent = "TEST"; tag.style.transform = "scale(" + f + ")"; tag.style.transformOrigin = "100% 0"; at.box.appendChild(tag);
+    }
+    if (D.sound) { snd = new Audio(); snd.preload = "auto"; snd.src = D.sound; snd.volume = fnum(d.sound_volume, 0.8, 0, 1) * MEDIA_VOL; card.media.push(snd); }
+    function tick() { if (card.halted) return; var ms = (now() - t0) * 1000; ls.forEach(function (l) { l.update(ms); }); card.raf = requestAnimationFrame(tick); }
     function fail() {
-      if (cur !== card) return;
-      if (started) return done(card);
+      if (cur !== card || started) return;
       card.timers.forEach(clearTimeout); root.remove(); cur = null; endCustom(card);
       showCard(item, null);
     }
     function begin() {
       if (cur !== card || card.halted) return;
       started = true; t0 = now(); root.style.opacity = "";
+      // A v1 picture design faded in and out as a whole, as it always did.
+      if (D.v1 && !ls.some(function (l) { return l.el && l.el.tagName === "VIDEO"; })) root.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 250 });
       if (snd) playMedia(snd).catch(function () {});
-      if (D.main === "image") {
-        root.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 250 });
-        card.timers.push(setTimeout(function () { leave(card, 250, 260); }, fnum(d.duration_ms, 6000, 1000, 30000) - 250));
-      } else card.timers.push(setTimeout(function () { if (cur === card) done(card); }, Math.min(35000, (D.dur || 30000) + 4000)));   // a stalled video
+      card.timers.push(setTimeout(function () { leave(card, 250, 260); }, Math.max(0, T - 250)));
       tick();
     }
-    el.onerror = fail;
-    if (D.main === "video") { el.onended = function () { if (cur === card) done(card); }; timeout(playMedia(el), 6000).then(begin, fail); }
-    else timeout(el.decode(), 6000).then(begin, fail);
+    // A file that fails before the start fails the card; one that fails later just leaves the stage.
+    ls.forEach(function (l) { if (l.el) l.el.onerror = function () { if (!started) fail(); else l.off(); }; });
+    timeout(Promise.all(ls.map(function (l) { return l.ready; })), 6000).then(begin, fail);
   }
   function endCustom(card) {
     card.halt();
@@ -1297,8 +1433,9 @@ html,body{margin:0;height:100%;overflow:hidden;background:transparent;font-famil
   var SHOW_MS = { none: 0, fade: 500, rise: 600, drop: 650, "slide-left": 600, "slide-right": 600, zoom: 550, pop: 550, flip: 700, glitch: 600 };
   var HIDE_MS = { none: 0, fade: 450, rise: 450, drop: 450, "slide-left": 450, "slide-right": 450, zoom: 450, shrink: 450, flip: 500, glitch: 450 };
   function pick(name, set, d) { return own(set, name) ? name : d; }
-  function boxFrames(name, show, classic) {
-    function u(px) { return classic ? +(px / 19.2).toFixed(3) + "vw" : px + "px"; }
+  // f scales the stage distances (they are for a 1920 px wide stage; a layer on a 4K stage moves twice as far).
+  function boxFrames(name, show, classic, f) {
+    function u(px) { return classic ? +(px / 19.2).toFixed(3) + "vw" : px * (f || 1) + "px"; }
     var P3 = "perspective(1400px) ", G = function (x, clip, hue, sat, off) { return ["translateX(" + u(x) + ")", 1, { clipPath: clip, filter: "hue-rotate(" + hue + "deg) saturate(" + sat + ")", offset: off, easing: "steps(1, end)" }]; };
     var glitch = [G(-30, "inset(0% 0% 100% 0%)", 0, 1, 0), G(26, "inset(10% 0% 55% 0%)", 90, 2.2, 0.15), G(-18, "inset(45% 0% 20% 0%)", -80, 1.6, 0.3), G(12, "inset(0% 0% 35% 0%)", 40, 2, 0.45),
       G(-8, "inset(25% 0% 0% 0%)", -30, 1.4, 0.6), G(4, "inset(0% 0% 8% 0%)", 15, 1.2, 0.75), G(0, "inset(0% 0% 0% 0%)", 0, 1, 1)];
@@ -1331,8 +1468,8 @@ html,body{margin:0;height:100%;overflow:hidden;background:transparent;font-famil
     var base = classic ? "translate(-50%,0) " : "";
     return list.map(function (f) { return Object.assign({ transform: base + (f[0] || "translate(0px,0px)"), opacity: f[1] }, f[2] || {}); });
   }
-  function boxAnim(el, name, show, classic, ms) {
-    var k = boxFrames(name, show, classic); if (!k) return null;
+  function boxAnim(el, name, show, classic, ms, f) {
+    var k = boxFrames(name, show, classic, f); if (!k) return null;
     var e = show ? "cubic-bezier(.2,.9,.3,1)" : "ease-in";
     if (name === "fade") e = show ? "ease-out" : "ease-in"; else if (name === "glitch") e = "linear"; else if (name === "pop" || name === "flip") e = "ease-out";
     return el.animate(k, { duration: Math.max(1, ms == null ? (show ? SHOW_MS : HIDE_MS)[name] : ms), easing: e, fill: show ? "none" : "forwards" });
@@ -1395,9 +1532,13 @@ html,body{margin:0;height:100%;overflow:hidden;background:transparent;font-famil
     var root = card.d = add("ax"), blk = document.createElement("div"), txt = document.createElement("div"), tpl = document.createElement("div");
     fitStage(root); root.style.opacity = "0";
     blk.className = "blk " + layout; root.appendChild(blk); card.box = blk;
+    // On a canvas other than 1920x1080 the block is zoomed so text, gaps and animations keep their size on screen;
+    // the media is divided back, so it shows at its own px on the canvas.
+    var z = Math.min(root.sw / 1920, root.sh / 1080);
+    if (z !== 1) blk.style.zoom = String(z);
     if (P.main) {
       var med = document.createElement("div"); med.className = "med";
-      med.style.width = P.w * size + "px"; med.style.height = P.h * size + "px";
+      med.style.width = P.w * size / z + "px"; med.style.height = P.h * size / z + "px";
       el = document.createElement(P.main === "video" ? "video" : "img");
       if (P.main === "video") { el.playsInline = true; el.preload = "auto"; card.media.push(el); }
       el.src = P.src; med.appendChild(el); blk.appendChild(med);
@@ -1661,7 +1802,8 @@ html,body{margin:0;height:100%;overflow:hidden;background:transparent;font-famil
     }
     function poll() {
       var ctl = new AbortController(), timer = setTimeout(function () { ctl.abort(); }, 35000), code = 0;
-      fetch(base + (cursor ? "&cursor=" + encodeURIComponent(cursor) : ""), req(ctl.signal))
+      // vw, vh: the window's size, so the dashboard can say when the Browser source is not the canvas size.
+      fetch(base + (cursor ? "&cursor=" + encodeURIComponent(cursor) : "") + "&vw=" + Math.round(innerWidth) + "&vh=" + Math.round(innerHeight), req(ctl.signal))
         .then(function (r) { code = r.status; return r.json(); })
         .then(function (j) {
           if (!j || !j.success) throw new Error((j && j.error) || "request failed " + code);

@@ -93,18 +93,18 @@
     radial-gradient(60% 80% at 70% 30%, rgba(97, 218, 241, 0.12), transparent 70%),
     linear-gradient(140deg, #182433, #070b11 70%);
 }
-.stream-stage__label { position: absolute; right: 24px; bottom: 18px; color: rgba(255, 255, 255, 0.35); font-size: 28px; pointer-events: none; }
-.stream-stage__empty { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; padding: 120px; color: var(--text-muted); font-size: 44px; text-align: center; }
-.stream-stage__media { position: absolute; cursor: move; touch-action: none; }
-.stream-stage__media:focus-visible { outline: calc(3px / var(--stage-scale)) solid var(--primary-color); outline-offset: calc(2px / var(--stage-scale)); }
-.stream-stage__media > video, .stream-stage__media > img { display: block; width: 100%; height: 100%; pointer-events: none; }
-.stream-stage__box { position: absolute; display: flex; align-items: center; outline: calc(1px / var(--stage-scale)) dashed rgba(255, 255, 255, 0.35); cursor: move; touch-action: none; }
-.stream-stage__box.is-selected { outline: calc(2px / var(--stage-scale)) solid var(--box-colour); }
-.stream-stage__box.is-hidden { outline-style: dashed; background: rgba(0, 0, 0, 0.25); }
-.stream-stage__box:focus-visible { outline: calc(3px / var(--stage-scale)) solid var(--primary-color); }
+.stream-stage__label { position: absolute; right: calc(16px / var(--stage-scale)); bottom: calc(12px / var(--stage-scale)); color: rgba(255, 255, 255, 0.35); font-size: calc(14px / var(--stage-scale)); pointer-events: none; }
+.stream-stage__empty { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; padding: 10%; color: var(--text-muted); font-size: calc(16px / var(--stage-scale)); text-align: center; }
+/* One layer at its canvas pixels. A text layer's box holds its background, with the padding inside. */
+.stream-stage__layer { position: absolute; box-sizing: border-box; display: flex; align-items: center; outline: calc(1px / var(--stage-scale)) dashed rgba(255, 255, 255, 0.35); cursor: move; touch-action: none; }
+.stream-stage__layer.is-media { outline-color: rgba(255, 255, 255, 0.18); }
+.stream-stage__layer.is-selected { outline: calc(2px / var(--stage-scale)) solid var(--box-colour); }
+.stream-stage__layer.is-hidden { outline-style: dashed; background: rgba(0, 0, 0, 0.25); }
+.stream-stage__layer:focus-visible { outline: calc(3px / var(--stage-scale)) solid var(--primary-color); }
+.stream-stage__layer > video, .stream-stage__layer > img { display: block; width: 100%; height: 100%; pointer-events: none; }
 .stream-stage__text { width: 100%; line-height: 1.15; white-space: pre-wrap; overflow-wrap: normal; pointer-events: none; }
 .stream-stage__hidden-note { width: 100%; color: rgba(255, 255, 255, 0.7); font-size: calc(13px / var(--stage-scale)); text-align: center; pointer-events: none; }
-.stream-stage__tag { position: absolute; left: 0; top: 0; transform: translateY(-100%); padding: 0 calc(5px / var(--stage-scale)); background: var(--box-colour); color: #05080d; font-size: calc(11px / var(--stage-scale)); font-weight: 700; line-height: 1.4; pointer-events: none; }
+.stream-stage__tag { position: absolute; left: 0; top: 0; z-index: 1; padding: 0 calc(5px / var(--stage-scale)); background: var(--box-colour); color: #05080d; font-size: calc(11px / var(--stage-scale)); font-weight: 700; line-height: 1.4; pointer-events: none; }
 .stream-stage__handle {
   position: absolute; right: 0; bottom: 0; width: calc(22px / var(--stage-scale)); height: calc(22px / var(--stage-scale));
   transform: translate(50%, 50%); border: calc(2px / var(--stage-scale)) solid #05080d; border-radius: 50%;
@@ -134,6 +134,11 @@
 .stream-props__chips small { color: var(--text-muted); font-family: inherit; font-size: 10px; }
 .stream-accounts .stream-props__chips button small { font-family: var(--font-body, sans-serif); }
 .stream-props__grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.stream-props__grid.is-four { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.stream-props__set { display: grid; gap: 10px; margin: 0; padding: 10px 12px; border: 1px solid var(--border-light); border-radius: 10px; min-width: 0; }
+.stream-props__set legend { float: none; width: auto; margin: 0; padding: 0 6px; color: var(--text-muted); font-size: 11px; font-weight: 700; text-transform: uppercase; }
+.stream-props__head .stream-props__hint { flex: 1 1 160px; min-width: 0; overflow-wrap: anywhere; }
+.stream-props input[type="range"] { width: 100%; min-height: 44px; accent-color: var(--primary-color); }
 .stream-props__grid .is-wide, .stream-props__grid > .stream-designs__field-error { grid-column: 1 / -1; }
 .stream-accounts .stream-props__colour { display: flex; gap: 6px; color: inherit; font-size: inherit; font-weight: 400; text-transform: none; }
 .stream-props__colour input[type="color"] { flex: none; width: 44px; height: 44px; padding: 2px; border: 1px solid var(--border-light); border-radius: 6px; background: var(--bg-tertiary); }
@@ -144,11 +149,30 @@
 .stream-props__time { display: grid; gap: 6px; align-content: start; min-width: 0; }
 .stream-accounts .stream-props__time button { white-space: normal; }
 
+/* ---- Layer list ---- */
+.stream-layers { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.stream-layers__row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 4px; border: 1px solid var(--border-light); border-left: 4px solid var(--box-colour); border-radius: 8px; background: var(--bg-secondary); min-width: 0; }
+.stream-layers__row.is-current { border-color: var(--box-colour); box-shadow: 0 0 0 1px var(--box-colour) inset; }
+.stream-accounts button.stream-layers__pick { display: flex; flex: 1 1 200px; align-items: center; gap: 8px; min-width: 0; border-color: transparent; background: transparent; text-align: start; line-height: 1.3; white-space: normal; }
+.stream-layers__tag { display: grid; flex: none; place-items: center; width: 24px; height: 24px; border-radius: 4px; background: var(--box-colour); color: #05080d; font-size: 12px; font-weight: 700; }
+.stream-layers__about { display: grid; gap: 2px; min-width: 0; }
+.stream-layers__about strong { color: var(--text-primary); font-size: 14px; overflow-wrap: anywhere; }
+.stream-layers__about small { color: var(--text-muted); font-size: 12px; }
+.stream-layers__tools { display: flex; flex-wrap: wrap; gap: 4px; }
+.stream-accounts .stream-layers__tools button { min-width: 44px; padding: 0 10px; font-size: 13px; }
+.stream-designs__add { display: grid; gap: 8px; padding: 10px; border: 1px dashed var(--border-light); border-radius: 10px; }
+.stream-designs__add-row { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; }
+.stream-designs__add-row .stream-props__field { flex: 1 1 200px; min-width: 0; }
+.stream-designs__design { display: flex; flex-wrap: wrap; align-items: start; gap: 10px 16px; }
+.stream-designs__design > * { flex: 1 1 220px; min-width: 0; }
+.stream-designs__note { margin: 0; padding: 10px 12px; border-left: 3px solid var(--warning-color, #fbbf24); border-radius: 6px; background: var(--bg-secondary); color: var(--text-secondary); font-size: 13px; line-height: 1.5; }
+
 @container stream-designs (max-width: 520px) {
   .stream-props__grid, .stream-props__times { grid-template-columns: minmax(0, 1fr); }
+  .stream-props__grid.is-four { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .stream-timeline { grid-template-columns: auto minmax(0, 1fr); }
   .stream-timeline__time { grid-column: 1 / -1; }
-  .stream-designs__actions button { flex: 1 1 140px; white-space: normal; }
+  .stream-accounts .stream-designs__actions button { flex: 1 1 140px; white-space: normal; text-overflow: clip; overflow: visible; }
   .stream-accounts .stream-designs__tabs button { flex: 1 1 96px; min-width: 0; }
 }
 
@@ -160,3 +184,5 @@
 .stream-quick-upload .stream-media__spinner { vertical-align: -1px; margin-right: 6px; }
 .stream-designs__pick { display: grid; flex: 1 1 260px; max-width: 420px; }
 .stream-designs__media .stream-designs__pick .stream-props__field { max-width: none; }
+/* A field that groups several inputs (colour picker and code, Length) is a div, with its name styled like a label's. */
+.stream-accounts div.stream-props__field > span:first-child { color: var(--text-muted); font-size: 11px; font-weight: 700; text-transform: uppercase; }

@@ -218,3 +218,7 @@
   .stream-feed__row { grid-template-columns: 40px 22px minmax(0, 1fr); padding: 8px 10px; }
   .stream-feed__actions { grid-column: 3; justify-content: flex-start; margin-left: -10px; }
 }
+
+/* OBS link card: the browser source's size against the canvas. */
+.stream-box__size-advice { flex-basis: 100%; margin: 0; padding: 8px 12px; border-left: 3px solid var(--border-cyan); border-radius: 6px; background: var(--bg-secondary); color: var(--text-secondary); font-size: 13px; line-height: 1.5; }
+.stream-box__size-advice.is-warn { border-left-color: var(--warning-color, #fbbf24); color: var(--text-primary); }

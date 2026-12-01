@@ -89,7 +89,7 @@ test('dashboard calls go through the stream alert accounts API, on the selected 
   assert.match(api, /const BASE = '\/api\/stream-alerts';/);
   assert.match(api, /const account = \(accountId: number\) => `\$\{BASE\}\/accounts\/\$\{accountId\}`;/);
   for (const path of ['status', 'recent?limit=', 'recent/clear', 'test', 'effect', 'replay', 'control', 'settings',
-    'overlay-url', 'overlay-key/regenerate', 'editors', 'alerts', 'alerts/${kind}', 'alert-settings', 'alerts/apply-defaults', 'moderation']) {
+    'overlay-url', 'overlay-key/regenerate', 'editors', 'alerts', 'alerts/${kind}', 'alert-settings', 'alerts/apply-defaults', 'alerts/${kind}/copy-design', 'moderation']) {
     assert.ok(api.includes('`${account(accountId)}/' + path), path);
   }
   assert.match(api, /getMe: \(\) =>\s*api\.fetch<StreamAlertsMe>\(`\$\{BASE\}\/me`\)/);
@@ -98,7 +98,7 @@ test('dashboard calls go through the stream alert accounts API, on the selected 
   assert.match(api, /deleteAccount: \(accountId: number\) =>[\s\S]*?account\(accountId\), \{ method: 'DELETE' \}/);
   // Every function for a route under an account takes the account id first.
   const functions = [...api.matchAll(/^  (\w+): \(([^)]*)\)/gm)].map((match) => [match[1], match[2]]);
-  assert.equal(functions.length, 35);
+  assert.equal(functions.length, 36);
   for (const [name, args] of functions) {
     if (name === 'getMe' || name === 'createAccount') assert.equal(args, '', name);
     else assert.match(args, /^accountId: number/, name);
@@ -236,7 +236,7 @@ test('the account switcher shows only with more than one account and keeps the c
 test('owner-only cards are gated on the owner role, and an editor is told whose alerts these are', () => {
   assert.match(workspace, /const isOwner = selected\.role === 'owner';/);
   assert.match(shell, /const isOwner = account\.role === 'owner';/);
-  assert.match(shell, /\{isOwner \? <ObsLinkCard account=\{account\} compact \/> : \(/);
+  assert.match(shell, /\{isOwner \? <ObsLinkCard account=\{account\} compact canvas=\{savedGeneral\.canvas\} viewport=\{status\.data\?\.overlay_viewport \?\? null\} \/> : \(/);
   assert.match(shell, /\{isOwner \? <EditorsCard account=\{account\} \/> : \(/);
   // The cards appear nowhere else, so an editor never mounts them or calls their routes.
   assert.equal(shell.match(/<ObsLinkCard /g)?.length, 1);
@@ -290,7 +290,7 @@ test('the OBS link card shows, copies and regenerates behind an in-page confirm 
     'Link copied. Paste it into the URL box of your Browser source in OBS.',
     'The link you have now stops working right away.',
     'In OBS, add a source and choose Browser.', 'Paste your link into the URL box.',
-    'Set Width to 1920 and Height to 1080, then choose OK.']) {
+    'Set Width to {canvas.width} and Height to {canvas.height} (your canvas), then choose OK.']) {
     assert.ok(obsLink.includes(text), text);
   }
   // Regenerate runs only from the confirm step.
@@ -352,7 +352,7 @@ test('the client has one function per Twitch and reward route', () => {
     assert.ok(api.slice(api.indexOf('export interface StreamReward {')).includes(field), field);
   }
   // Status says whether Twitch is connected.
-  assert.match(api, /export interface StreamAlertStatus \{[\s\S]*?twitch\?: StreamAlertTwitchChannel \| null;\s*\}/);
+  assert.match(api, /export interface StreamAlertStatus \{[\s\S]*?twitch\?: StreamAlertTwitchChannel \| null;[\s\S]*?overlay_viewport\?: StreamAlertCanvas \| null;\s*\}/);
 });
 
 test('Connect Twitch is a link to the API connect page, never a request from the page', () => {
@@ -545,7 +545,10 @@ const mediaCard = read('src/pages/stream-alerts/MediaLibraryCard.tsx');
 const assetUpload = read('src/pages/stream-alerts/assetUpload.tsx');
 const designsCard = read('src/pages/stream-alerts/CustomDesignEditor.tsx');
 const stage = read('src/pages/stream-alerts/DesignStage.tsx');
-const props = read('src/pages/stream-alerts/TextBoxProperties.tsx');
+const props = read('src/pages/stream-alerts/LayerProperties.tsx');
+const layerList = read('src/pages/stream-alerts/LayerList.tsx');
+const fieldError = read('src/pages/stream-alerts/FieldError.tsx');
+const copyCard = read('src/pages/stream-alerts/CopyDesignCard.tsx');
 const previewHandle = read('src/pages/stream-alerts/previewHandle.ts');
 const designFonts = read('src/pages/stream-alerts/designFonts.ts');
 const designUtils = read('src/utils/streamAlertDesigns.ts');
@@ -558,7 +561,7 @@ test('the client has one function per media and design route, each on the select
   assert.match(api, /getAsset: \(accountId: number, assetId: number\) =>\s*api\.fetch<[^>]+>\(`\$\{account\(accountId\)\}\/assets\/\$\{assetId\}`\)/);
   assert.match(api, /deleteAsset: \(accountId: number, assetId: number\) =>\s*api\.fetch<\{ success: boolean \}>\(`\$\{account\(accountId\)\}\/assets\/\$\{assetId\}`, \{ method: 'DELETE' \}\)/);
   assert.match(api, /getDesigns: \(accountId: number\) =>\s*api\.fetch<StreamAlertDesigns>\(`\$\{account\(accountId\)\}\/designs`\)/);
-  assert.match(api, /saveDesign: \(accountId: number, kind: StreamAlertType, design: StreamAlertDesign\) =>[\s\S]*?`\$\{account\(accountId\)\}\/designs\/\$\{kind\}`, \{\s*method: 'PUT',\s*body: JSON\.stringify\(design\)/);
+  assert.match(api, /saveDesign: \(accountId: number, kind: StreamAlertType, design: StreamAlertDesignV1\) =>[\s\S]*?`\$\{account\(accountId\)\}\/designs\/\$\{kind\}`, \{\s*method: 'PUT',\s*body: JSON\.stringify\(design\)/);
   assert.match(api, /resetDesign: \(accountId: number, kind: StreamAlertType\) =>\s*api\.fetch<\{ success: boolean \}>\(`\$\{account\(accountId\)\}\/designs\/\$\{kind\}`, \{ method: 'DELETE' \}\)/);
   // The asset object and the design follow the contract's names.
   for (const field of ['original_name: string;', 'url: string | null;', 'duration_ms: number | null;', 'has_alpha: boolean;', 'has_audio: boolean;', 'font_family: string | null;', 'error: string | null;', 'in_use: StreamAlertType[];',
@@ -620,15 +623,17 @@ test('alert pages upload straight into the alert: media, sound and font, picked 
   assert.ok(!designsCard.includes('in the Media library first'));
   assert.ok(!lookForm.includes('in the Media library to use it here'));
   // Custom: no design yet starts one from the upload; an existing design swaps its media or extra sound.
-  assert.match(designsCard, /<QuickUpload accountId=\{accountId\} assets=\{assets\} purpose="media" onReady=\{\(asset\) => \{ onChange\(newDesign\(kind, asset\)\); setSelected\(0\); \}\} \/>/);
-  assert.match(designsCard, /purpose="media" onReady=\{\(asset\) => pickMedia\(String\(asset\.id\)\)\}/);
+  assert.match(designsCard, /<QuickUpload accountId=\{accountId\} assets=\{assets\} purpose="media" onReady=\{\(asset\) => start\(newDesign\(kind, asset, canvas\)\)\} \/>/);
+  assert.match(designsCard, /purpose="media" onReady=\{addMedia\}/);
+  assert.match(props, /purpose="media" onReady=\{\(asset\) => pick\(String\(asset\.id\)\)\}/);
+  assert.match(props, /purpose="font" onReady=\{\(asset\) => set\(\{ font: `asset:\$\{asset\.id\}` \}\)\}/);
   assert.match(designsCard, /purpose="sound" onReady=\{\(asset\) => change\(\{ \.\.\.design, sound: asset\.id \}\)\}/);
   // Preset: media, sound and font.
   assert.match(lookForm, /purpose="media" onReady=\{\(asset\) => pickMedia\(String\(asset\.id\)\)\}/);
   assert.match(lookForm, /purpose="sound" onReady=\{\(asset\) => set\(\{ sound: asset\.id \}\)\}/);
   assert.match(lookForm, /purpose="font" onReady=\{\(asset\) => set\(\{ font: \{ \.\.\.look\.font, family: `asset:\$\{asset\.id\}` \} \}\)\}/);
   // The upload buttons never sit inside a <label> (a button in a label is not allowed).
-  for (const source of [designsCard, lookForm]) {
+  for (const source of [designsCard, lookForm, props]) {
     for (const label of source.split('<label').slice(1)) assert.ok(!label.slice(0, label.indexOf('</label>')).includes('<QuickUpload'));
   }
   // It waits for the library to show the file ready, uses it only when it is the right kind, and says so.
@@ -654,7 +659,9 @@ test('each alert page has Enabled, the three styles, Save settings, Discard, Pre
     assert.ok(lookForm.includes(text), text);
   }
   assert.match(lookForm, /<details className="stream-box__card stream-box__font"/);
-  for (const text of ['Make a custom design', 'Add text', 'Centre on screen']) assert.ok(designsCard.includes(text), text);
+  for (const text of ['Make a custom design', 'Start with text only', 'Add text', 'Add video or picture', 'Until the video ends', 'Extra sound']) assert.ok(designsCard.includes(text), text);
+  for (const text of ['Position and size', 'Lock ratio', 'Actual size', 'Centre', 'When it shows', 'Comes in with', 'Goes away with', 'Letter animation',
+    'Outline width', 'Box behind the text', 'Placeholder colour']) assert.ok(props.includes(text), text);
   // Delete runs only from its confirm step; the save is the kind's whole settings.
   assert.equal(eventPage.match(/removeVariation\(/g)?.length, 1);
   assert.match(eventPage, /streamAlertsApi\.saveAlert\(accountId, kind, alertForApi\(input, kind\)\)/);
@@ -671,7 +678,7 @@ test('unsaved changes are never lost silently: leaving the page or switching acc
   assert.match(shell, /\(alertDirty && alertDraft && !\(next\.page === 'alert' && next\.kind === alertDraft\.kind\)\)/);
   assert.match(workspace, /if \(unsaved && id !== selected\?\.id\) \{\s*setPendingAccount\(id\);\s*return;\s*\}/);
   assert.match(workspace, /onClick=\{\(\) => switchAccount\(pendingAccount\)\}>Discard changes and switch</);
-  for (const source of [workspace, shell, eventPage, generalPage, globalPage, mediaCard, designsCard, stage, props, tab]) assert.doesNotMatch(source, /window\.confirm|\bconfirm\(|\balert\(|\bprompt\(/);
+  for (const source of [workspace, shell, eventPage, generalPage, globalPage, mediaCard, designsCard, stage, props, layerList, copyCard, tab]) assert.doesNotMatch(source, /window\.confirm|\bconfirm\(|\balert\(|\bprompt\(/);
 });
 
 test('a save refusal is shown beside the field the API names', () => {
@@ -683,35 +690,42 @@ test('a save refusal is shown beside the field the API names', () => {
   // A refusal about another look says where it is, with a button to open it.
   assert.match(eventPage, /Open \{alert\.variations\[elsewhereVariation\]\.name \|\| 'that variation'\}/);
   assert.match(generalPage, /setServerProblem\(\{ field: apiField\(error instanceof ApiError \? error\.body\.field : null\), error: plainError\(error\) \}\)/);
-  for (const field of ['video', 'sound', 'duration_ms', 'scale', 'volume', 'texts']) assert.ok(designsCard.includes(`problem('${field}')`), field);
-  for (const field of ['template', 'font', 'size', 'color', 'appear_ms', 'disappear_ms']) assert.ok(props.includes(`problem('${field}')`), field);
+  for (const field of ['canvas', 'sound', 'sound_volume', 'duration_ms', 'layers']) assert.ok(designsCard.includes(`problem('${field}')`), field);
+  assert.match(designsCard, /const layerProblem = \(index: number\) => \(name: string\) => problem\(`layers\.\$\{index\}\.\$\{name\}`\);/);
+  for (const field of ['x', 'y', 'w', 'h', 'video', 'volume', 'show', 'hide', 'template', 'font', 'size', 'color', 'highlight', 'outline.width', 'outline.color',
+    'background.padding', 'background.radius', 'intro', 'loop', 'outro', 'appear_ms', 'disappear_ms']) assert.ok(props.includes(`problem('${field}')`), field);
   for (const field of ['template', 'duration_ms', 'text_delay_ms', 'sound', 'font.family', 'font.size', 'font.highlight']) assert.ok(lookForm.includes(`'${field}'`), field);
-  assert.match(props, /role="alert"/);
+  assert.match(fieldError, /role="alert"/);
 });
 
 test('the stage drags with pointer events, nudges with the arrow keys and resizes from a corner handle', () => {
   assert.match(stage, /setPointerCapture\(event\.pointerId\)/);
   assert.match(stage, /onPointerMove=\{onPointerMove\}/);
-  assert.match(stage, /onPointerDown=\{\(event\) => startDrag\(event, 'media'\)\}\s*onKeyDown=\{keyMedia\}/);
-  assert.match(stage, /onPointerDown=\{\(event\) => startDrag\(event, 'resize', index\)\}\s*onKeyDown=\{\(event\) => keyBox\(event, index, 'resize'\)\}/);
-  assert.match(stage, /moveMedia\(current\.start, screenToStage\(dx, scale\), screenToStage\(dy, scale\)\)/);
-  assert.match(stage, /const visible = boxVisibleAt\(text, time\);/);
-  assert.match(stage, /fillTemplate\(text\.template, values\)/);
+  assert.match(stage, /onPointerDown=\{\(event\) => startDrag\(event, 'move', layer\)\}\s*onKeyDown=\{\(event\) => keyLayer\(event, layer, 'move'\)\}/);
+  assert.match(stage, /onPointerDown=\{\(event\) => startDrag\(event, 'resize', layer\)\}\s*onKeyDown=\{\(event\) => keyLayer\(event, layer, 'resize'\)\}/);
+  // Drags are in canvas pixels; a media layer with Lock ratio keeps the file's shape.
+  assert.match(stage, /const dx = screenToStage\(event\.clientX - current\.startX, scale\);/);
+  assert.match(stage, /resizeLayer\(current\.start, dx, dy, layerRatio\(current\.start, assets\)\)/);
+  assert.match(stage, /const visible = layerVisibleAt\(layer, time\) && time < length;/);
+  assert.match(stage, /templateParts\(layer\.template, values\)/);
+  assert.match(stage, /stageScaleFor\(width, canvas\.width\)/);
+  assert.match(stage, /Your stream \(\{formatSize\(canvas\)\}\)/);
+  assert.doesNotMatch(stage, /1920|1080/);
   // The template is drawn as text, never as HTML.
-  assert.doesNotMatch(stage + props + designsCard + lookForm + eventPage, /dangerouslySetInnerHTML|innerHTML/);
+  assert.doesNotMatch(stage + props + layerList + designsCard + lookForm + eventPage, /dangerouslySetInnerHTML|innerHTML/);
   // The timeline seeks the real video and marks each box's appear and disappear time.
   assert.match(stage, /element\.currentTime = target;/);
   assert.match(stage, /stream-timeline__marker is-\$\{marker\.kind\}/);
-  assert.match(props, /set\(\{ appear_ms: Math\.round\(time\) \}\)/);
-  assert.match(props, /set\(\{ disappear_ms: Math\.round\(time\) \}\)/);
+  assert.match(props, /onChange\(\{ \.\.\.layer, appear_ms: Math\.round\(time\) \}\)/);
+  assert.match(props, /onChange\(\{ \.\.\.layer, disappear_ms: Math\.round\(time\) \}\)/);
 });
 
 test('the properties panel offers only the kind variables as chips and the shared font list', () => {
-  assert.match(props, /\{variables\.map\(\(name\) => \(/);
+  assert.match(props, /\{chipVariables\(variables\)\.map\(\(name\) => \(/);
   assert.match(eventPage, /const variables = templateVariables\(kind, data\?\.variables\?\.\[kind\]\);/);
-  assert.match(lookForm, /\{variables\.map\(\(name\) => \(/);
-  assert.match(props, /insertAtCursor\(text\.template, input\?\.selectionStart \?\? null, input\?\.selectionEnd \?\? null, `\{\$\{name\}\}`\)/);
-  assert.match(props, /templateProblem\(text\.template, kind, variables\)/);
+  assert.match(lookForm, /\{chipVariables\(variables\)\.map\(\(name\) => \(/);
+  assert.match(props, /insertAtCursor\(layer\.template, input\?\.selectionStart \?\? null, input\?\.selectionEnd \?\? null, `\{\$\{name\}\}`\)/);
+  assert.match(props, /templateProblem\(layer\.template, kind, variables\)/);
   assert.match(props, /style=\{\{ fontFamily: fontCss\(font\) \}\}/);
   assert.match(props, /value=\{`asset:\$\{asset\.id\}`\}/);
   assert.match(eventPage, /const fonts = data\?\.fonts\?\.length \? data\.fonts : DESIGN_FONTS;/);
@@ -749,7 +763,7 @@ test('the media and design cards keep touch targets, focus rings and narrow scre
 });
 
 test('the new media and design wording uses no em dashes', () => {
-  for (const source of [mediaCard, designsCard, stage, props, designUtils, previewHandle, workspace]) assert.doesNotMatch(source, /—/);
+  for (const source of [mediaCard, designsCard, stage, props, layerList, copyCard, designUtils, previewHandle, workspace]) assert.doesNotMatch(source, /—/);
 });
 
 /* ---- Alert box (phase 5) ---- */
@@ -822,4 +836,52 @@ test('Activity is a compact feed with no preview pane beside it', () => {
 
 test('the alert box wording uses no em dashes', () => {
   for (const source of [shell, eventPage, testMenu, generalPage, globalPage, lookForm, boxUtils, previewPane]) assert.doesNotMatch(source, /—/);
+});
+
+/* ---- Canvas, layers and aliases (phase 6) ---- */
+
+test('General settings has a Canvas card with presets, custom sizes and the OBS help', () => {
+  for (const text of ['title="Canvas"', 'Match OBS → Settings → Video → Base (Canvas) Resolution.', 'Custom', 'Width', 'Height']) assert.ok(generalPage.includes(text), text);
+  assert.match(generalPage, /CANVAS_PRESETS\.map\(\(preset\) =>/);
+  assert.match(generalPage, /<FieldError id="stream-general-canvas" text=\{problemAt\('canvas'\)\} \/>/);
+  assert.match(boxUtils, /const canvas = canvasProblem\(general\.canvas\);\s*if \(canvas\) add\('canvas', canvas\);/);
+  // The canvas saves with the rest of General settings (everything but the defaults).
+  assert.match(boxUtils, /canvas: normalizeCanvas\(source\.canvas\),/);
+});
+
+test('the OBS link card gives the canvas size and warns about a wrong-shaped browser source', () => {
+  assert.match(obsLink, /<li>Set Width to \{canvas\.width\} and Height to \{canvas\.height\} \(your canvas\), then choose OK\.<\/li>/);
+  assert.match(obsLink, /const advice = viewportAdvice\(viewport, canvas\);/);
+  assert.match(obsLink, /\{advice && <p className=\{`stream-box__size-advice is-\$\{advice\.tone\}`\} role="status">\{advice\.text\}<\/p>\}/);
+  assert.match(shell, /const status = useStreamStatus\(accountId\);/);
+});
+
+test('the preview shows the canvas shape and size, never a fixed 1920 x 1080', () => {
+  assert.match(previewPane, /const canvas = canvasOf\(savedConfig\?\.general\);/);
+  assert.match(previewPane, /aspectRatio: `\$\{canvas\.width\} \/ \$\{canvas\.height\}`/);
+  assert.match(previewPane, /Preview of your stream \(\{formatSize\(canvas\)\}\)/);
+  assert.doesNotMatch(previewPane + obsLink + designsCard, /1920|1080/);
+  assert.match(eventPage, /const canvas = canvasOf\(savedConfig\.general\);/);
+});
+
+test('"Copy this design to" shows for custom looks, needs a saved design, and runs only after a confirm step', () => {
+  assert.match(api, /copyDesign: \(accountId: number, kind: StreamAlertType, targets: StreamAlertType\[\], variation: string \| null\) =>[\s\S]*?`\$\{account\(accountId\)\}\/alerts\/\$\{kind\}\/copy-design`, \{\s*method: 'POST',\s*body: JSON\.stringify\(\{ targets, variation \}\)/);
+  assert.match(eventPage, /\{look\.style === 'custom' && look\.custom && \(\s*<CopyDesignCard/);
+  assert.match(copyCard, /streamAlertsApi\.copyDesign\(accountId, kind, chosen, variation\?\.id \?\? null\)/);
+  assert.equal(copyCard.match(/copy\.mutate\(\)/g)?.length, 1);
+  const confirm = copyCard.slice(copyCard.indexOf('{confirming && ('));
+  assert.match(confirm, /onClick=\{\(\) => copy\.mutate\(\)\}/);
+  assert.match(confirm, /autoFocus disabled=\{copy\.isPending\} onClick=\{\(\) => setConfirming\(false\)\}>Cancel</);
+  assert.match(copyCard, /disabled=\{dirty \|\| chosen\.length === 0 \|\| copy\.isPending\}/);
+  assert.match(copyCard, /queryClient\.invalidateQueries\(\{ queryKey: alertsQueryKey\(accountId\) \}\)/);
+  for (const text of ['Copy this design to…', 'Yes, copy it', 'was skipped.', 'Save your changes first']) assert.ok(copyCard.includes(text), text);
+});
+
+test('the layer list picks, hides while editing, reorders, duplicates and deletes layers', () => {
+  assert.match(layerList, /<ol className="stream-layers" aria-label="Layers, top first">/);
+  for (const text of ["'Show'", "'Hide'", '>Up<', '>Down<', 'Copy', 'Delete']) assert.ok(layerList.includes(text), text);
+  assert.match(layerList, /moveLayerInList\(design, index, 1\)/);
+  assert.match(layerList, /duplicateLayer\(design, index\)/);
+  assert.match(designsCard, /canAddLayer\(design\.layers, 'text'\)/);
+  assert.match(designsCard, /canAddLayer\(design\.layers, 'media'\)/);
 });

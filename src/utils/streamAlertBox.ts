@@ -23,13 +23,18 @@ import type {
   StreamAlertStyle,
   StreamAlertTier,
   StreamAlertType,
-  StreamAlertDesign,
+  StreamAlertDesignV1,
 } from '../api/streamAlerts';
 import {
+  canvasProblem,
+  DEFAULT_CANVAS,
+  designMissingFiles,
   DESIGN_FONTS,
   fontAssetId,
   KIND_LABELS,
+  KIND_TEMPLATES,
   KIND_VARIABLES,
+  normalizeCanvas,
   normalizeDesign,
   normalizeField,
   resolveDraft,
@@ -177,7 +182,7 @@ export function animationNames(fromApi?: Partial<StreamAlertAnimationNames> | nu
 export const STYLES: { value: StreamAlertStyle; label: string; about: string }[] = [
   { value: 'classic', label: 'Classic', about: 'The built-in Acosmibot card.' },
   { value: 'preset', label: 'Preset', about: 'A video or picture with your text, in a ready layout.' },
-  { value: 'custom', label: 'Custom', about: 'Place the media and up to four texts yourself.' },
+  { value: 'custom', label: 'Custom', about: 'Place videos, pictures and texts yourself, in layers, at exact pixels.' },
 ];
 
 export const LAYOUTS: { value: StreamAlertLayout; label: string }[] = [
@@ -188,16 +193,10 @@ export const LAYOUTS: { value: StreamAlertLayout; label: string }[] = [
 
 /* ---- Looks and alerts: defaults, normalising and comparing ---- */
 
-export const DEFAULT_TEMPLATES: Record<StreamAlertType, string> = {
-  follow: '{name} is now following!',
-  sub: '{name} just subscribed!',
-  resub: '{name} resubscribed for {months} months!',
-  gift: '{name} gifted {count} subs!',
-  cheer: '{name} cheered {bits} bits!',
-  raid: '{name} is raiding with {viewers} viewers!',
-  hypetrain: 'Hype train level {level}!',
-  donation: '{name} donated {amount}!',
-};
+/** New looks start with the kind's name alias ("{follower} is now following!"). Saved templates are never rewritten. */
+export const DEFAULT_TEMPLATES: Record<StreamAlertType, string> = KIND_TEMPLATES;
+/** The defaults look belongs to no kind, so it may only use {name}. */
+const DEFAULTS_TEMPLATE = '{name} is now following!';
 
 export function defaultLook(kind?: StreamAlertType): StreamAlertLook {
   return {
@@ -208,7 +207,7 @@ export function defaultLook(kind?: StreamAlertType): StreamAlertLook {
     volume: 0.8,
     sound: 'builtin',
     sound_volume: 0.8,
-    template: kind ? DEFAULT_TEMPLATES[kind] : DEFAULT_TEMPLATES.follow,
+    template: kind ? DEFAULT_TEMPLATES[kind] : DEFAULTS_TEMPLATE,
     show_message: true,
     duration_ms: 6000,
     text_delay_ms: 0,
@@ -258,7 +257,7 @@ export function normalizeLook(raw: unknown, kind?: StreamAlertType): StreamAlert
       highlight: str(font.highlight, base.font.highlight),
       shadow: bool(font.shadow, base.font.shadow),
     },
-    custom: isObject(source.custom) ? normalizeDesign(source.custom as Partial<StreamAlertDesign>) : null,
+    custom: isObject(source.custom) ? normalizeDesign(source.custom) : null,
   };
 }
 
@@ -274,9 +273,10 @@ function normalizeCondition(raw: unknown, kind: StreamAlertType): StreamAlertCon
 
 /**
  * A kind's settings from the API, filled in. Nothing saved yet reads as on, classic, no
- * variations; a phase 4 design saved for the kind reads as the custom style with that design.
+ * variations; a phase 4 design saved for the kind reads as the custom style with that design
+ * (converted to layers).
  */
-export function normalizeAlert(raw: unknown, kind: StreamAlertType, legacyDesign?: StreamAlertDesign | null): StreamAlertKindSettings {
+export function normalizeAlert(raw: unknown, kind: StreamAlertType, legacyDesign?: StreamAlertDesignV1 | null): StreamAlertKindSettings {
   if (!isObject(raw)) {
     const look = defaultLook(kind);
     if (legacyDesign) {
@@ -553,7 +553,7 @@ export function validateLook(look: StreamAlertLook, kind: StreamAlertType, prefi
   if (look.style === 'custom') {
     if (!look.custom) add('custom', 'Make the custom design first, or pick another style.');
     else {
-      for (const problem of validateDesign(look.custom, kind, context.assets, { variables, fonts })) {
+      for (const problem of validateDesign(look.custom, kind, context.assets, { variables, fonts, names })) {
         add(`custom.${problem.field}`, problem.error);
       }
     }
@@ -622,6 +622,7 @@ export function defaultGeneral(): StreamAlertGeneral {
     delay_ms: 0,
     interrupt: false,
     moderation: { mode: 'off', seconds: 10 },
+    canvas: { ...DEFAULT_CANVAS },
     defaults: defaultLook(),
   };
 }
@@ -647,6 +648,7 @@ export function normalizeGeneral(raw: unknown): StreamAlertGeneral {
     delay_ms: num(source.delay_ms, 0),
     interrupt: bool(source.interrupt, false),
     moderation: { mode: oneOf(moderation.mode, ['off', 'hold', 'manual'] as const, 'off'), seconds: num(moderation.seconds, 10) },
+    canvas: normalizeCanvas(source.canvas),
     defaults: normalizeLook(source.defaults),
   };
 }
@@ -675,6 +677,8 @@ export function validateGeneral(general: StreamAlertGeneral): FieldProblem[] {
   if (general.moderation.mode === 'hold' && !(Number.isInteger(general.moderation.seconds) && general.moderation.seconds >= 5 && general.moderation.seconds <= 60)) {
     add('moderation.seconds', 'Hold alerts for 5 to 60 seconds.');
   }
+  const canvas = canvasProblem(general.canvas);
+  if (canvas) add('canvas', canvas);
   return problems;
 }
 
@@ -831,7 +835,8 @@ export function draftPreviewConfig(input: {
 }): { config: PreviewConfig; problem: string | null } {
   const { saved, kind, draft, variation, assets } = input;
   const shown = variation ? draft.variations.find((item) => item.id === variation)?.look ?? draft.look : draft.look;
-  const problem = resolveLook(shown, assets) === null
+  const missing = resolveLook(shown, assets) === null || (shown.style === 'custom' && shown.custom !== null && designMissingFiles(shown.custom, assets));
+  const problem = missing
     ? 'This look needs a file that is not ready yet (or was deleted), so it cannot be previewed. Pick another file or wait for it to finish converting.'
     : null;
   const alerts = { ...saved.alerts, [kind]: resolveAlert(draft, assets) };

@@ -266,86 +266,133 @@ test('Twitch failures read as plain sentences', () => {
 /* ---- Media library and alert designs (pure helpers) ---- */
 
 import {
-  alertLength,
+  actualSize,
   amountMinor,
   arrowStep,
   assetStatusText,
   assetsQueryKey,
   assetsWaiting,
   backgroundText,
-  boxRect,
-  boxVisibleAt,
+  canAddLayer,
   canRemoveBlack,
-  clampScale,
-  defaultText,
+  canvasOf,
+  canvasProblem,
+  centreLayer,
+  chipVariables,
+  convertV1Design,
+  DEFAULT_CANVAS,
   DESIGN_FONTS,
   DESIGN_KINDS,
+  designLength,
+  designMissingFiles,
   designsQueryKey,
-  fieldTextIndex,
+  duplicateLayer,
+  fieldLayerIndex,
   fillTemplate,
-  fittingScale,
+  fitInside,
   fontAssetId,
   formatBytes,
   formatLength,
   googleFontsHref,
   insertAtCursor,
   inUseText,
+  KIND_ALIAS,
+  KIND_TEMPLATES,
   KIND_VARIABLES,
-  mediaRect,
-  moveBox,
-  moveMedia,
+  layerIdAt,
+  layerVisibleAt,
+  mapDesignToKind,
+  moveLayer,
+  moveLayerInList,
   newDesign,
+  newLayerId,
+  newTextDesign,
+  newTextLayer,
+  nextTextTemplate,
   normalizeDesign,
   normalizeField,
-  resizeBox,
+  rescaleDesign,
+  resizeLayer,
   resolveDraft,
   sameDesign,
+  sameShape,
   sampleFireOptions,
   sampleTemplateValues,
   sampleTestInput,
   DEFAULT_SAMPLES,
-  screenToBoxFraction,
   screenToStage,
+  setLayerGeometry,
   shrinkToFit,
   stageScaleFor,
+  templateParts,
   templateProblem,
   templateVariables,
   timelinePercent,
   uploadedFontFamily,
   validateDesign,
+  variableLabel,
   variablesFor,
+  viewportAdvice,
 } from '../src/utils/streamAlertDesigns.ts';
+import type { StreamAlertDesign, StreamAlertMediaLayer, StreamAlertTextLayer } from '../src/api/streamAlerts.ts';
 
 const readyVideo = { id: 12, kind: 'video' as const, status: 'ready' as const, url: 'https://cdn.example/v.webm', width: 800, height: 600, duration_ms: 6033, has_alpha: true, has_audio: true, font_family: null };
 const readyImage = { ...readyVideo, id: 13, kind: 'image' as const, url: 'https://cdn.example/i.png', duration_ms: null, has_audio: false };
 const readySound = { ...readyVideo, id: 14, kind: 'sound' as const, url: 'https://cdn.example/s.mp3', width: null, height: null, duration_ms: 2000 };
 const readyFont = { ...readyVideo, id: 7, kind: 'font' as const, url: 'https://cdn.example/f.woff2', width: null, height: null, duration_ms: null, font_family: 'Ashbo Hand' };
-const library = [readyVideo, readyImage, readySound, readyFont];
+const tallVideo = { ...readyVideo, id: 20, width: 1758, height: 2160, duration_ms: 4000, has_audio: false };
+const library = [readyVideo, readyImage, readySound, readyFont, tallVideo];
+const names = {
+  show: ['none', 'fade', 'zoom'], hide: ['none', 'fade'], intro: ['none', 'fade', 'typewriter'], loop: ['none', 'wave'], outro: ['none', 'fade'],
+};
+const UHD = { width: 3840, height: 2160 };
+const media = (design: StreamAlertDesign, index = 0) => design.layers[index] as StreamAlertMediaLayer;
+const text = (design: StreamAlertDesign, index: number) => design.layers[index] as StreamAlertTextLayer;
 
 test('design query keys carry the account id', () => {
   assert.deepEqual(assetsQueryKey(3), ['stream-alerts', 3, 'assets']);
   assert.deepEqual(designsQueryKey(3), ['stream-alerts', 3, 'designs']);
 });
 
-test('each alert kind allows exactly the contract variables, name first', () => {
+test('each alert kind allows exactly the contract variables, name and its alias first', () => {
   assert.deepEqual(DESIGN_KINDS.slice().sort(), ['cheer', 'donation', 'follow', 'gift', 'hypetrain', 'raid', 'resub', 'sub']);
   assert.deepEqual(KIND_VARIABLES, {
-    follow: ['name'], donation: ['name', 'amount', 'message'], sub: ['name', 'tier'], resub: ['name', 'months', 'tier', 'message'],
-    gift: ['name', 'count', 'tier'], cheer: ['name', 'bits', 'message'], raid: ['name', 'viewers'], hypetrain: ['name', 'level'],
+    follow: ['name', 'follower'], donation: ['name', 'donor', 'amount', 'message'], sub: ['name', 'subscriber', 'tier'],
+    resub: ['name', 'subscriber', 'months', 'tier', 'message'], gift: ['name', 'gifter', 'count', 'tier'], cheer: ['name', 'cheerer', 'bits', 'message'],
+    raid: ['name', 'raider', 'viewers'], hypetrain: ['name', 'level'],
   });
+  assert.deepEqual(KIND_ALIAS, { follow: 'follower', sub: 'subscriber', resub: 'subscriber', gift: 'gifter', cheer: 'cheerer', raid: 'raider', donation: 'donor', hypetrain: null });
   for (const kind of DESIGN_KINDS) assert.deepEqual(variablesFor(kind), KIND_VARIABLES[kind]);
   // The API's list wins, with or without braces, and name always comes first.
   assert.deepEqual(variablesFor('cheer', ['{bits}', '{name}', 'message']), ['name', 'bits', 'message']);
-  assert.deepEqual(variablesFor('raid', []), ['name', 'viewers']);
-  assert.deepEqual(variablesFor('raid', null), ['name', 'viewers']);
+  assert.deepEqual(variablesFor('raid', []), ['name', 'raider', 'viewers']);
+  assert.deepEqual(variablesFor('raid', null), ['name', 'raider', 'viewers']);
+});
+
+test('alias chips come first with the kind word, and {name} stays as Name', () => {
+  assert.deepEqual(chipVariables(KIND_VARIABLES.resub), ['subscriber', 'name', 'months', 'tier', 'message']);
+  assert.deepEqual(chipVariables(KIND_VARIABLES.hypetrain), ['name', 'level']);
+  assert.equal(variableLabel('follower'), "Follower's name");
+  assert.equal(variableLabel('subscriber'), "Subscriber's name");
+  assert.equal(variableLabel('gifter'), "Gifter's name");
+  assert.equal(variableLabel('cheerer'), "Cheerer's name");
+  assert.equal(variableLabel('raider'), "Raider's name");
+  assert.equal(variableLabel('donor'), "Donor's name");
+  assert.equal(variableLabel('name'), 'Name');
+  // New templates use the alias, and each one passes its own kind's check.
+  assert.equal(KIND_TEMPLATES.follow, '{follower} is now following!');
+  assert.equal(KIND_TEMPLATES.hypetrain, 'Hype train level {level}!');
+  for (const kind of DESIGN_KINDS) assert.equal(templateProblem(KIND_TEMPLATES[kind], kind, KIND_VARIABLES[kind]), null, kind);
+  assert.match(templateProblem('{follower}', 'raid', KIND_VARIABLES.raid) ?? '', /\{follower\} cannot be used in a Raid alert/);
 });
 
 test('templates may use only the variables of their kind, within 200 characters', () => {
   assert.deepEqual(templateVariables('{name} gave {amount} {name}'), ['name', 'amount']);
   assert.equal(templateProblem('{name} just followed!', 'follow', KIND_VARIABLES.follow), null);
+  assert.equal(templateProblem('{follower} just followed!', 'follow', KIND_VARIABLES.follow), null);
   assert.equal(templateProblem('{name} gave {amount}', 'donation', KIND_VARIABLES.donation), null);
-  assert.equal(templateProblem('{amount}', 'follow', KIND_VARIABLES.follow), '{amount} cannot be used in a Follow alert. You can use {name}.');
-  assert.equal(templateProblem('{months} months', 'gift', KIND_VARIABLES.gift), '{months} cannot be used in a Gift subs alert. You can use {name}, {count}, {tier}.');
+  assert.equal(templateProblem('{amount}', 'follow', KIND_VARIABLES.follow), '{amount} cannot be used in a Follow alert. You can use {name}, {follower}.');
+  assert.equal(templateProblem('{months} months', 'gift', KIND_VARIABLES.gift), '{months} cannot be used in a Gift subs alert. You can use {name}, {gifter}, {count}, {tier}.');
   assert.match(templateProblem('', 'follow', ['name']) ?? '', /Type some text/);
   assert.match(templateProblem('   ', 'follow', ['name']) ?? '', /Type some text/);
   assert.equal(templateProblem('x'.repeat(200), 'follow', ['name']), null);
@@ -354,18 +401,24 @@ test('templates may use only the variables of their kind, within 200 characters'
   assert.match(templateProblem('{}', 'follow', ['name']) ?? '', /\{\} cannot be used/);
 });
 
-test('templates fill with sample values as plain text, and unknown variables stay as typed', () => {
+test('templates fill with sample values as plain text; aliases fill like the name and are highlighted', () => {
   const values = sampleTemplateValues(DEFAULT_SAMPLES);
   assert.equal(values.name, 'Nova');
+  assert.equal(values.follower, 'Nova');
+  assert.equal(values.donor, 'Nova');
   assert.equal(values.amount, '$5.00');
   assert.equal(values.months, '14');
   assert.equal(values.tier, 'Tier 1');
   assert.equal(fillTemplate('{name} gave {amount}!', values), 'Nova gave $5.00!');
+  assert.equal(fillTemplate('{subscriber} is back', values), 'Nova is back');
   assert.equal(fillTemplate('{nope} <b>{name}</b>', values), '{nope} <b>Nova</b>');
+  assert.deepEqual(templateParts('{follower} just followed {nope}!', values), [
+    { text: 'Nova', variable: true }, { text: ' just followed ', variable: false }, { text: '{nope}', variable: false }, { text: '!', variable: false },
+  ]);
+  assert.deepEqual(templateParts('', values), []);
   assert.equal(sampleTemplateValues({ ...DEFAULT_SAMPLES, name: '  ', months: 'abc', tier: 'prime' }).name, 'Nova');
   assert.equal(sampleTemplateValues({ ...DEFAULT_SAMPLES, months: 'abc' }).months, '14');
   assert.equal(sampleTemplateValues({ ...DEFAULT_SAMPLES, tier: 'prime' }).tier, 'Prime');
-  // As the overlay fills them: numbers with thousands commas, and a hype train has no viewer name.
   assert.equal(sampleTemplateValues({ ...DEFAULT_SAMPLES, bits: '12500' }).bits, '12,500');
   assert.equal(sampleTemplateValues(DEFAULT_SAMPLES, 'hypetrain').name, 'Hype Train');
   assert.equal(sampleTemplateValues(DEFAULT_SAMPLES, 'follow').name, 'Nova');
@@ -391,50 +444,77 @@ test('sample values become the overlay fire options and the test alert of each k
   assert.equal(amountMinor('-3'), 300);
 });
 
-test('the media sits centred on x, y at its scale, and drags stay on the 1920x1080 screen', () => {
-  assert.deepEqual(mediaRect({ x: 960, y: 300, scale: 1 }, readyVideo), { left: 560, top: 0, width: 800, height: 600 });
-  assert.deepEqual(mediaRect({ x: 960, y: 540, scale: 0.5 }, readyVideo), { left: 760, top: 390, width: 400, height: 300 });
-  assert.deepEqual(moveMedia({ x: 960, y: 540 }, 100.4, -40.6), { x: 1060, y: 499 });
-  assert.deepEqual(moveMedia({ x: 1900, y: 10 }, 500, -500), { x: 1920, y: 0 });
-  assert.equal(stageScaleFor(960), 0.5);
-  assert.equal(stageScaleFor(0), 0);
+test('the canvas: even sizes from 640 x 360 to 7680 x 4320, defaulting to 1920 x 1080', () => {
+  assert.deepEqual(DEFAULT_CANVAS, { width: 1920, height: 1080 });
+  for (const ok of [{ width: 640, height: 360 }, { width: 1920, height: 1080 }, { width: 3840, height: 2160 }, { width: 7680, height: 4320 }, { width: 1080, height: 1920 }]) {
+    assert.equal(canvasProblem(ok), null, JSON.stringify(ok));
+  }
+  for (const bad of [{ width: 638, height: 360 }, { width: 1921, height: 1080 }, { width: 7682, height: 4320 }, { width: 1920, height: 4322 }, { width: 1920.5, height: 1080 }, { width: Number.NaN, height: 1080 }, null]) {
+    assert.equal(canvasProblem(bad as never), 'The canvas must be between 640 × 360 and 7680 × 4320, in even numbers.', JSON.stringify(bad));
+  }
+  assert.deepEqual(canvasOf({ canvas: UHD }), UHD);
+  assert.deepEqual(canvasOf({}), DEFAULT_CANVAS);
+  assert.deepEqual(canvasOf(null), DEFAULT_CANVAS);
+  assert.deepEqual(canvasOf({ canvas: { width: 3, height: 2 } }), DEFAULT_CANVAS);
+});
+
+test('the OBS card warns about a browser source of another shape, and notes a smaller one', () => {
+  assert.equal(sameShape({ width: 1920, height: 1080 }, UHD), true);
+  assert.equal(sameShape({ width: 1919, height: 1080 }, UHD), true, 'within 1%');
+  assert.equal(sameShape({ width: 800, height: 600 }, UHD), false);
+  assert.deepEqual(viewportAdvice({ width: 800, height: 600 }, UHD), {
+    tone: 'warn',
+    text: 'Your OBS browser source is 800 × 600. Set its Width to 3840 and Height to 2160 (your canvas) so alerts land in the right place.',
+  });
+  assert.deepEqual(viewportAdvice({ width: 1920, height: 1080 }, UHD), { tone: 'note', text: 'Your OBS browser source is 1920 × 1080. Set it to 3840 × 2160 for full sharpness.' });
+  assert.equal(viewportAdvice(UHD, UHD), null);
+  assert.equal(viewportAdvice(null, UHD), null);
+  assert.equal(viewportAdvice({ width: 0, height: 0 }, UHD), null);
+});
+
+test('stage maths works in canvas pixels for any canvas', () => {
+  assert.equal(stageScaleFor(960, 1920), 0.5);
+  assert.equal(stageScaleFor(960, 3840), 0.25);
+  assert.equal(stageScaleFor(0, 1920), 0);
   assert.equal(screenToStage(50, 0.25), 200);
-  assert.equal(clampScale(5), 3);
-  assert.equal(clampScale(0.01), 0.1);
-  assert.equal(clampScale(1.234), 1.23);
-  assert.equal(fittingScale(readyVideo), 1);
-  assert.equal(fittingScale({ width: 3840, height: 2160 }), 0.4);
+  assert.deepEqual(fitInside({ width: 1758, height: 2160 }, UHD), { width: 1758, height: 2160 });
+  assert.deepEqual(fitInside({ width: 1758, height: 2160 }, DEFAULT_CANVAS), { width: 879, height: 1080 });
+  assert.deepEqual(fitInside({ width: 400, height: 300 }, DEFAULT_CANVAS), { width: 400, height: 300 }, 'never bigger');
   assert.deepEqual(arrowStep('ArrowLeft', false, false), { dx: -10, dy: 0 });
   assert.deepEqual(arrowStep('ArrowDown', true, false), { dx: 0, dy: 50 });
   assert.deepEqual(arrowStep('ArrowUp', false, true), { dx: 0, dy: -1 });
   assert.equal(arrowStep('Enter', false, false), null);
+  const box = { x: 100, y: 50, w: 400, h: 300 };
+  assert.deepEqual(moveLayer(box, 10.4, -60.6), { x: 110, y: -11, w: 400, h: 300 }, 'layers may go partly off the canvas');
+  assert.deepEqual(resizeLayer(box, 100, 7, null), { x: 100, y: 50, w: 500, h: 307 });
+  assert.deepEqual(resizeLayer(box, 100, 7, 2), { x: 100, y: 50, w: 500, h: 250 }, 'a locked ratio keeps the shape');
+  assert.deepEqual(resizeLayer(box, -1000, -1000, null), { x: 100, y: 50, w: 8, h: 8 });
+  // Typed X, Y, Width and Height, with and without Lock ratio.
+  assert.deepEqual(setLayerGeometry(box, 'x', 121.04, null), { ...box, x: 121 });
+  assert.deepEqual(setLayerGeometry(box, 'w', 1758, 1758 / 2160), { ...box, w: 1758, h: 2160 });
+  assert.deepEqual(setLayerGeometry(box, 'h', 1080, 1758 / 2160), { ...box, w: 879, h: 1080 });
+  assert.deepEqual(setLayerGeometry(box, 'h', 1080, null), { ...box, h: 1080 });
+  assert.deepEqual(setLayerGeometry(box, 'w', Number.NaN, null), box);
+  assert.deepEqual(centreLayer({ x: 0, y: 0, w: 1758, h: 2160 }, UHD), { x: 1041, y: 0, w: 1758, h: 2160 });
+  assert.deepEqual(actualSize({ x: 0, y: 0, w: 879, h: 1080 }, { width: 1758, height: 2160 }), { x: -439.5, y: -540, w: 1758, h: 2160 });
 });
 
-test('text boxes move and resize as fractions of the media and never leave it', () => {
-  const media = mediaRect({ x: 960, y: 540, scale: 0.5 }, readyVideo);
-  const box = { x: 0.1, y: 0.62, w: 0.8, h: 0.12 };
-  assert.deepEqual(boxRect(box, media), { left: 800, top: 576, width: 320, height: 36 });
-  // 40 screen px on a stage shown at 0.25 is 160 stage px, which is 0.4 of a 400 px wide media box.
-  assert.deepEqual(screenToBoxFraction(40, 30, 0.25, media), { dx: 0.4, dy: 0.4 });
-  assert.deepEqual(screenToBoxFraction(40, 30, 0, media), { dx: 0, dy: 0 });
-  assert.deepEqual(moveBox(box, 0.05, 0.1), { x: 0.15, y: 0.72, w: 0.8, h: 0.12 });
-  assert.deepEqual(moveBox(box, 0.5, 0.9), { x: 0.2, y: 0.88, w: 0.8, h: 0.12 });
-  assert.deepEqual(moveBox(box, -1, -1), { x: 0, y: 0, w: 0.8, h: 0.12 });
-  assert.deepEqual(resizeBox(box, 0.5, 0.1), { x: 0.1, y: 0.62, w: 0.9, h: 0.22 });
-  assert.deepEqual(resizeBox(box, -2, -2), { x: 0.1, y: 0.62, w: 0.04, h: 0.04 });
-  // Other fields of the box ride along unchanged.
-  assert.equal(moveBox({ ...box, template: '{name}' }, 0, 0).template, '{name}');
-});
-
-test('a box shows between its appear and disappear times, and the timeline places markers', () => {
-  const box = { appear_ms: 1800, disappear_ms: 5200 };
-  assert.equal(boxVisibleAt(box, 1799), false);
-  assert.equal(boxVisibleAt(box, 1800), true);
-  assert.equal(boxVisibleAt(box, 5199), true);
-  assert.equal(boxVisibleAt(box, 5200), false);
-  assert.equal(boxVisibleAt({ appear_ms: 0, disappear_ms: null }, 29999), true);
-  assert.equal(alertLength({ video: 12, duration_ms: 6000 }, readyVideo), 6033);
-  assert.equal(alertLength({ video: null, duration_ms: 4000 }, null), 4000);
+test('a layer shows between its appear and disappear times, and the length follows the videos', () => {
+  const layer = { appear_ms: 1800, disappear_ms: 5200 };
+  assert.equal(layerVisibleAt(layer, 1799), false);
+  assert.equal(layerVisibleAt(layer, 1800), true);
+  assert.equal(layerVisibleAt(layer, 5199), true);
+  assert.equal(layerVisibleAt(layer, 5200), false);
+  assert.equal(layerVisibleAt({ appear_ms: 0, disappear_ms: null }, 29999), true);
+  const design = newDesign('follow', readyVideo, DEFAULT_CANVAS);
+  assert.equal(designLength(design, library), 6033);
+  // The latest end of the video layers: a later start pushes it out, a disappear time cuts it short.
+  const two: StreamAlertDesign = { ...design, layers: [...design.layers, { ...media(design), id: 'l_000000aa', video: 20, appear_ms: 3000 }] };
+  assert.equal(designLength(two, library), 7000);
+  assert.equal(designLength({ ...two, layers: [media(two), { ...media(two, 2), disappear_ms: 5000 }] }, library), 6033);
+  assert.equal(designLength({ ...design, layers: [{ ...media(design), appear_ms: 28000 }] }, library), 30000);
+  assert.equal(designLength({ ...design, duration_ms: 4000 }, library), 4000);
+  assert.equal(designLength(newTextDesign('follow'), library), 6000);
   assert.equal(timelinePercent(3000, 6000), 50);
   assert.equal(timelinePercent(9000, 6000), 100);
   assert.equal(timelinePercent(10, 0), 0);
@@ -451,86 +531,217 @@ test('shrink to fit finds the largest size that fits without measuring every pix
   assert.equal(shrinkToFit(56, () => false, 4), 4);
 });
 
-test('a new design starts in the middle of the screen with the name on it', () => {
-  const design = newDesign('follow', readyVideo);
-  assert.equal(design.video, 12);
-  assert.equal(design.image, null);
-  assert.deepEqual([design.x, design.y, design.scale], [960, 540, 1]);
-  assert.equal(design.texts.length, 1);
-  assert.equal(design.texts[0].template, '{name}');
-  assert.equal(newDesign('follow', readyImage).image, 13);
-  assert.equal(defaultText('donation', 1).template, '{amount}');
-  assert.equal(defaultText('cheer', 2).template, '{message}');
-  assert.equal(defaultText('raid', 2).template, 'Thank you!');
+test('a new design puts the file at its own size in the middle, with the alias message above it', () => {
+  const design = newDesign('follow', tallVideo, UHD);
+  assert.equal(design.version, 2);
+  assert.deepEqual(design.canvas, UHD);
+  assert.equal(design.duration_ms, null);
+  assert.deepEqual([media(design).x, media(design).y, media(design).w, media(design).h], [1041, 0, 1758, 2160]);
+  assert.equal(media(design).video, 20);
+  assert.equal(media(design).keep_ratio, true);
+  assert.equal(text(design, 1).template, '{follower} is now following!');
+  assert.deepEqual(design.layers.map((layer) => layer.id), ['l_00000000', 'l_00000001']);
+  // Bigger than the canvas: shrunk to fit, keeping its shape.
+  const small = newDesign('follow', tallVideo, DEFAULT_CANVAS);
+  assert.deepEqual([media(small).x, media(small).y, media(small).w, media(small).h], [520.5, 0, 879, 1080]);
+  // A small picture stays its own size, with the text above it and a length in seconds.
+  const picture = newDesign('raid', readyImage, DEFAULT_CANVAS);
+  assert.deepEqual([media(picture).x, media(picture).y, media(picture).w, media(picture).h], [560, 240, 800, 600]);
+  assert.equal(media(picture).image, 13);
+  assert.equal(picture.duration_ms, 6000);
+  assert.ok(text(picture, 1).y + text(picture, 1).h <= media(picture).y);
+  assert.equal(text(picture, 1).template, '{raider} is raiding with {viewers} viewers!');
+  const only = newTextDesign('sub', DEFAULT_CANVAS);
+  assert.equal(only.duration_ms, 6000);
+  assert.deepEqual(only.layers.map((layer) => layer.type), ['text']);
+  assert.equal(text(only, 0).template, '{subscriber} just subscribed!');
   for (const kind of DESIGN_KINDS) {
-    for (let i = 0; i < 4; i += 1) assert.equal(templateProblem(defaultText(kind, i).template, kind, KIND_VARIABLES[kind]), null, `${kind} ${i}`);
+    assert.deepEqual(validateDesign(newDesign(kind, readyVideo, DEFAULT_CANVAS), kind, library, { names }), [], kind);
+    assert.deepEqual(validateDesign(newTextDesign(kind, UHD), kind, library, { names }), [], kind);
   }
-  assert.deepEqual(validateDesign(design, 'follow', library), []);
+  assert.equal(nextTextTemplate('cheer', []), '{cheerer} cheered {bits} bits!');
+  assert.equal(nextTextTemplate('cheer', only.layers), '{message}');
+  assert.equal(nextTextTemplate('raid', only.layers), 'Thank you!');
+});
+
+test('version 1 designs convert to layers exactly as the contract says', () => {
+  const v1 = {
+    video: 12, image: null, sound: 14, duration_ms: 6000, x: 960, y: 540, scale: 0.5, volume: 0.7,
+    texts: [
+      { template: '{name}', x: 0.1, y: 0.4, w: 0.8, h: 0.16, font: 'Bangers', size: 61, color: '#ff00aa', weight: 700 as const, italic: true, align: 'left' as const, shadow: true, appear_ms: 500, disappear_ms: 4000, entrance: 'typewriter' as const, fit: 'none' as const },
+      { template: 'Thanks', x: 0, y: 0.9, w: 1, h: 0.1, font: 'Poppins', size: 40, color: '#ffffff', weight: 400 as const, italic: false, align: 'center' as const, shadow: false, appear_ms: 0, disappear_ms: null, entrance: 'fade' as const, fit: 'shrink' as const },
+    ],
+  };
+  const sizes = (id: number) => (id === 12 ? { width: 800, height: 600, has_audio: false } : null);
+  const v2 = convertV1Design(v1, sizes);
+  assert.deepEqual(v2, {
+    version: 2,
+    canvas: { width: 1920, height: 1080 },
+    duration_ms: null,
+    sound: 14,
+    sound_volume: 0.8,
+    layers: [
+      { id: 'l_00000000', type: 'media', video: 12, image: null, x: 760, y: 390, w: 400, h: 300, keep_ratio: true, volume: 0.7, appear_ms: 0, disappear_ms: null, show: 'none', hide: 'none' },
+      {
+        id: 'l_00000001', type: 'text', template: '{name}', x: 800, y: 510, w: 320, h: 48, font: 'Bangers', size: 31, color: '#ff00aa', highlight: '#ff00aa',
+        weight: 700, italic: true, align: 'left', shadow: true, outline: { color: '#000000', width: 0 }, background: null, appear_ms: 500, disappear_ms: 4000,
+        intro: 'typewriter', loop: 'none', outro: 'none', fit: 'none',
+      },
+      {
+        id: 'l_00000002', type: 'text', template: 'Thanks', x: 760, y: 660, w: 400, h: 30, font: 'Poppins', size: 20, color: '#ffffff', highlight: '#ffffff',
+        weight: 400, italic: false, align: 'center', shadow: false, outline: { color: '#000000', width: 0 }, background: null, appear_ms: 0, disappear_ms: null,
+        intro: 'fade', loop: 'none', outro: 'none', fit: 'shrink',
+      },
+    ],
+  });
+  // Pixels keep one decimal place; an unknown file counts as 800 x 600.
+  const odd = convertV1Design({ ...v1, video: null, image: 99, x: 333.33, scale: 0.333, texts: [] });
+  assert.deepEqual([media(odd).x, media(odd).y, media(odd).w, media(odd).h], [200.1, 440.1, 266.4, 199.8]);
+  assert.equal(media(odd).image, 99);
+  assert.equal(odd.duration_ms, 6000, 'a picture keeps its seconds');
+  // As in version 1, a video with its own sound drops the extra sound.
+  assert.equal(convertV1Design(v1, () => ({ width: 800, height: 600, has_audio: true })).sound, null);
+  // A version 1 design from the API reads as version 2.
+  assert.equal(normalizeDesign(v1).version, 2);
+  assert.deepEqual(normalizeDesign(v1, sizes), v2);
+  assert.equal(layerIdAt(10), 'l_0000000a');
 });
 
 test('designs compare by content, whatever order or gaps the API sends them with', () => {
   const design = newDesign('follow', readyVideo);
-  const shuffled = JSON.parse(JSON.stringify({ texts: design.texts, scale: design.scale, y: design.y, x: design.x, volume: design.volume, duration_ms: design.duration_ms, sound: null, image: null, video: 12 }));
+  const shuffled = JSON.parse(JSON.stringify({ layers: design.layers.map((layer) => Object.fromEntries(Object.entries(layer).reverse())), sound_volume: 0.8, sound: null, duration_ms: null, canvas: { height: 1080, width: 1920 }, version: 2 }));
   assert.equal(sameDesign(design, shuffled), true);
-  assert.equal(sameDesign(design, { ...design, x: 961 }), false);
+  assert.equal(sameDesign(design, { ...design, layers: [{ ...media(design), x: 1 }, design.layers[1]] }), false);
   assert.equal(sameDesign(null, null), true);
   assert.equal(sameDesign(design, null), false);
-  assert.equal(normalizeDesign({ video: 12 }).texts.length, 0);
-  assert.equal(normalizeDesign({ texts: [{ template: '{name}' }] as never }).texts[0].fit, 'shrink');
+  assert.equal(normalizeDesign({ version: 2 }).layers.length, 0);
+  const filled = normalizeDesign({ version: 2, layers: [{ type: 'text', template: '{name}' }, { id: 'l_00000000', type: 'media', video: 12 }, { id: 'l_00000000', type: 'media', image: 13 }] });
+  assert.deepEqual(filled.layers.map((layer) => layer.id), ['l_00000001', 'l_00000000', 'l_00000002'], 'missing and repeated ids get the first free index id');
+  assert.equal(text(filled, 0).fit, 'shrink');
+  assert.deepEqual(text(filled, 0).outline, { color: '#000000', width: 0 });
 });
 
-test('validation points at the field, as the API does', () => {
+test('layers: limits of 12, 4 videos or pictures and 8 texts; duplicate, reorder and new ids', () => {
+  const base = newDesign('follow', readyVideo, DEFAULT_CANVAS);
+  const many = (mediaCount: number, textCount: number): StreamAlertDesign => ({
+    ...base,
+    layers: [
+      ...Array.from({ length: mediaCount }, (_, i) => ({ ...media(base), id: layerIdAt(i) })),
+      ...Array.from({ length: textCount }, (_, i) => ({ ...text(base, 1), id: layerIdAt(100 + i) })),
+    ],
+  });
+  assert.equal(canAddLayer(many(3, 7).layers, 'media'), null);
+  assert.equal(canAddLayer(many(4, 0).layers, 'media'), 'A design can have at most 4 videos or pictures.');
+  assert.equal(canAddLayer(many(0, 8).layers, 'text'), 'A design can have at most 8 text layers.');
+  assert.equal(canAddLayer(many(4, 8).layers, 'text'), 'A design can have at most 12 layers.');
+  const fields = (design: StreamAlertDesign) => validateDesign(design, 'follow', library, { names }).map((p) => `${p.field}: ${p.error}`);
+  assert.deepEqual(fields(many(5, 1)), ['layers: A design can have at most 4 videos or pictures.']);
+  assert.deepEqual(fields(many(1, 9)), ['layers: A design can have at most 8 text layers.']);
+  assert.deepEqual(fields(many(4, 9)), ['layers: A design can have at most 12 layers.']);
+  assert.deepEqual(fields({ ...base, layers: [] }), ['layers: A design needs at least one layer.']);
+  const copied = duplicateLayer(base, 1, () => 0.5)!;
+  assert.deepEqual(copied.layers.map((layer) => layer.id), ['l_00000000', 'l_00000001', 'l_88888888']);
+  assert.equal(copied.layers[2].x, base.layers[1].x + 22);
+  assert.equal(duplicateLayer(many(4, 0), 0), null);
+  assert.deepEqual(moveLayerInList(base, 0, 1).layers.map((layer) => layer.id), ['l_00000001', 'l_00000000']);
+  assert.equal(moveLayerInList(base, 1, 1), base);
+  assert.equal(newLayerId(['l_00000000'], () => 0), 'l_00000001');
+  assert.match(newLayerId([]), /^l_[0-9a-f]{8}$/);
+});
+
+test('validation points at the layer field, as the API does', () => {
   const design = newDesign('follow', readyVideo);
-  const fields = (d: typeof design, kind: Parameters<typeof validateDesign>[1] = 'follow') => validateDesign(d, kind, library).map((p) => p.field);
-  assert.deepEqual(fields({ ...design, video: null }), ['video']);
-  assert.deepEqual(fields({ ...design, video: 99 }), ['video']);
-  assert.deepEqual(fields({ ...design, video: 13 }), ['video']);
-  assert.deepEqual(validateDesign({ ...design, video: 12 }, 'follow', [{ ...readyVideo, status: 'processing' }]).map((p) => p.field), ['video']);
-  assert.deepEqual(fields({ ...design, video: null, image: 13, duration_ms: 500 }), ['duration_ms']);
-  assert.deepEqual(fields({ ...design, sound: 12 }), ['sound']);
-  assert.deepEqual(fields({ ...design, scale: 4, volume: 2, x: -1 }), ['x', 'scale', 'volume']);
-  const text = design.texts[0];
-  assert.deepEqual(fields({ ...design, texts: [{ ...text, template: '{amount}' }] }), ['texts.0.template']);
-  assert.deepEqual(fields({ ...design, texts: [{ ...text, template: '{amount}' }] }, 'donation'), []);
-  assert.deepEqual(fields({ ...design, texts: [{ ...text, font: 'Comic Sans' }] }), ['texts.0.font']);
-  assert.deepEqual(fields({ ...design, texts: [{ ...text, font: 'asset:7' }] }), []);
-  assert.deepEqual(fields({ ...design, texts: [{ ...text, font: 'asset:12' }] }), ['texts.0.font']);
-  assert.deepEqual(fields({ ...design, texts: [{ ...text, size: 401 }, { ...text, color: 'red' }] }), ['texts.0.size', 'texts.1.color']);
-  assert.deepEqual(fields({ ...design, texts: [{ ...text, appear_ms: 3000, disappear_ms: 2000 }] }), ['texts.0.disappear_ms']);
-  assert.deepEqual(fields({ ...design, texts: [{ ...text, x: 0.5, w: 0.8 }] }), ['texts.0.x']);
-  assert.deepEqual(fields({ ...design, texts: [text, text, text, text, text] }), ['texts']);
-  assert.equal(normalizeField('texts[2].template'), 'texts.2.template');
-  assert.equal(normalizeField('texts.2.template'), 'texts.2.template');
+  const fields = (d: StreamAlertDesign, kind: Parameters<typeof validateDesign>[1] = 'follow') => validateDesign(d, kind, library, { names }).map((p) => p.field);
+  const withMedia = (patch: Partial<StreamAlertMediaLayer>) => ({ ...design, layers: [{ ...media(design), ...patch }, design.layers[1]] });
+  const withText = (patch: Partial<StreamAlertTextLayer>) => ({ ...design, layers: [design.layers[0], { ...text(design, 1), ...patch }] });
+  assert.deepEqual(fields(withMedia({ video: null })), ['duration_ms', 'layers.0.video']);
+  assert.deepEqual(fields(withMedia({ video: 99 })), ['layers.0.video']);
+  assert.deepEqual(fields(withMedia({ video: 13 })), ['layers.0.video']);
+  assert.deepEqual(fields(withMedia({ image: 13 })), ['layers.0.video']);
+  assert.deepEqual(fields(withMedia({ video: null, image: 13 })), ['duration_ms'], 'only a video sets the length');
+  assert.deepEqual(fields({ ...withMedia({ video: null, image: 13 }), duration_ms: 500 }), ['duration_ms']);
+  assert.deepEqual(fields({ ...design, layers: [design.layers[1]] }), ['duration_ms']);
+  assert.equal(validateDesign({ ...design, layers: [design.layers[1]] }, 'follow', library)[0].error, 'A text-only design needs a length in seconds.');
+  assert.deepEqual(fields({ ...design, sound: 12, sound_volume: 2 }), ['sound', 'sound_volume']);
+  assert.deepEqual(fields(withMedia({ w: 0, volume: 2, show: 'spin' })), ['layers.0.w', 'layers.0.volume', 'layers.0.show']);
+  assert.deepEqual(fields(withMedia({ x: -500, y: -20 })), [], 'layers may start off the canvas');
+  assert.deepEqual(fields(withMedia({ id: 'nope' })), ['layers.0.id']);
+  assert.deepEqual(fields({ ...design, layers: [design.layers[0], { ...text(design, 1), id: 'l_00000000' }] }), ['layers.1.id']);
+  assert.deepEqual(fields(withText({ template: '{amount}' })), ['layers.1.template']);
+  assert.deepEqual(fields(withText({ template: '{amount}' }), 'donation'), []);
+  assert.deepEqual(fields(withText({ template: '{follower}' })), []);
+  assert.deepEqual(fields(withText({ font: 'Comic Sans' })), ['layers.1.font']);
+  assert.deepEqual(fields(withText({ font: 'asset:7' })), []);
+  assert.deepEqual(fields(withText({ font: 'asset:12' })), ['layers.1.font']);
+  assert.deepEqual(fields(withText({ size: 801, color: 'red', highlight: '#12345' })), ['layers.1.size', 'layers.1.color', 'layers.1.highlight']);
+  assert.deepEqual(fields(withText({ size: 800 })), []);
+  assert.deepEqual(fields(withText({ outline: { color: 'x', width: 21 } })), ['layers.1.outline.color', 'layers.1.outline.width']);
+  assert.deepEqual(fields(withText({ background: { color: '#000000', opacity: 1.5, padding: 201, radius: -1 } })), ['layers.1.background.opacity', 'layers.1.background.padding', 'layers.1.background.radius']);
+  assert.deepEqual(fields(withText({ intro: 'spin', loop: 'x', outro: 'y' })), ['layers.1.intro', 'layers.1.loop', 'layers.1.outro']);
+  assert.deepEqual(fields(withText({ appear_ms: 3000, disappear_ms: 2000 })), ['layers.1.disappear_ms']);
+  assert.deepEqual(fields({ ...design, canvas: { width: 100, height: 100 } }), ['canvas']);
+  assert.equal(normalizeField('layers[2].template'), 'layers.2.template');
   assert.equal(normalizeField(''), null);
   assert.equal(normalizeField(undefined), null);
-  assert.equal(fieldTextIndex('texts.2.font'), 2);
-  assert.equal(fieldTextIndex('video'), null);
+  assert.equal(fieldLayerIndex('layers.2.font'), 2);
+  assert.equal(fieldLayerIndex('layers'), null);
+  assert.equal(fieldLayerIndex('duration_ms'), null);
 });
 
-test('an unsaved draft resolves with the library facts, so the preview plays exactly what OBS will', () => {
-  const design = { ...newDesign('follow', readyVideo), sound: 14, texts: [{ ...defaultText('follow', 0), font: 'asset:7' }, defaultText('follow', 1)] };
+test('an unsaved draft resolves with the library facts, as the API resolves it for the overlay', () => {
+  const base = newDesign('follow', readyVideo);
+  const design: StreamAlertDesign = { ...base, sound: 14, layers: [base.layers[0], { ...text(base, 1), font: 'asset:7' }, { ...media(base), id: 'l_00000002', video: null, image: 13 }] };
   const resolved = resolveDraft(design, library);
   assert.ok(resolved);
-  assert.deepEqual(resolved.video, { url: readyVideo.url, width: 800, height: 600, duration_ms: 6033, has_audio: true, has_alpha: true });
-  assert.equal(resolved.image, null);
-  assert.equal(resolved.sound?.url, readySound.url);
-  assert.equal(resolved.texts[0].font, 'acosmic-font-7');
-  assert.equal(resolved.texts[1].font, 'Poppins');
+  assert.equal(resolved.version, 2);
+  assert.deepEqual(resolved.canvas, DEFAULT_CANVAS);
+  const [video, words, picture] = resolved.layers as never as [{ video: unknown; image: unknown }, StreamAlertTextLayer, { video: unknown; image: unknown }];
+  assert.deepEqual(video.video, { url: readyVideo.url, width: 800, height: 600, duration_ms: 6033, has_audio: true, has_alpha: true });
+  assert.equal(video.image, null);
+  assert.deepEqual(picture.image, { url: readyImage.url, width: 800, height: 600 });
+  assert.equal(words.font, 'acosmic-font-7');
+  assert.deepEqual(resolved.sound, { url: readySound.url });
+  assert.equal(resolved.sound_volume, 0.8);
   assert.deepEqual(resolved.fonts, [{ family: 'acosmic-font-7', url: readyFont.url }]);
-  assert.deepEqual([resolved.x, resolved.y, resolved.scale, resolved.volume, resolved.duration_ms], [960, 540, 1, 0.8, 6000]);
   // The draft itself is left as it was.
-  assert.equal(design.texts[0].font, 'asset:7');
-  // A file that is not ready, or gone, means there is nothing to preview.
-  assert.equal(resolveDraft(design, library.filter((a) => a.id !== 7)), null);
-  assert.equal(resolveDraft({ ...design, video: null, image: null }, library), null);
-  assert.equal(resolveDraft(design, [{ ...readyVideo, status: 'queued', url: null }, readySound, readyFont]), null);
-  // A picture is used only without a video.
-  assert.equal(resolveDraft({ ...design, image: 13 }, library)?.image, null);
-  assert.equal(resolveDraft({ ...design, video: null, image: 13 }, library)?.image?.url, readyImage.url);
+  assert.equal(text(design, 1).font, 'asset:7');
+  // A media layer whose file is not ready is left out; a missing font or sound means nothing to preview.
+  const notReady = resolveDraft(design, library.map((asset) => (asset.id === 13 ? { ...asset, status: 'processing' as const, url: null } : asset)));
+  assert.equal(notReady?.layers.length, 2);
+  assert.equal(designMissingFiles(design, library), false);
+  assert.equal(designMissingFiles(design, library.filter((asset) => asset.id !== 13)), true);
+  assert.equal(resolveDraft(design, library.filter((asset) => asset.id !== 7)), null);
+  assert.equal(resolveDraft(design, library.filter((asset) => asset.id !== 14)), null);
+  assert.equal(resolveDraft({ ...design, layers: [design.layers[0]] }, []), null);
+  assert.ok(resolveDraft(newTextDesign('follow'), []), 'text only needs no files');
   assert.equal(uploadedFontFamily(7), 'acosmic-font-7');
   assert.equal(fontAssetId('asset:7'), 7);
   assert.equal(fontAssetId('Poppins'), null);
   assert.equal(fontAssetId('asset:x'), null);
+});
+
+test('copying a design maps the name alias to the target and skips kinds that lack a variable', () => {
+  const design = newDesign('follow', readyVideo);
+  const sub = mapDesignToKind(design, 'follow', 'sub');
+  assert.equal(sub.reason, null);
+  assert.equal((sub.design!.layers[1] as StreamAlertTextLayer).template, '{subscriber} is now following!');
+  assert.equal((mapDesignToKind(design, 'follow', 'hypetrain').design!.layers[1] as StreamAlertTextLayer).template, '{name} is now following!');
+  const cheer = newDesign('cheer', readyVideo);
+  assert.deepEqual(mapDesignToKind(cheer, 'cheer', 'hypetrain'), { design: null, reason: 'Uses {bits}, which Hype train alerts do not have.' });
+  assert.equal(mapDesignToKind({ ...design, layers: [{ ...text(design, 1), template: '{name} hi' }] }, 'follow', 'raid').reason, null);
+});
+
+test('a design can be redrawn for another canvas the way OBS scales it', () => {
+  const design = newDesign('follow', tallVideo, DEFAULT_CANVAS);
+  const big = rescaleDesign({ ...design, layers: [design.layers[0], { ...text(design, 1), outline: { color: '#000000', width: 3 }, background: { color: '#000000', opacity: 0.5, padding: 24, radius: 16 } }] }, UHD);
+  assert.deepEqual(big.canvas, UHD);
+  assert.deepEqual([media(big).x, media(big).y, media(big).w, media(big).h], [1041, 0, 1758, 2160]);
+  assert.equal(text(big, 1).size, text(design, 1).size * 2);
+  assert.equal(text(big, 1).outline.width, 6);
+  assert.deepEqual(text(big, 1).background, { color: '#000000', opacity: 0.5, padding: 48, radius: 32 });
+  // Another shape: the smaller axis ratio, no offset.
+  const square = rescaleDesign(design, { width: 1080, height: 1080 });
+  assert.equal(media(square).w, Math.round(879 * 0.5625 * 10) / 10);
 });
 
 test('the listed fonts load from one Google Fonts stylesheet with styles they really have', () => {

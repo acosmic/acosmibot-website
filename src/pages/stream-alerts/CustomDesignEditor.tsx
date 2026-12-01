@@ -1,27 +1,36 @@
 import React, { useEffect, useState } from 'react';
-import type { StreamAlertAsset, StreamAlertDesign, StreamAlertDesignText, StreamAlertType } from '@/api/streamAlerts';
+import type { StreamAlertAnimationNames, StreamAlertAsset, StreamAlertCanvas, StreamAlertDesign, StreamAlertLayer, StreamAlertType } from '@/api/streamAlerts';
 import {
-  alertLength,
-  defaultText,
-  fieldTextIndex,
+  canAddLayer,
+  designLength,
+  fieldLayerIndex,
   formatLength,
-  MAX_TEXTS,
+  formatSize,
+  hasVideoLayer,
   newDesign,
+  newLayerId,
+  newMediaLayer,
+  newTextDesign,
+  newTextLayer,
+  nextTextTemplate,
+  rescaleDesign,
+  sameSize,
 } from '@/utils/streamAlertDesigns';
-import { DesignStage, BOX_COLOURS } from './DesignStage';
-import { FieldError, TextBoxProperties } from './TextBoxProperties';
+import { DesignStage } from './DesignStage';
+import { FieldError } from './FieldError';
+import { LayerList } from './LayerList';
+import { LayerProperties } from './LayerProperties';
 import { QuickUpload } from './assetUpload';
 import { useDesignFonts } from './designFonts';
 import './StreamAlertDesigns.css';
 
-/** Fields the editor has an input for. Any other design field is shown under the stage. */
-const TOP_FIELDS = ['video', 'image', 'sound', 'duration_ms', 'x', 'y', 'scale', 'volume', 'texts'];
-const TEXT_FIELDS = ['template', 'font', 'size', 'color', 'appear_ms', 'disappear_ms'];
+/** Design fields the editor has an input for, outside the layers. */
+const TOP_FIELDS = ['canvas', 'duration_ms', 'sound', 'sound_volume', 'layers'];
 
 /**
- * The Custom style: a video or picture from the media library, placed on the screen, with up to
- * four text boxes on it. The page owns the design and saves it with the rest of the alert; this
- * only edits it.
+ * The Custom style: up to 12 layers (videos, pictures and texts) placed at exact pixels of the
+ * canvas, with their own timing. The page owns the design and saves it with the rest of the
+ * alert; this only edits it.
  */
 export const CustomDesignEditor: React.FC<{
   accountId: number;
@@ -30,52 +39,55 @@ export const CustomDesignEditor: React.FC<{
   onChange: (next: StreamAlertDesign | null) => void;
   assets: StreamAlertAsset[];
   assetsLoading: boolean;
+  /** The account's canvas (General settings). New designs are made for it. */
+  canvas: StreamAlertCanvas;
   fonts: string[];
   variables: string[];
+  names: StreamAlertAnimationNames;
   /** Sample text for each variable, as the stage fills the templates. */
   values: Record<string, string>;
-  /** The problem for a design field ("texts.0.template", "video"), or null. */
+  /** The problem for a design field ("layers.0.template", "duration_ms"), or null. */
   problem: (field: string) => string | null;
-  /** A text box the page wants opened, such as the one a refused save is about. */
-  focusText?: number | null;
-}> = ({ accountId, kind, design, onChange, assets, assetsLoading, fonts, variables, values, problem, focusText }) => {
-  const [selected, setSelected] = useState<number | null>(design && design.texts.length > 0 ? 0 : null);
+  /** A layer the page wants opened, such as the one a refused save is about. */
+  focusLayer?: number | null;
+}> = ({ accountId, kind, design, onChange, assets, assetsLoading, canvas, fonts, variables, names, values, problem, focusLayer }) => {
+  const [selected, setSelected] = useState<string | null>(design?.layers[design.layers.length - 1]?.id ?? null);
   const [time, setTime] = useState(0);
+  const [hidden, setHidden] = useState<string[]>([]);
   const [startWith, setStartWith] = useState('');
+  const [adding, setAdding] = useState(false);
+  const [addPick, setAddPick] = useState('');
   const fontsVersion = useDesignFonts(fonts, assets);
 
   const readyMedia = assets.filter((asset) => asset.status === 'ready' && asset.url && (asset.kind === 'video' || asset.kind === 'image'));
   const readySounds = assets.filter((asset) => asset.status === 'ready' && asset.url && asset.kind === 'sound');
-  const readyFonts = assets.filter((asset) => asset.status === 'ready' && asset.url && asset.kind === 'font');
-  const mediaId = design ? design.video ?? design.image : null;
-  const media = mediaId === null ? null : assets.find((asset) => asset.id === mediaId) ?? null;
-  const mediaReady = media && media.status === 'ready' && media.url ? media : null;
-  const length = design ? alertLength(design, design.video !== null ? media : null) : 0;
+  const length = design ? designLength(design, assets) : 0;
 
-  // A new kind (or a newly loaded video) starts the scrubber in the middle, where the text usually shows.
-  const lengthKey = `${kind}:${mediaId}:${length}`;
+  // A new kind (or a change of length) starts the scrubber in the middle, where the text usually shows.
+  const lengthKey = `${kind}:${length}`;
   useEffect(() => { setTime(Math.round(length / 2)); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [lengthKey]);
-  useEffect(() => { if (focusText !== null && focusText !== undefined) setSelected(focusText); }, [focusText]);
   useEffect(() => {
-    if (selected !== null && (!design || selected >= design.texts.length)) setSelected(design && design.texts.length ? design.texts.length - 1 : null);
+    if (focusLayer === null || focusLayer === undefined || !design?.layers[focusLayer]) return;
+    setSelected(design.layers[focusLayer].id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [focusLayer]);
+  useEffect(() => {
+    if (design && selected !== null && !design.layers.some((layer) => layer.id === selected)) setSelected(design.layers[design.layers.length - 1]?.id ?? null);
   }, [design, selected]);
 
-  const boxProblem = (index: number): string | null => {
-    for (const field of ['x', 'y', 'w', 'h', '']) {
-      const text = problem(field ? `texts.${index}.${field}` : `texts.${index}`);
-      if (text) return text;
-    }
-    return null;
+  const start = (next: StreamAlertDesign) => {
+    onChange(next);
+    setSelected(next.layers[next.layers.length - 1]?.id ?? null);
   };
-  const otherProblem = ['x', 'y'].map((field) => problem(field)).find(Boolean) ?? null;
 
   if (!design) {
     return (
       <div className="stream-designs__builtin">
         <p><strong>No custom design yet.</strong></p>
+        <p className="stream-props__hint">Your canvas is {formatSize(canvas)}. A video or picture starts at its own size in the middle, with the message above it.</p>
         {readyMedia.length === 0 ? (
           <p className="stream-accounts__empty">
-            {assetsLoading ? 'Loading the media library…' : 'Upload a video or a picture to start. The design opens with it when it is ready.'}
+            {assetsLoading ? 'Loading the media library…' : 'Upload a video or a picture to start, or start with text only.'}
           </p>
         ) : (
           <div className="stream-designs__start">
@@ -88,204 +100,208 @@ export const CustomDesignEditor: React.FC<{
             <button
               type="button"
               className="is-primary"
-              onClick={() => {
-                const pick = readyMedia.find((asset) => String(asset.id) === startWith) ?? readyMedia[0];
-                onChange(newDesign(kind, pick));
-                setSelected(0);
-              }}
+              onClick={() => start(newDesign(kind, readyMedia.find((asset) => String(asset.id) === startWith) ?? readyMedia[0], canvas))}
             >
               Make a custom design
             </button>
           </div>
         )}
         {!assetsLoading && (
-          <QuickUpload accountId={accountId} assets={assets} purpose="media" onReady={(asset) => { onChange(newDesign(kind, asset)); setSelected(0); }} />
+          <QuickUpload accountId={accountId} assets={assets} purpose="media" onReady={(asset) => start(newDesign(kind, asset, canvas))} />
         )}
+        <div className="stream-designs__actions">
+          <button type="button" onClick={() => start(newTextDesign(kind, canvas))}>Start with text only</button>
+        </div>
         <FieldError id="stream-design-missing" text={problem('')} />
       </div>
     );
   }
 
   const change = (next: StreamAlertDesign) => onChange(next);
-  const changeText = (index: number, text: StreamAlertDesignText) => change({ ...design, texts: design.texts.map((item, i) => (i === index ? text : item)) });
-  const pickMedia = (value: string) => {
-    const asset = readyMedia.find((item) => String(item.id) === value);
-    if (!asset) return;
-    change({
-      ...design,
-      video: asset.kind === 'video' ? asset.id : null,
-      image: asset.kind === 'image' ? asset.id : null,
-      // A video with its own sound plays that; the extra sound is for pictures and silent videos.
-      sound: asset.kind === 'video' && asset.has_audio ? null : design.sound,
-    });
+  const selectedIndex = design.layers.findIndex((layer) => layer.id === selected);
+  const selectedLayer = selectedIndex >= 0 ? design.layers[selectedIndex] : null;
+  const ids = design.layers.map((layer) => layer.id);
+  const textBlocked = canAddLayer(design.layers, 'text');
+  const mediaBlocked = canAddLayer(design.layers, 'media');
+  const video = hasVideoLayer(design.layers);
+
+  const addLayer = (layer: StreamAlertLayer) => {
+    change({ ...design, layers: [...design.layers, layer] });
+    setSelected(layer.id);
+    setHidden((list) => list.filter((id) => id !== layer.id));
   };
   const addText = () => {
-    if (design.texts.length >= MAX_TEXTS) return;
-    const text = defaultText(kind, design.texts.length, mediaReady);
-    change({ ...design, texts: [...design.texts, { ...text, appear_ms: Math.min(Math.round(time), 30000) }] });
-    setSelected(design.texts.length);
+    if (textBlocked) return;
+    const layer = newTextLayer(design.canvas, newLayerId(ids), nextTextTemplate(kind, design.layers));
+    addLayer({ ...layer, appear_ms: Math.min(Math.round(time), 29000) });
   };
-  const removeText = (index: number) => {
-    change({ ...design, texts: design.texts.filter((_, i) => i !== index) });
-    setSelected(design.texts.length > 1 ? Math.max(0, index - 1) : null);
+  const addMedia = (asset: StreamAlertAsset) => {
+    if (mediaBlocked) return;
+    addLayer(newMediaLayer(asset, design.canvas, newLayerId(ids)));
+    setAdding(false);
   };
+  const changeLayer = (layer: StreamAlertLayer) => change({ ...design, layers: design.layers.map((item) => (item.id === layer.id ? layer : item)) });
+  const layerProblem = (index: number) => (name: string) => problem(`layers.${index}.${name}`);
+  const hasProblem = (index: number) => [
+    'id', 'x', 'y', 'w', 'h', 'video', 'image', 'volume', 'show', 'hide', 'template', 'font', 'size', 'color', 'highlight',
+    'outline.color', 'outline.width', 'background.color', 'background.opacity', 'background.padding', 'background.radius',
+    'appear_ms', 'disappear_ms', 'intro', 'loop', 'outro', '',
+  ].some((name) => Boolean(problem(name ? `layers.${index}.${name}` : `layers.${index}`)));
 
   return (
     <div className="stream-designs stream-designs__panel">
-      <div className="stream-designs__media">
-        <div className="stream-designs__pick">
-          <label className="stream-props__field">
-            <span>Video or picture</span>
-            <select
-              className="form-control"
-              value={mediaId === null ? '' : String(mediaId)}
-              aria-invalid={Boolean(problem('video') || problem('image'))}
-              onChange={(event) => pickMedia(event.target.value)}
-            >
-              {mediaId === null && <option value="">Pick one</option>}
-              {mediaId !== null && !mediaReady && <option value={String(mediaId)}>{media?.original_name ?? 'A file that is gone'} (not ready)</option>}
-              {readyMedia.some((asset) => asset.kind === 'video') && (
-                <optgroup label="Videos">
-                  {readyMedia.filter((asset) => asset.kind === 'video').map((asset) => (
-                    <option key={asset.id} value={asset.id}>{asset.original_name} ({formatLength(asset.duration_ms)})</option>
-                  ))}
-                </optgroup>
-              )}
-              {readyMedia.some((asset) => asset.kind === 'image') && (
-                <optgroup label="Pictures">
-                  {readyMedia.filter((asset) => asset.kind === 'image').map((asset) => <option key={asset.id} value={asset.id}>{asset.original_name}</option>)}
-                </optgroup>
-              )}
-            </select>
-            <FieldError id="stream-design-video" text={problem('video') ?? problem('image')} />
+      {!sameSize(design.canvas, canvas) && (
+        <div className="stream-designs__note" role="note">
+          <p>
+            This design was made for a {formatSize(design.canvas)} canvas. Your canvas is {formatSize(canvas)}, so OBS scales the design to fit it.
+          </p>
+          <button type="button" onClick={() => change(rescaleDesign(design, canvas))}>Resize the design to {formatSize(canvas)}</button>
+        </div>
+      )}
+      <FieldError id="stream-design-canvas" text={problem('canvas')} />
+
+      <div className="stream-designs__design">
+        <div className="stream-props__field">
+          <span>Length</span>
+          <label className="stream-props__check">
+            <input
+              type="checkbox"
+              checked={design.duration_ms === null}
+              disabled={!video && design.duration_ms !== null}
+              onChange={(event) => change({ ...design, duration_ms: event.target.checked ? null : Math.min(30000, Math.max(1000, Math.round(length / 500) * 500)) })}
+            />
+            <span>Until the video ends{design.duration_ms === null && video ? ` (${formatLength(length)})` : ''}</span>
           </label>
-          <QuickUpload accountId={accountId} assets={assets} purpose="media" onReady={(asset) => pickMedia(String(asset.id))} />
+          {design.duration_ms !== null && (
+            <label className="stream-props__field">
+              <span>Shows for (seconds)</span>
+              <input
+                className="form-control"
+                type="number"
+                min={1}
+                max={30}
+                step={0.5}
+                value={design.duration_ms / 1000}
+                aria-invalid={Boolean(problem('duration_ms'))}
+                aria-describedby={problem('duration_ms') ? 'stream-design-duration' : undefined}
+                onChange={(event) => {
+                  const value = Number(event.target.value);
+                  if (event.target.value !== '' && Number.isFinite(value)) change({ ...design, duration_ms: Math.round(value * 1000) });
+                }}
+              />
+            </label>
+          )}
+          {!video && <small className="stream-props__hint">Only a video layer can set the length, so type how many seconds to show it.</small>}
+          <FieldError id="stream-design-duration" text={problem('duration_ms')} />
         </div>
         <div className="stream-designs__pick">
           <label className="stream-props__field">
-            <span>Extra sound</span>
+            <span>Extra sound (plays once at the start)</span>
             <select
               className="form-control"
               value={design.sound === null ? '' : String(design.sound)}
-              disabled={Boolean(media?.kind === 'video' && media.has_audio)}
               aria-invalid={Boolean(problem('sound'))}
+              aria-describedby={problem('sound') ? 'stream-design-sound' : undefined}
               onChange={(event) => change({ ...design, sound: event.target.value ? Number(event.target.value) : null })}
             >
               <option value="">None</option>
+              {design.sound !== null && !readySounds.some((asset) => asset.id === design.sound) && <option value={String(design.sound)}>A sound that is not ready</option>}
               {readySounds.map((asset) => <option key={asset.id} value={asset.id}>{asset.original_name}</option>)}
             </select>
-            {media?.kind === 'video' && media.has_audio && <small className="stream-props__hint">This video has its own sound, so it plays that.</small>}
             <FieldError id="stream-design-sound" text={problem('sound')} />
           </label>
-          {!(media?.kind === 'video' && media.has_audio) && (
-            <QuickUpload accountId={accountId} assets={assets} purpose="sound" onReady={(asset) => change({ ...design, sound: asset.id })} />
+          {!assetsLoading && <QuickUpload accountId={accountId} assets={assets} purpose="sound" onReady={(asset) => change({ ...design, sound: asset.id })} />}
+          {design.sound !== null && (
+            <label className="stream-props__field">
+              <span>Sound volume: {Math.round(design.sound_volume * 100)}%</span>
+              <input
+                type="range"
+                min={0}
+                max={100}
+                step={5}
+                value={Math.round(design.sound_volume * 100)}
+                aria-valuetext={`${Math.round(design.sound_volume * 100)}%`}
+                onChange={(event) => change({ ...design, sound_volume: Number(event.target.value) / 100 })}
+              />
+              <FieldError id="stream-design-sound-volume" text={problem('sound_volume')} />
+            </label>
           )}
         </div>
-        {design.video === null && (
-          <label className="stream-props__field">
-            <span>Shows for (seconds)</span>
-            <input
-              className="form-control"
-              type="number"
-              min={1}
-              max={30}
-              step={0.5}
-              value={design.duration_ms / 1000}
-              aria-invalid={Boolean(problem('duration_ms'))}
-              onChange={(event) => {
-                const value = Number(event.target.value);
-                if (event.target.value !== '' && Number.isFinite(value)) change({ ...design, duration_ms: Math.round(value * 1000) });
-              }}
-            />
-            <FieldError id="stream-design-duration" text={problem('duration_ms')} />
-          </label>
-        )}
       </div>
 
       <div className="stream-designs__work">
         <div className="stream-designs__stage">
           <DesignStage
             design={design}
-            media={mediaReady}
+            assets={assets}
             length={length}
             time={time}
             onTime={setTime}
             values={values}
             selected={selected}
             onSelect={setSelected}
+            hidden={hidden}
             onChange={change}
             fontsVersion={fontsVersion}
           />
-          <FieldError id="stream-design-position" text={otherProblem} />
-          <div className="stream-designs__sliders">
-            <label className="stream-props__field">
-              <span>Size: {Math.round(design.scale * 100)}%</span>
-              <input
-                type="range"
-                min={10}
-                max={300}
-                step={5}
-                value={Math.round(design.scale * 100)}
-                aria-valuetext={`${Math.round(design.scale * 100)}%`}
-                onChange={(event) => change({ ...design, scale: Number(event.target.value) / 100 })}
-              />
-              <FieldError id="stream-design-scale" text={problem('scale')} />
-            </label>
-            <label className="stream-props__field">
-              <span>Volume: {Math.round(design.volume * 100)}%</span>
-              <input
-                type="range"
-                min={0}
-                max={100}
-                step={5}
-                value={Math.round(design.volume * 100)}
-                aria-valuetext={`${Math.round(design.volume * 100)}%`}
-                onChange={(event) => change({ ...design, volume: Number(event.target.value) / 100 })}
-              />
-              <FieldError id="stream-design-volume" text={problem('volume')} />
-            </label>
-            <button type="button" onClick={() => change({ ...design, x: 960, y: 540 })}>Centre on screen</button>
-          </div>
         </div>
 
         <div className="stream-designs__side">
-          <div className="stream-designs__boxes" role="group" aria-label="Text boxes">
-            {design.texts.map((_text, index) => (
-              <button
-                key={index}
-                type="button"
-                aria-pressed={selected === index}
-                className={selected === index ? 'is-current' : ''}
-                style={{ '--box-colour': BOX_COLOURS[index] } as React.CSSProperties}
-                onClick={() => setSelected(index)}
-              >
-                Text {index + 1}
-              </button>
-            ))}
-            <button type="button" disabled={design.texts.length >= MAX_TEXTS} onClick={addText}>
-              {design.texts.length >= MAX_TEXTS ? 'Up to 4 texts' : 'Add text'}
+          <div className="stream-designs__actions">
+            <button type="button" disabled={Boolean(textBlocked)} onClick={addText}>{textBlocked ? 'No more text layers' : 'Add text'}</button>
+            <button type="button" aria-expanded={adding} disabled={Boolean(mediaBlocked)} onClick={() => setAdding(!adding)}>
+              {mediaBlocked ? 'No more videos or pictures' : 'Add video or picture'}
             </button>
           </div>
-          <FieldError id="stream-design-texts" text={problem('texts')} />
-          {selected !== null && design.texts[selected] ? (
-            <TextBoxProperties
-              key={selected}
-              index={selected}
-              text={design.texts[selected]}
+          {(textBlocked || mediaBlocked) && <p className="stream-props__hint">{mediaBlocked ?? textBlocked}</p>}
+          {adding && !mediaBlocked && (
+            <div className="stream-designs__add" role="group" aria-label="Add a video or picture">
+              {readyMedia.length > 0 && (
+                <div className="stream-designs__add-row">
+                  <label className="stream-props__field">
+                    <span>From your media library</span>
+                    <select className="form-control" value={addPick || String(readyMedia[0].id)} onChange={(event) => setAddPick(event.target.value)}>
+                      {readyMedia.map((asset) => <option key={asset.id} value={asset.id}>{asset.original_name}{asset.kind === 'video' ? ` (${formatLength(asset.duration_ms)})` : ''}</option>)}
+                    </select>
+                  </label>
+                  <button type="button" className="is-primary" onClick={() => addMedia(readyMedia.find((asset) => String(asset.id) === addPick) ?? readyMedia[0])}>Add it</button>
+                </div>
+              )}
+              <QuickUpload accountId={accountId} assets={assets} purpose="media" onReady={addMedia} />
+            </div>
+          )}
+          <FieldError id="stream-design-layers" text={problem('layers')} />
+          <LayerList
+            design={design}
+            assets={assets}
+            selected={selected}
+            onSelect={setSelected}
+            hidden={hidden}
+            onToggleHidden={(id) => setHidden((list) => (list.includes(id) ? list.filter((item) => item !== id) : [...list, id]))}
+            onChange={change}
+            hasProblem={hasProblem}
+          />
+          <p className="stream-props__hint">Layers higher in the list are drawn over the ones below. Hide only hides a layer here, while you edit.</p>
+          {selectedLayer ? (
+            <LayerProperties
+              key={selectedLayer.id}
+              accountId={accountId}
+              index={selectedIndex}
+              layer={selectedLayer}
               kind={kind}
+              canvas={design.canvas}
+              assets={assets}
               variables={variables}
               fonts={fonts}
-              uploadedFonts={readyFonts}
+              names={names}
               time={time}
               length={length}
-              problem={(name) => problem(`texts.${selected}.${name}`)}
-              boxProblem={boxProblem(selected)}
-              onChange={(next) => changeText(selected, next)}
-              onRemove={() => removeText(selected)}
+              problem={layerProblem(selectedIndex)}
+              onChange={changeLayer}
             />
           ) : (
             <p className="stream-accounts__empty">
-              {design.texts.length === 0 ? 'No text yet. Add text to draw the viewer’s name on the alert.' : 'Pick a text box on the stage or above to change it.'}
+              {design.layers.length === 0 ? 'No layers yet. Add text, or a video or picture.' : 'Pick a layer on the stage or in the list to change it.'}
             </p>
           )}
         </div>
@@ -294,9 +310,9 @@ export const CustomDesignEditor: React.FC<{
   );
 };
 
-/** Which text box a design field is about, and whether the editor has an input for the field. */
-export function designFieldOwner(field: string): { text: number | null; known: boolean } {
-  const text = fieldTextIndex(field);
-  if (text !== null) return { text, known: true };
-  return { text: null, known: TOP_FIELDS.includes(field) || TEXT_FIELDS.includes(field) };
+/** Which layer a design field is about, and whether the editor has an input for the field. */
+export function designFieldOwner(field: string): { layer: number | null; known: boolean } {
+  const layer = fieldLayerIndex(field);
+  if (layer !== null) return { layer, known: true };
+  return { layer: null, known: TOP_FIELDS.includes(field) };
 }

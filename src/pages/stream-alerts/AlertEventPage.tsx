@@ -35,12 +35,13 @@ import {
   updateVariation,
   validateAlert,
 } from '@/utils/streamAlertBox';
-import { DESIGN_FONTS, fieldTextIndex, SampleValues, sampleFireOptions, sampleTemplateValues, sampleTestInput } from '@/utils/streamAlertDesigns';
+import { canvasOf, DESIGN_FONTS, fieldLayerIndex, SampleValues, sampleFireOptions, sampleTemplateValues, sampleTestInput } from '@/utils/streamAlertDesigns';
 import { LookForm, SettingsCard } from './LookForm';
 import { PreviewPane } from './PreviewPane';
 import { previewProblem, type PreviewHandle } from './previewHandle';
 import { SampleValuesForm } from './SampleValuesForm';
-import { FieldError } from './TextBoxProperties';
+import { CopyDesignCard } from './CopyDesignCard';
+import { FieldError } from './FieldError';
 
 /**
  * One alert kind, or one variation of it: settings on the left, the preview on the right, and
@@ -111,7 +112,8 @@ export const AlertEventPage: React.FC<{
     }) ?? null;
   })();
   const elsewhereVariation = elsewhere ? fieldScope(elsewhere.field).variation : null;
-  const focusText = serverProblem ? fieldTextIndex(serverProblem.field.replace(`${lookPrefix}custom.`, '')) : null;
+  const focusLayer = serverProblem ? fieldLayerIndex(serverProblem.field.replace(`${lookPrefix}custom.`, '')) : null;
+  const canvas = canvasOf(savedConfig.general);
 
   const change = (next: StreamAlertKindSettings) => {
     onChange(next);
@@ -296,8 +298,21 @@ export const AlertEventPage: React.FC<{
             names={names}
             values={values}
             problem={(field) => problemAt(`${lookPrefix}${field}`)}
-            focusText={focusText}
+            focusLayer={focusLayer}
+            canvas={canvas}
           />
+
+          {look.style === 'custom' && look.custom && (
+            <CopyDesignCard
+              accountId={accountId}
+              kind={kind}
+              legacy={account.legacy_overlay}
+              variation={variation}
+              design={look.custom}
+              dirty={dirty}
+              allowed={data?.variables}
+            />
+          )}
 
           {!variation && (
             <SettingsCard title="Variations" id={`stream-${kind}-variations-title`} about="Checked from the top. The first one that is on and matches wins.">
