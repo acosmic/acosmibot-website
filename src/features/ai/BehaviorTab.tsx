@@ -73,7 +73,7 @@ const AiToolSwitches: React.FC<{
 type ChannelScopeForm = Pick<AiConfig, 'channel_mode' | 'allowed_channels' | 'excluded_channels'>;
 
 /** Where AI chat replies. Available on every plan (2026-11-11). */
-export const AiChannelScopeSection: React.FC<{
+const AiChannelScopeSection: React.FC<{
   form: ChannelScopeForm;
   setForm: (changes: Partial<AiConfig>) => void;
   textChannels: { id: string; name: string }[];

@@ -36,7 +36,7 @@ function loadAiModule(name: string): Record<string, any> {
   return load(name);
 }
 
-const { advancedAiPayload } = loadAiModule('useAiConfig.ts');
+const { basicAiPayload, advancedAiPayload } = loadAiModule('useAiConfig.ts');
 
 const baseForm = () => ({
   enabled: false,
@@ -59,6 +59,17 @@ const baseForm = () => ({
   active_trait_effects: [{ trait_id: 'ultra-terse' }],
   ambient_enabled: true,
   timezone: 'UTC',
+});
+
+test('a Free or Plus save sends only the keys every plan may change', () => {
+  assert.deepEqual(basicAiPayload(baseForm()), {
+    enabled: false,
+    tools: { web_search: false, image_search: true },
+    web_search: false,
+    channel_mode: 'exclude',
+    allowed_channels: ['2'],
+    excluded_channels: ['1'],
+  });
 });
 
 test('a Pro or Max save drops the runtime lease keys and follows the chosen personality', () => {
@@ -105,8 +116,17 @@ test('the page keeps one form, a ?tab= search param and one Save bar', async () 
   assert.match(page, /useDirtyState<AiConfig>\(data\)/);
   assert.match(page, /resolveAiTab\(params\.get\('tab'\)\)/);
   assert.match(page, /setParams\(next === DEFAULT_AI_TAB \? \{\} : \{ tab: next \}, \{ replace: true \}\)/);
-  assert.equal((page.slice(page.indexOf('const locked = false')).match(/<SaveBar/g) ?? []).length, 1);
-  assert.match(page, /save\(advancedAiPayload\(form\)\)/);
+  assert.equal((page.match(/<SaveBar/g) ?? []).length, 1);
+  assert.match(page, /locked \? basicAiPayload\(form\) : advancedAiPayload\(form\)/);
+  assert.doesNotMatch(page, /Unlock advanced AI customization/);
+});
+
+test('the locked personality picker never writes to the form', async () => {
+  const tab = await read('src/features/ai/PersonalityTab.tsx');
+  assert.match(tab, /const choose = \(id: string\) => \{ if \(!locked\) setForm/);
+  assert.match(tab, /const customize = \(sourceId: string\) => \{\s*if \(locked\) return;/);
+  assert.match(tab, /const create = \(\) => \{\s*if \(locked\) return;/);
+  assert.match(tab, /to=\{`\/pricing\?guild=\$\{guildId\}`\}[^>]*>Unlock with Pro/);
 });
 
 test('member shop text says personality and trait, not effect or persona', async () => {

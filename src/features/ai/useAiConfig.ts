@@ -340,6 +340,22 @@ function normalizeAiConfig(raw?: Partial<AiConfig>, tier = 'free'): AiConfig {
 }
 
 /**
+ * The save body for a Free or Plus server: only the keys every plan may
+ * change. The API rejects the whole save with 403 if any Pro/Max key changes,
+ * so this stays an explicit allow-list.
+ */
+export function basicAiPayload(form: AiConfig): Partial<AiConfig> {
+  return {
+    enabled: form.enabled,
+    tools: form.tools,
+    web_search: form.tools.web_search,
+    channel_mode: form.channel_mode,
+    allowed_channels: form.allowed_channels,
+    excluded_channels: form.excluded_channels,
+  };
+}
+
+/**
  * The save body for a Pro or Max server: every editable key, without the two
  * runtime lease keys the API owns. `instructions` follows the chosen
  * built-in; custom personalities are described by their profile instead.
