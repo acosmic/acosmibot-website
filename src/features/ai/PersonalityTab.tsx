@@ -14,6 +14,7 @@ import {
   removePersonality,
 } from './personalitySelection';
 import { PersonalityEditor } from './PersonalityEditor';
+import { PersonalityTryIt } from './PersonalityTryIt';
 import './personality.css';
 
 const newId = (prefix: string) => `${prefix}-${crypto.randomUUID().slice(0, 12)}`;
@@ -144,7 +145,11 @@ export const PersonalityTab: React.FC<PersonalityTabProps> = ({ form, setForm, s
         <div className="personality-example">
           <span className="personality-example-label">Your character</span>
           <p>{item.profile.role || 'Add a personality description to describe how it sounds.'}</p>
-          <small>Custom personalities have no written example. Save, then mention Acosmibot in Discord to hear it.</small>
+          <small>
+            {locked
+              ? 'Custom personalities have no written example.'
+              : 'Custom personalities have no written example. Use Try it below to hear one, even before you save.'}
+          </small>
         </div>
       );
     }
@@ -173,6 +178,15 @@ export const PersonalityTab: React.FC<PersonalityTabProps> = ({ form, setForm, s
       </div>
       <p>{describe(item)}</p>
       {intensityExample(item)}
+      {!locked && (
+        <PersonalityTryIt
+          key={item.id}
+          guildId={guildId}
+          personality={item}
+          intensity={exampleIntensity(item)}
+          isDefault={item.id === DEFAULT_PERSONALITY_ID}
+        />
+      )}
       {locked && item.id !== DEFAULT_PERSONALITY_ID && item.built_in && (
         <div className="personality-intensity">
           <div className="personality-intensity-heading">

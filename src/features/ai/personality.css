@@ -229,6 +229,19 @@
 .shop-row .personality-warning { margin: 4px 0 10px 32px; }
 .shop-row__toggle input:focus-visible, .shop-row__summary:focus-visible, .personality-edit-mode__bar .btn:focus-visible { outline: 2px solid var(--primary-color); outline-offset: 3px; }
 
+/* Try it: a live sample from the real model */
+.personality-tryit { margin: 0 0 24px; padding: 16px 18px; border: 1px solid var(--border-light); border-radius: 13px; background: var(--bg-card); }
+.personality-tryit__head h4 { display: flex; align-items: center; gap: 8px; margin: 0 0 4px; color: var(--text-primary); font-size: 15px; font-weight: 650; }
+.personality-tryit__head .personality-note { margin: 0 0 12px; }
+.personality-tryit__controls { display: flex; align-items: flex-end; flex-wrap: wrap; gap: 10px; }
+.personality-tryit__controls label { flex: 1 1 220px; min-width: 0; margin: 0; }
+.personality-tryit__controls label > span { display: block; margin-bottom: 6px; color: var(--text-secondary); font-size: 13px; font-weight: 600; }
+.personality-tryit__controls select { min-height: 44px; }
+.personality-tryit__controls .btn { min-height: 44px; min-width: 120px; }
+.personality-tryit__controls .btn:focus-visible { outline: 2px solid var(--primary-color); outline-offset: 3px; }
+.personality-tryit__error { margin: 12px 0 0; color: var(--error-color); font-size: 14px; }
+.personality-tryit__result { margin: 16px 0 0; padding-bottom: 0; border-bottom: 0; }
+
 /* Locked (Free and Plus) */
 .ai-locked-feature {
   display: grid;

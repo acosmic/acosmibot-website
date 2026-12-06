@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { configApi } from '@/api/config';
+import { configApi, type PersonalityPreviewRequest } from '@/api/config';
 import personaCatalog from './personaCatalog.json';
 import { personalityDuration } from './personalityDuration';
 import { normalizePersonalityIntensity, PersonalityIntensity } from './personalityIntensity';
@@ -415,4 +415,11 @@ export function useAiConfig(guildId: string) {
     isSaving: mutation.isPending,
     saveError: mutation.error as Error | null,
   };
+}
+
+/** "Try it": one live sample per call. Never fired automatically. */
+export function usePersonalityPreview(guildId: string) {
+  return useMutation({
+    mutationFn: (body: PersonalityPreviewRequest) => configApi.previewPersonality(guildId, body),
+  });
 }
