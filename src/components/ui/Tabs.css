@@ -55,8 +55,15 @@
   outline-offset: 4px;
 }
 
+/* Four tabs fit at 360px and up; horizontal scrolling is only the fallback. */
 @media (max-width: 540px) {
-  .ui-tabs__tab { padding: 10px 12px; }
+  .ui-tabs { gap: 0; }
+  .ui-tabs__tab { flex: 1 1 auto; justify-content: center; padding: 10px 6px; font-size: 13px; }
+  .ui-tabs__dot { position: absolute; top: 9px; right: 3px; width: 6px; height: 6px; }
+}
+
+@media (max-width: 400px) {
+  .ui-tabs__tab { font-size: 12px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

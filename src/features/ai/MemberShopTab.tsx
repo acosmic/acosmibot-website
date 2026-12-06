@@ -73,7 +73,7 @@ const ListingControls: React.FC<{
           />
         </label>
       )}
-      {allowPermanent && item.duration_minutes !== 0 && <small>Acosmibot’s chosen personality returns when the time is up.</small>}
+      {allowPermanent && item.duration_minutes !== 0 && <small>Afterwards the server returns to Acosmibot’s own voice.</small>}
       {!allowPermanent && <small>Traits are always timed, {DURATION_MIN} to {DURATION_MAX.toLocaleString()} minutes.</small>}
     </div>
   </div>
@@ -232,8 +232,8 @@ export const MemberShopTab: React.FC<MemberShopTabProps> = ({ form, setForm, sav
       {form.personality_marketplace_enabled && (
         <>
           <p className="ai-control-intro">
-            Tick the personalities members can buy. Timed purchases return to the server’s chosen personality when the time is up.
-            Acosmibot’s own voice is not for sale.
+            Tick the personalities members can buy. Timed purchases last for the time you set, then the server goes back to
+            Acosmibot’s own voice, even if you had chosen another personality. Acosmibot’s own voice is not for sale.
           </p>
 
           <BulkListing key={listed.length === 0 ? 'none' : 'some'} listed={listed} onApply={applyToListed} />

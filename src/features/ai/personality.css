@@ -165,7 +165,7 @@
 .personality-preview-head h3 { margin: 0; }
 .personality-locked-note { display: flex; align-items: flex-start; gap: 8px; }
 .personality-locked-note svg { flex: 0 0 auto; margin-top: 3px; }
-.personality-preview { scroll-margin-top: 90px; }
+.personality-preview { scroll-margin-top: 130px; }
 
 /* Focused edit mode */
 .personality-edit-mode__bar { margin-bottom: 20px; }

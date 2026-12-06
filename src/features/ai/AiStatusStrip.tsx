@@ -127,8 +127,8 @@ export const AiStatusStrip: React.FC<AiStatusStripProps> = ({ form, setForm, sav
           {personaLease && leasedName && (
             <div className="ai-status-strip__lease">
               <span>
-                A member bought <strong>{leasedName}</strong>. Members hear it instead of {live.name} ·{' '}
-                {remainingEffectTime(personaLease.expires_at, now)}
+                A member bought <strong>{leasedName}</strong>. Members hear it until the time is up, then Acosmibot’s own
+                voice returns · {remainingEffectTime(personaLease.expires_at, now)}
               </span>
               {canEnd && (
                 <button
