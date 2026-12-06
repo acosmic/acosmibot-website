@@ -17,6 +17,7 @@
 }
 .personality-library, .personality-preview { min-width: 0; }
 .personality-choices { display: grid; gap: 0; }
+.personality-group-heading { margin: 24px 0 8px; color: var(--text-primary); font-size: 14px; font-weight: 600; }
 .personality-choice {
   display: grid;
   gap: 6px;

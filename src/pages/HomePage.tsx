@@ -87,8 +87,8 @@ const FEATURES: Feature[] = [
     Icon: Bot,
     x: 42,
     y: 13,
-    description: 'OpenAI-powered conversations with persistent memory and a knowledge base unique to each server.',
-    bullets: ['Mention the bot to start a conversation', 'Context-aware threaded memory', 'Per-server custom AI personality', 'On-demand AI image generation', 'RAG-powered server knowledge base'],
+    description: 'AI conversations with persistent memory and a personality chosen for each server.',
+    bullets: ['Mention the bot to start a conversation', 'Context-aware threaded memory', 'Per-server custom AI personality', 'On-demand AI image generation'],
   },
   {
     id: 'leveling',

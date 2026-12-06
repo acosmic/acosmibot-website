@@ -4,18 +4,11 @@ import { CollapsibleSection, FeatureToggle, NumberInput } from '@/components/ui'
 import { AiConfig, AiPersonality, AiPersonaProfile, AiTrait, DEFAULT_PROFILE, TRAIT_CATEGORY_OPTIONS, TraitCategory } from './useAiConfig';
 import { CATEGORY_LABELS, EFFECT_DESCRIPTIONS, FEATURED_PERSONALITY_IDS, PERSONALITY_PRESENTATION, effectName, remainingEffectTime, personalityExample } from './personalityPresentation';
 import { INTENSITY_LEVELS, normalizePersonalityIntensity } from './personalityIntensity';
+import { customizePersonality, uniqueName } from './personalitySelection';
 import './personality.css';
 
 const clamp = (value: number, min: number, max: number) => Math.min(Math.max(Math.trunc(value), min), max);
 const newId = (prefix: string) => `${prefix}-${crypto.randomUUID().slice(0, 12)}`;
-const uniqueName = (base: string, items: { name: string }[]) => {
-  let name = base.slice(0, 48);
-  for (let i = 2; items.some(item => item.name.toLowerCase() === name.toLowerCase()); i++) {
-    const suffix = ` ${i}`;
-    name = `${base.slice(0, 48 - suffix.length)}${suffix}`;
-  }
-  return name;
-};
 
 type Listing = Pick<AiTrait, 'member_enabled' | 'price_acosmicoins' | 'duration_minutes'>;
 const ListingControls = ({ item, onChange, allowPermanent = false }: { item: Listing; onChange: (updates: Partial<Listing>) => void; allowPermanent?: boolean }) => (
@@ -50,7 +43,7 @@ export function PersonalitySettings({ form, setForm, saved, onEndEffect }: { for
   const intensity = normalizePersonalityIntensity(form.personality_intensity);
   const intensityLevel = INTENSITY_LEVELS[intensity - 1];
   const custom = form.personalities.filter(item => !item.built_in);
-  const more = form.personalities.filter(item => !FEATURED_PERSONALITY_IDS.includes(item.id));
+  const more = form.personalities.filter(item => item.built_in && !FEATURED_PERSONALITY_IDS.includes(item.id));
   const savedActive = saved?.personalities.find(item => item.id === saved.active_personality_id) || active;
   const runtime = saved || form;
   const personaLease = runtime.active_personality_effect && Date.parse(runtime.active_personality_effect.expires_at) > now ? runtime.active_personality_effect : null;
@@ -63,13 +56,21 @@ export function PersonalitySettings({ form, setForm, saved, onEndEffect }: { for
   const updateFacet = (category: TraitCategory, value: string) => updateProfile({ facets: { ...selected.profile.facets, [category]: value } });
   const updateTrait = (id: string, updates: Partial<AiTrait>) => setForm({ traits: form.traits.map(item => item.id === id ? { ...item, ...updates } : item) });
   const createPersonality = (copy: boolean) => {
-    const personality: AiPersonality = {
-      id: newId('custom'), name: uniqueName(copy ? `${selected.name} Copy` : 'My Personality', form.personalities), instructions: '', built_in: false,
-      profile: structuredClone(copy ? selected.profile : DEFAULT_PROFILE), member_enabled: false, price_acosmicoins: 0, duration_minutes: 10, legacy_unstructured: false,
-    };
-    setForm({ personalities: [...form.personalities, personality] });
-    setBrowsingId(personality.id);
-    setEditingId(personality.id);
+    const id = newId('custom');
+    if (copy) {
+      // Customizing the server's chosen voice moves the choice to the copy.
+      const updates = customizePersonality(form, selected.id, id);
+      if (!updates) return;
+      setForm(updates);
+    } else {
+      const personality: AiPersonality = {
+        id, name: uniqueName('My Personality', form.personalities), instructions: '', built_in: false,
+        profile: structuredClone(DEFAULT_PROFILE), member_enabled: false, price_acosmicoins: 0, duration_minutes: 10, legacy_unstructured: false,
+      };
+      setForm({ personalities: [...form.personalities, personality] });
+    }
+    setBrowsingId(id);
+    setEditingId(id);
   };
   const deletePersonality = () => {
     if (selected.built_in || personaLease?.personality_id === selected.id) return;
@@ -116,9 +117,13 @@ export function PersonalitySettings({ form, setForm, saved, onEndEffect }: { for
         <div className="personality-library">
           <div className="personality-choices" aria-label="Built-in personalities">{FEATURED_PERSONALITY_IDS.flatMap(id => { const item = form.personalities.find(p => p.id === id); return item ? [choice(item)] : []; })}</div>
           {more.length > 0 && <details className="personality-details" open={more.some(item => item.id === selected.id) || undefined}>
-            <summary>More personalities & custom creations ({more.length})</summary>
+            <summary>More personalities ({more.length})</summary>
             <div className="personality-choices">{more.map(choice)}</div>
           </details>}
+          {custom.length > 0 && <>
+            <h4 className="personality-group-heading">Your personalities</h4>
+            <div className="personality-choices" aria-label="Your personalities">{custom.map(choice)}</div>
+          </>}
           <button type="button" className="btn personality-create" disabled={custom.length >= 12} onClick={() => createPersonality(false)}>Create a personality</button>
           {custom.length >= 12 && <p className="personality-note">You have 12 custom personalities. Edit or remove one to make room.</p>}
         </div>

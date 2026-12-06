@@ -94,7 +94,7 @@ const TIERS: TierCardDef[] = [
     features: [
       { text: 'Everything in Plus, and:' },
       { text: '3 X accounts for post alerts' },
-      { text: 'Custom AI personalities & instructions' },
+      { text: 'Custom AI personalities' },
       { text: 'Per-user AI memory' },
       { text: 'Ambient AI replies' },
     ],
@@ -108,7 +108,7 @@ const TIERS: TierCardDef[] = [
     features: [
       { text: 'Everything in Plus, and:' },
       { text: '3 X accounts for post alerts' },
-      { text: 'Custom AI personalities & instructions' },
+      { text: 'Custom AI personalities' },
       { text: 'Per-user AI memory' },
       { text: 'Ambient AI replies' },
     ],
