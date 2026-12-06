@@ -14,7 +14,7 @@ test('a bot install lands on that server dashboard; plain logins keep the old fl
 
 test('every plan can choose where AI chat replies', async () => {
   const page = await read('src/features/ai/AiPage.tsx');
-  const freeBranch = page.slice(page.indexOf('if (!hasAccess) {'), page.indexOf('const activePersonality'));
+  const freeBranch = page.slice(page.indexOf('if (!hasAccess) {'), page.indexOf('const locked = false'));
   assert.match(freeBranch, /<AiChannelScopeSection/);
   for (const field of ['channel_mode', 'allowed_channels', 'excluded_channels']) {
     assert.match(freeBranch, new RegExp(`${field}: form\\.${field}`));

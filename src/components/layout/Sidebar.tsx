@@ -201,6 +201,10 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
 
           {canManage && (
             <>
+              <NavSection title="AI">
+                <NavItem to={`/server/${guildId}/ai`} icon={Bot} label="AI Customization" onClick={onClose} />
+              </NavSection>
+
               <NavSection title="Systems">
                 <NavItem to={`/server/${guildId}/analytics`} icon={BarChart3} label="Analytics" onClick={onClose} />
                 <NavItem to={`/server/${guildId}/leveling`} icon={Trophy} label="Leveling" onClick={onClose} />
@@ -209,7 +213,6 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
 
               <NavSection title="Utilities">
                 <NavItem to={`/server/${guildId}/activity-monitor`} icon={Radar} label="Activity Monitor" onClick={onClose} />
-                <NavItem to={`/server/${guildId}/ai`} icon={Bot} label="AI Customization" onClick={onClose} />
                 <NavItem to={`/server/${guildId}/banned-users`} icon={UserRoundX} label="Banned Users" onClick={onClose} />
                 <NavItem to={`/server/${guildId}/better-embeds`} icon={MessageSquareHeart} label="Better Social Embeds" onClick={onClose} />
                 <NavItem to={`/server/${guildId}/custom-commands`} icon={Command} label="Custom Commands" onClick={onClose} />

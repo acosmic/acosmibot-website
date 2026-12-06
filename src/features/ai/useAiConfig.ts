@@ -339,6 +339,26 @@ function normalizeAiConfig(raw?: Partial<AiConfig>, tier = 'free'): AiConfig {
   };
 }
 
+/**
+ * The save body for a Pro or Max server: every editable key, without the two
+ * runtime lease keys the API owns. `instructions` follows the chosen
+ * built-in; custom personalities are described by their profile instead.
+ */
+export function advancedAiPayload(form: AiConfig): Partial<AiConfig> {
+  const active = form.personalities.find(p => p.id === form.active_personality_id) || form.personalities[0];
+  const {
+    active_personality_effect: _activePersonalityEffect,
+    active_trait_effects: _activeTraitEffects,
+    ...editableConfig
+  } = form;
+  return {
+    ...editableConfig,
+    active_personality_id: active.id,
+    instructions: active.built_in ? active.instructions : '',
+    web_search: form.tools.web_search,
+  };
+}
+
 export function useAiConfig(guildId: string) {
   const queryClient = useQueryClient();
 

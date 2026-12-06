@@ -17,3 +17,4 @@ export * from './PremiumTierIcon';
 export * from './EmojiDisplay';
 export * from './EmojiPickerField';
 export * from './SocialAlertsLayout';
+export * from './Tabs';
