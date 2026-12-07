@@ -23,7 +23,8 @@
         <li>Built-in 3-second per-user cooldown to prevent spam</li>
         <li>Daily and monthly usage limits set by the active subscription tier</li>
         <li>Neutral, safety-screened answers with structured personas on Pro or Max</li>
-        <li>Saved personalities — switch the bot's persona with <code>/ai-admin personality</code> or from the dashboard (Pro or Max)</li>
+        <li>Personalities — every plan can browse the built-in personalities and their written examples on the dashboard; choosing, customizing, and trying one, and switching with <code>/ai-admin personality</code>, need Pro or Max</li>
+        <li>Personality Shop — let members spend Acosmicoins on a personality or trait with <code>/ai style</code> (Pro or Max)</li>
         <li>Per-user memories extracted from screened conversation and recalled in any channel of the server, with private review and clear controls and per-channel learning opt-outs for managers</li>
         <li>Permission-checked Channel Summaries for the current or one selected same-server channel (monthly allowance on every plan)</li>
         <li>Native tools for live Discord facts, statistics, reminders, weather, Acosmibot help, web results, and World of Warcraft</li>
@@ -210,7 +211,7 @@
       <div class="command-card">
         <div class="command-signature">/ai-admin personality &lt;list|current|set|reset&gt;</div>
         <div class="command-description">
-          Manage the server's AI personality. <code>list</code> shows saved personalities, <code>current</code> shows the active one, <code>set</code> switches to a saved personality, and <code>reset</code> returns to the default. Personalities are created and edited in the dashboard's AI settings. <strong>Pro or Max feature</strong>.
+          Manage the server's AI personality. Requires Manage Server permission. <code>list</code> shows saved personalities. <code>current</code> shows the personality members hear right now, with its intensity, the parts of its voice that differ from Acosmibot's own, and any traits members bought. <code>set</code> switches to a saved personality, and <code>reset</code> returns to Acosmibot, the built-in personality. While a member's timed personality is active, <code>set</code> and <code>reset</code> change nothing and tell you when it ends. Personalities are created and edited on the dashboard's AI Customization page. <strong>Pro or Max feature</strong>.
         </div>
         <div class="command-examples">
           <h4>Example:</h4>
@@ -232,7 +233,7 @@
       <div class="command-card">
         <div class="command-signature">/ai style &lt;shop|active|persona|trait&gt;</div>
         <div class="command-description">
-          Browse manager-published full personas and compatible traits, see active temporary effects, or spend the listed Acosmicoins to activate one. A rejected or conflicting purchase spends nothing. <strong>Pro or Max server feature when the marketplace is enabled</strong>.
+          <code>shop</code> opens the Personality Shop: the personalities and traits your managers listed, with their price and duration. <code>active</code> shows the server's personality and any bought personality or traits with their end times. <code>persona</code> and <code>trait</code> spend the listed Acosmicoins to activate one for the whole server. When a timed personality ends, the server goes back to Acosmibot's own voice; a permanent one stays until an admin changes it. A rejected or conflicting purchase spends nothing. <strong>Pro or Max server feature when the Personality Shop is turned on</strong>.
         </div>
         <div class="command-examples">
           <h4>Example:</h4>
@@ -318,17 +319,48 @@
   </section>
 
   <section class="docs-section">
-    <h2>Structured Personalities and Tool Controls</h2>
-    <p>Pro and Max managers customize presentation from the <a href="/servers" target="_blank">server dashboard</a> under AI settings or switch saved personalities with <code>/ai-admin personality</code>. A structured persona is built from bounded identity fields, voice facets, catchphrases, motifs, and terms of address. Older free-form personality prompts remain visible only for migration and are not executed.</p>
+    <h2>Personalities and the AI Customization Page</h2>
+    <p>Open your server in the <a href="/servers" target="_blank">server dashboard</a> and choose <strong>AI Customization</strong> in the sidebar's AI group. A status strip at the top shows whether AI Chat is on, the server's live personality and its intensity, any personality or trait a member bought and how long it has left, and a link to the server's AI allowance and credits. On Pro and Max, <strong>End early</strong> stops a bought personality or trait right away; Acosmicoins are not refunded.</p>
+    <p>Below the strip are four tabs: <strong>Personality</strong>, <strong>Member shop</strong>, <strong>Memory</strong>, and <strong>Behavior</strong>. Changes on every tab are kept until you press <strong>Save Changes</strong>.</p>
+
+    <div class="info-card info-card-info">
+      <h3>Personality tab</h3>
+      <ul>
+        <li>All built-in personalities are listed, followed by <strong>Your personalities</strong> for the ones your server made. Click a card to preview it with a short description and a written example conversation.</li>
+        <li>A <strong>Live</strong> badge marks the personality saved for your server. A button such as <strong>Use Cowboy for this server</strong> chooses that personality; it goes live when you press Save Changes.</li>
+        <li>Intensity, from 1 (Subtle) to 5 (Full character), is one setting for the whole server, shown under <strong>Server voice</strong>. It applies to whichever personality is live. It starts at 3 when you move from Acosmibot to another personality, and Acosmibot's own voice has no intensity setting.</li>
+        <li><strong>Customize</strong> makes an editable copy of a built-in personality, and <strong>Create a personality</strong> starts a blank one. A server can have up to 12 of its own. If you customize the personality your server uses, the copy becomes the server's choice and goes live when you save.</li>
+        <li>In the editor you set a name, reply length, a short description, a backstory, a motivation, a comedic quirk, style choices such as mood and attitude, and optional catchphrases, recurring themes, and names for the audience.</li>
+        <li><strong>Try it</strong> shows one sample reply the way members would hear it, in the personality you are previewing, even an unsaved draft. Pick one of three sample questions: after a lost match, a how-to question, or a quick hello. For any personality other than Acosmibot's own voice, the reply is written fresh each time and can come out a little differently. Try it is for Pro and Max and allows 20 samples per server per hour.</li>
+      </ul>
+    </div>
+
+    <div class="info-card info-card-info">
+      <h3>Free and Plus servers</h3>
+      <p>Free and Plus servers always use Acosmibot's own voice. They can still open the Personality tab to browse every built-in personality and its written examples, and move the <strong>Example strength</strong> slider to compare the five intensity levels. Nothing there is saved. Choosing, customizing, or creating a personality, Try it, the Member shop, Memory, and ambient chat need Pro or Max.</p>
+    </div>
+
+    <div class="info-card info-card-info">
+      <h3>Member shop tab</h3>
+      <ul>
+        <li>Turn on <strong>Let members buy a personality</strong>, then tick the personalities members can buy with Acosmicoins through <code>/ai style</code>. Set a price (0 makes it free) and a duration for each one, or use <strong>Set price and duration for all listed</strong> to give every listed personality the same price and duration.</li>
+        <li>A timed purchase lasts for the time you set, from 5 minutes to 7 days. Then the server goes back to Acosmibot's own voice, even if you had chosen another personality.</li>
+        <li>A permanent listing lets any member with enough Acosmicoins change the server's personality. It stays until an admin changes it back.</li>
+        <li>Acosmibot's own voice is not for sale. Under <strong>Advanced</strong> you can also list traits, which change one part of the voice such as mood or delivery and are always timed.</li>
+        <li>Turning purchases off stops new ones; anything members already bought keeps its remaining time.</li>
+      </ul>
+    </div>
+
+    <p>The <strong>Memory</strong> tab turns member memory on or off, picks channels where the AI does not learn, and lets managers review or clear memories. The <strong>Behavior</strong> tab holds the AI tool switches, channel restrictions, the server timezone, and ambient chat.</p>
 
     <div class="info-card info-card-success">
       <h3>What personality can and cannot change</h3>
       <ul>
         <li>Personality changes the wording and presentation of a finished answer.</li>
         <li>It cannot grant Discord permissions, change verified facts, select unavailable tools, override safety, or bypass quotas.</li>
-        <li>Managers can publish selected full personas or category-slotted traits with an Acosmicoin price and duration.</li>
-        <li>Traits from different categories can compose up to the configured limit; conflicting categories and full-persona overlaps are rejected without spending.</li>
+        <li>Traits from different categories can compose up to the configured limit; a trait for a category that is already in use is rejected without spending.</li>
         <li>Each model-facing AI tool has its own switch. Disabling AI tool use does not disable the tool's normal slash command.</li>
+        <li>Older free-form personality prompts are not used. The editor asks you to describe that personality's voice again to update it.</li>
       </ul>
     </div>
   </section>
