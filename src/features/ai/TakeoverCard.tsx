@@ -62,9 +62,11 @@ export const TakeoverCard: React.FC<TakeoverCardProps> = ({ form, setForm, chose
 
       {locked && (
         <p className="personality-note personality-locked-note">
-          <Lock size={14} aria-hidden="true" /> With Pro or Max, a member runs <code>/ai personality</code> in Discord, picks a
-          personality and pays the price you set. The whole server hears it for as long as you set, then your chosen
-          personality comes back.
+          <Lock size={14} aria-hidden="true" />
+          <span>
+            With Pro or Max, a member runs <code>/ai personality</code> in Discord, picks a personality and pays the
+            price you set. The whole server hears it for as long as you set, then your chosen personality comes back.
+          </span>
         </p>
       )}
 
