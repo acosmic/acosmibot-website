@@ -38,7 +38,7 @@ test('toggling a channel adds or removes it', () => {
 });
 
 test('the AI page shows memory channel controls only while memory is enabled', async () => {
-  const page = await readFile(new URL('../src/features/ai/AiPage.tsx', import.meta.url), 'utf8');
+  const page = await readFile(new URL('../src/features/ai/MemoryTab.tsx', import.meta.url), 'utf8');
   assert.match(page, /\{form\.memory_enabled && \(\s*<AiMemoryChannelsSection/);
   assert.match(page, /excluded=\{form\.memory_excluded_channels\}/);
 });

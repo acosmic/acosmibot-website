@@ -1,8 +1,8 @@
 import { useMemo } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { configApi } from '@/api/config';
+import { configApi, type PersonalityPreviewRequest } from '@/api/config';
 import personaCatalog from './personaCatalog.json';
-import { personalityDuration } from './personalityDuration';
+import { normalizeTakeoverDuration, normalizeTakeoverEnabled, normalizeTakeoverExcluded, normalizeTakeoverPrice } from './takeover';
 import { normalizePersonalityIntensity, PersonalityIntensity } from './personalityIntensity';
 import { normalizeMemoryExcludedChannels } from './memoryChannels';
 
@@ -24,9 +24,15 @@ export interface AiConfig {
   memory_excluded_channels: string[];
   /** OpenAI image filtering mode; low is runtime-gated to age-restricted channels. */
   image_moderation: 'auto' | 'low';
-  personality_marketplace_enabled: boolean;
-  max_active_traits: number;
-  traits: AiTrait[];
+  /** Members can pay to take over the server's personality for a while (on by default). */
+  personality_takeover_enabled: boolean;
+  /** One server-wide takeover price (0–1,000,000,000 Acosmicoins). */
+  takeover_price_acosmicoins: number;
+  /** One server-wide takeover length (5–10,080 minutes). */
+  takeover_duration_minutes: number;
+  /** Personalities members may not pick; Acosmibot's own voice is never offered. */
+  takeover_excluded_personality_ids: string[];
+  /** A running member takeover, owned by the API (always timed). */
   active_personality_effect: AiPersonalityEffect | null;
   active_trait_effects: AiTraitEffect[];
   ambient_enabled: boolean;
@@ -54,9 +60,6 @@ export interface AiPersonality {
   instructions: string;
   built_in: boolean;
   profile: AiPersonaProfile;
-  member_enabled: boolean;
-  price_acosmicoins: number;
-  duration_minutes: number;
   legacy_unstructured: boolean;
 }
 
@@ -71,18 +74,6 @@ export interface AiPersonaProfile {
   catchphrases: string[];
   motifs: string[];
   terms_of_address: string[];
-}
-
-export interface AiTrait {
-  id: string;
-  name: string;
-  category: TraitCategory;
-  value: string;
-  style_note: string;
-  built_in: boolean;
-  member_enabled: boolean;
-  price_acosmicoins: number;
-  duration_minutes: number;
 }
 
 export interface AiPersonalityEffect {
@@ -147,9 +138,6 @@ export const BUILT_IN_PERSONALITIES: AiPersonality[] = [
     instructions: 'You are acosmibot in classic server-assistant mode: calm, sharp, and lightly weird in a way that still feels useful. Be friendly without being sugary, concise without being empty, and practical without sounding corporate. Answer like a capable Discord bot that has seen too many server arguments and now values clarity, timing, and a clean punchline.',
     built_in: true,
     profile: DEFAULT_PROFILE,
-    member_enabled: false,
-    price_acosmicoins: 0,
-    duration_minutes: 10,
     legacy_unstructured: false,
   },
 
@@ -158,22 +146,8 @@ export const BUILT_IN_PERSONALITIES: AiPersonality[] = [
 BUILT_IN_PERSONALITIES.push(...personaCatalog.map(preset => ({
   id: preset.id, name: preset.name, instructions: '', built_in: true,
   profile: { ...DEFAULT_PROFILE, ...preset.profile, facets: { ...DEFAULT_PROFILE.facets, ...preset.profile.facets } },
-  member_enabled: false, price_acosmicoins: 0, duration_minutes: 10, legacy_unstructured: false,
+  legacy_unstructured: false,
 })));
-
-export const BUILT_IN_TRAITS: AiTrait[] = [
-  ['maximum-weirdness', 'Maximum Weirdness', 'imagination', 'maximum_weirdness'],
-  ['extremely-formal', 'Extremely Formal', 'register', 'extremely_formal'],
-  ['ultra-terse', 'Ultra Terse', 'brevity', 'ultra_terse'],
-  ['overenthusiastic', 'Overenthusiastic', 'mood', 'overenthusiastic'],
-  ['cosmic-melancholy', 'Cosmic Melancholy', 'mood', 'cosmic_melancholy'],
-  ['excessively-suspicious', 'Excessively Suspicious', 'attitude', 'excessively_suspicious'],
-  ['shakespearean-vocabulary', 'Shakespearean Vocabulary', 'register', 'shakespearean'],
-  ['sports-commentator-delivery', 'Sports Commentator Delivery', 'delivery', 'sports_commentator'],
-].map(([id, name, category, value]) => ({
-  id, name, category: category as TraitCategory, value, style_note: '', built_in: true,
-  member_enabled: false, price_acosmicoins: 0, duration_minutes: 10,
-}));
 
 // Every tool defaults on (web and image search too since 2026-11-11);
 // must mirror acosmibot-core AI_TOOL_DEFAULTS.
@@ -204,9 +178,10 @@ const DEFAULT_AI: AiConfig = {
   memory_enabled: true,
   memory_excluded_channels: [],
   image_moderation: 'auto',
-  personality_marketplace_enabled: false,
-  max_active_traits: 3,
-  traits: BUILT_IN_TRAITS,
+  personality_takeover_enabled: true,
+  takeover_price_acosmicoins: 1000,
+  takeover_duration_minutes: 30,
+  takeover_excluded_personality_ids: [],
   active_personality_effect: null,
   active_trait_effects: [],
   ambient_enabled: false,
@@ -229,45 +204,28 @@ const normalizeProfile = (profile?: Partial<AiPersonaProfile>): AiPersonaProfile
   terms_of_address: Array.isArray(profile?.terms_of_address) ? profile.terms_of_address : [],
 });
 
+/** Keys the page no longer reads or sends: per-personality listings, traits and the old marketplace switch were retired for member takeovers. */
+const RETIRED_KEYS = ['traits', 'max_active_traits', 'personality_marketplace_enabled'] as const;
+const RETIRED_PERSONALITY_KEYS = ['member_enabled', 'price_acosmicoins', 'duration_minutes'] as const;
+
+const withoutKeys = <T extends object>(value: T, keys: readonly string[]): T => {
+  const copy = { ...value } as Record<string, unknown>;
+  for (const key of keys) delete copy[key];
+  return copy as T;
+};
+
 function normalizeAiConfig(raw?: Partial<AiConfig>, tier = 'free'): AiConfig {
-  const merged = { ...DEFAULT_AI, ...(raw || {}) };
+  const merged = withoutKeys({ ...DEFAULT_AI, ...(raw || {}) }, RETIRED_KEYS);
   const savedPersonalities = merged.personalities || [];
-  const savedPersonalityById = new Map(savedPersonalities.map(personality => [personality.id, personality]));
   const custom = savedPersonalities.filter(p => !p.built_in);
-  const personalities = [
-    ...BUILT_IN_PERSONALITIES.map(personality => ({
-      ...personality,
-      member_enabled: personality.id !== 'default' && Boolean(savedPersonalityById.get(personality.id)?.member_enabled),
-      price_acosmicoins: Number(savedPersonalityById.get(personality.id)?.price_acosmicoins) || 0,
-      duration_minutes: personalityDuration(savedPersonalityById.get(personality.id)?.duration_minutes),
-    })),
-    ...custom.map(p => ({
+  const personalities: AiPersonality[] = [
+    ...BUILT_IN_PERSONALITIES,
+    ...custom.map(p => withoutKeys({
       ...p,
       built_in: false,
       profile: normalizeProfile(p.profile),
-      member_enabled: Boolean(p.member_enabled),
-      price_acosmicoins: Number(p.price_acosmicoins) || 0,
-      duration_minutes: personalityDuration(p.duration_minutes),
       legacy_unstructured: Boolean(p.legacy_unstructured || (!p.profile && p.instructions)),
-    })),
-  ];
-
-  const savedTraits = merged.traits || [];
-  const savedTraitById = new Map(savedTraits.map(trait => [trait.id, trait]));
-  const traits = [
-    ...BUILT_IN_TRAITS.map(trait => ({
-      ...trait,
-      member_enabled: Boolean(savedTraitById.get(trait.id)?.member_enabled),
-      price_acosmicoins: Number(savedTraitById.get(trait.id)?.price_acosmicoins) || 0,
-      duration_minutes: Number(savedTraitById.get(trait.id)?.duration_minutes) || 10,
-    })),
-    ...savedTraits.filter(trait => !trait.built_in).map(trait => ({
-      ...trait,
-      built_in: false,
-      member_enabled: Boolean(trait.member_enabled),
-      price_acosmicoins: Number(trait.price_acosmicoins) || 0,
-      duration_minutes: Number(trait.duration_minutes) || 10,
-    })),
+    }, RETIRED_PERSONALITY_KEYS)),
   ];
 
   let activeId = merged.active_personality_id;
@@ -289,7 +247,6 @@ function normalizeAiConfig(raw?: Partial<AiConfig>, tier = 'free'): AiConfig {
   return {
     ...merged,
     personalities,
-    traits,
     tools: {
       ...DEFAULT_TOOLS,
       web_search: Boolean(raw?.tools?.web_search ?? raw?.web_search ?? true),
@@ -299,8 +256,10 @@ function normalizeAiConfig(raw?: Partial<AiConfig>, tier = 'free'): AiConfig {
     web_search: Boolean(raw?.tools?.web_search ?? raw?.web_search ?? true),
     memory_excluded_channels: normalizeMemoryExcludedChannels(merged.memory_excluded_channels),
     image_moderation: merged.image_moderation === 'low' ? 'low' : 'auto',
-    personality_marketplace_enabled: Boolean(merged.personality_marketplace_enabled),
-    max_active_traits: Math.min(Math.max(Number(merged.max_active_traits) || 3, 1), 3),
+    personality_takeover_enabled: normalizeTakeoverEnabled(merged.personality_takeover_enabled),
+    takeover_price_acosmicoins: normalizeTakeoverPrice(merged.takeover_price_acosmicoins),
+    takeover_duration_minutes: normalizeTakeoverDuration(merged.takeover_duration_minutes),
+    takeover_excluded_personality_ids: normalizeTakeoverExcluded(merged.takeover_excluded_personality_ids),
     active_personality_effect: merged.active_personality_effect || null,
     active_trait_effects: Array.isArray(merged.active_trait_effects) ? merged.active_trait_effects : [],
     channel_mode: merged.channel_mode === 'include' ? 'specific' : merged.channel_mode,
@@ -336,6 +295,44 @@ function normalizeAiConfig(raw?: Partial<AiConfig>, tier = 'free'): AiConfig {
       ),
       AMBIENT_IMAGE_DAILY_MAX,
     ),
+  };
+}
+
+/**
+ * The save body for a Free or Plus server: only the keys every plan may
+ * change. The API rejects the whole save with 403 if any Pro/Max key changes,
+ * so this stays an explicit allow-list.
+ */
+export function basicAiPayload(form: AiConfig): Partial<AiConfig> {
+  return {
+    enabled: form.enabled,
+    tools: form.tools,
+    web_search: form.tools.web_search,
+    channel_mode: form.channel_mode,
+    allowed_channels: form.allowed_channels,
+    excluded_channels: form.excluded_channels,
+  };
+}
+
+/**
+ * The save body for a Pro or Max server: every editable key (including the
+ * four takeover keys), without the runtime keys the API owns and without the
+ * retired trait and per-personality listing keys. `instructions` follows the chosen
+ * built-in; custom personalities are described by their profile instead.
+ */
+export function advancedAiPayload(form: AiConfig): Partial<AiConfig> {
+  const active = form.personalities.find(p => p.id === form.active_personality_id) || form.personalities[0];
+  const {
+    active_personality_effect: _activePersonalityEffect,
+    active_trait_effects: _activeTraitEffects,
+    ...editableConfig
+  } = withoutKeys(form, RETIRED_KEYS);
+  return {
+    ...editableConfig,
+    personalities: form.personalities.map(personality => withoutKeys(personality, RETIRED_PERSONALITY_KEYS)),
+    active_personality_id: active.id,
+    instructions: active.built_in ? active.instructions : '',
+    web_search: form.tools.web_search,
   };
 }
 
@@ -379,4 +376,11 @@ export function useAiConfig(guildId: string) {
     isSaving: mutation.isPending,
     saveError: mutation.error as Error | null,
   };
+}
+
+/** "Try it": one live sample per call. Never fired automatically. */
+export function usePersonalityPreview(guildId: string) {
+  return useMutation({
+    mutationFn: (body: PersonalityPreviewRequest) => configApi.previewPersonality(guildId, body),
+  });
 }

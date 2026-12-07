@@ -19,3 +19,4 @@ export * from './EmojiDisplay';
 export * from './EmojiPickerField';
 export * from './SocialAlertsLayout';
 export * from './ConfirmDialog';
+export * from './Tabs';
