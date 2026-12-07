@@ -16,6 +16,7 @@ import {
 } from './personalitySelection';
 import { PersonalityEditor } from './PersonalityEditor';
 import { PersonalityTryIt } from './PersonalityTryIt';
+import { TakeoverCard } from './TakeoverCard';
 import './personality.css';
 
 const newId = (prefix: string) => `${prefix}-${crypto.randomUUID().slice(0, 12)}`;
@@ -57,7 +58,7 @@ export const PersonalityTab: React.FC<PersonalityTabProps> = ({ form, setForm, s
   ];
   const custom = form.personalities.filter(item => !item.built_in);
   const atLimit = custom.length >= MAX_CUSTOM_PERSONALITIES;
-  // While a member's timed personality runs, core keeps the base on Acosmibot, so the choice cannot change.
+  // A member takeover in the saved config. The admin can still choose; the choice goes live when it ends.
   const lease = activeTimedPersonality(saved);
   const editing = !locked ? custom.find(item => item.id === editingId) : undefined;
 
@@ -78,11 +79,11 @@ export const PersonalityTab: React.FC<PersonalityTabProps> = ({ form, setForm, s
   };
   const updatePersonality = (id: string, updates: Partial<AiPersonality>) =>
     setForm({ personalities: form.personalities.map(item => item.id === id ? { ...item, ...updates } : item) });
-  const choose = (id: string) => { if (!locked && !lease) setForm(choosePersonality(form, id)); };
+  const choose = (id: string) => { if (!locked) setForm(choosePersonality(form, id)); };
   const customize = (sourceId: string) => {
     if (locked) return;
     const id = newId('custom');
-    const updates = customizePersonality(form, sourceId, id, { keepSelection: Boolean(lease) });
+    const updates = customizePersonality(form, sourceId, id);
     if (!updates) return;
     setForm(updates);
     setPreviewId(id);
@@ -107,7 +108,10 @@ export const PersonalityTab: React.FC<PersonalityTabProps> = ({ form, setForm, s
 
   const badges = (item: AiPersonality) => (
     <>
-      {item.id === liveId && <span className="personality-badge personality-badge--live">Live</span>}
+      {item.id === liveId && (
+        <span className="personality-badge personality-badge--live">{lease ? 'Your choice' : 'Live'}</span>
+      )}
+      {lease?.personality_id === item.id && <span className="personality-badge personality-badge--takeover">Takeover running</span>}
       {!locked && item.id === pendingId && <span className="personality-badge personality-badge--pending">Will go live when you save</span>}
     </>
   );
@@ -132,12 +136,14 @@ export const PersonalityTab: React.FC<PersonalityTabProps> = ({ form, setForm, s
     if (item.id === form.active_personality_id) {
       return (
         <button type="button" className="btn primary" disabled>
-          {item.id === liveId ? `${item.name} is live on this server` : `${item.name} goes live when you save`}
+          {item.id === liveId
+            ? (lease ? `${item.name} returns when the takeover ends` : `${item.name} is live on this server`)
+            : `${item.name} goes live when you save`}
         </button>
       );
     }
     return (
-      <button type="button" className="btn primary" disabled={Boolean(lease)} onClick={() => choose(item.id)}>
+      <button type="button" className="btn primary" onClick={() => choose(item.id)}>
         Use {item.name} for this server
       </button>
     );
@@ -228,10 +234,9 @@ export const PersonalityTab: React.FC<PersonalityTabProps> = ({ form, setForm, s
       {!locked && !inEditor && item.built_in && atLimit && (
         <p className="personality-note">You have {MAX_CUSTOM_PERSONALITIES} custom personalities. Remove one to customize another.</p>
       )}
-      {!locked && lease && item.id !== form.active_personality_id && (
+      {!locked && lease && (
         <p className="personality-note" role="note">
-          A member’s timed personality is running. You can change the server personality after it ends, or end it early above.
-          {!inEditor && item.built_in && ' Customize still makes an editable copy, but it will not become the server personality yet.'}
+          A member’s takeover is running. Your choice goes live when it ends, or end it early above.
         </p>
       )}
       {!locked && pendingId === item.id && <p className="personality-note">Press Save Changes to put it live.</p>}
@@ -249,7 +254,9 @@ export const PersonalityTab: React.FC<PersonalityTabProps> = ({ form, setForm, s
               ? 'Acosmibot is always your AI Discord bot. Browse every personality and its examples below; using one needs Pro or Max.'
               : pendingId
                 ? 'Chosen for this server. It goes live when you save.'
-                : 'Live on this server. Acosmibot is always your AI Discord bot; the personality is the voice he uses.'}
+                : lease
+                  ? 'Your choice for this server. A member’s takeover is running; this comes back when it ends.'
+                  : 'Live on this server. Acosmibot is always your AI Discord bot; the personality is the voice he uses.'}
           </p>
         </div>
         {!locked && (chosen.id === DEFAULT_PERSONALITY_ID ? (
@@ -276,6 +283,8 @@ export const PersonalityTab: React.FC<PersonalityTabProps> = ({ form, setForm, s
           </div>
         ))}
       </section>
+
+      <TakeoverCard form={form} setForm={setForm} chosenName={chosen.name} locked={locked} guildId={guildId} />
 
       {editing ? (
         <PersonalityEditor

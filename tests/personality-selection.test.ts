@@ -17,7 +17,7 @@ const profile = {
 };
 const personality = (id: string, name: string, built_in = true) => ({
   id, name, built_in, instructions: id === 'default' ? 'Be Acosmibot.' : '',
-  profile: structuredClone(profile), member_enabled: false, price_acosmicoins: 0, duration_minutes: 10, legacy_unstructured: false,
+  profile: structuredClone(profile), legacy_unstructured: false,
 });
 const library = () => [personality('default', 'Acosmibot'), personality('cowboy', 'Cowboy'), personality('pirate', 'Pirate')];
 const form = (active: string, intensity: 1 | 2 | 3 | 4 | 5 = 5, personalities = library()) =>
@@ -107,8 +107,17 @@ test('a running timed personality is detected from the saved config; expired or 
   assert.equal(activeTimedPersonality(undefined, now), null);
 });
 
-test('while a timed personality runs, Customize makes the copy without moving the selection', () => {
-  const updates = customizePersonality(form('default', 5), 'default', 'custom-1', { keepSelection: true })!;
-  assert.deepEqual(Object.keys(updates), ['personalities']);
-  assert.equal(updates.personalities!.at(-1)!.id, 'custom-1');
+test('Customize still moves the selection while a takeover runs (the choice applies when it ends)', () => {
+  const updates = customizePersonality(form('cowboy', 4), 'cowboy', 'custom-1')!;
+  assert.equal(updates.active_personality_id, 'custom-1');
+  const copy = updates.personalities!.at(-1)!;
+  for (const key of ['member_enabled', 'price_acosmicoins', 'duration_minutes']) assert.equal(key in copy, false, key);
+});
+
+test('removing a custom personality also drops it from the takeover exclusions', () => {
+  const withCustom = [...library(), personality('custom-1', 'Mine', false)];
+  const start = { ...form('cowboy', 4, withCustom), takeover_excluded_personality_ids: ['pirate', 'custom-1'] };
+  assert.deepEqual(removePersonality(start, 'custom-1')!.takeover_excluded_personality_ids, ['pirate']);
+  const notExcluded = { ...form('cowboy', 4, withCustom), takeover_excluded_personality_ids: ['pirate'] };
+  assert.equal('takeover_excluded_personality_ids' in removePersonality(notExcluded, 'custom-1')!, false);
 });

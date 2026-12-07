@@ -10,9 +10,9 @@ export const SWITCH_FROM_DEFAULT_INTENSITY = 3;
 type SelectionForm = Pick<AiConfig, 'active_personality_id' | 'personalities'>;
 
 /**
- * The member's timed personality running in the SAVED config, or null. While
- * one runs, core stores the server's base personality as Acosmibot whatever is
- * saved, so the dashboard must not offer to change it. Timed traits do not count.
+ * The member takeover running in the SAVED config, or null. The admin may
+ * still choose a personality meanwhile; it goes live when the takeover ends.
+ * Running traits do not count.
  */
 export function activeTimedPersonality(
   saved: Pick<AiConfig, 'active_personality_effect'> | undefined,
@@ -63,9 +63,6 @@ export function copyOf(source: AiPersonality, newId: string, personalities: AiPe
     instructions: '',
     built_in: false,
     profile: structuredClone(source.profile),
-    member_enabled: false,
-    price_acosmicoins: 0,
-    duration_minutes: 10,
     legacy_unstructured: false,
   };
 }
@@ -73,21 +70,15 @@ export function copyOf(source: AiPersonality, newId: string, personalities: AiPe
 /**
  * Form changes that add an editable copy of `sourceId`. When the source is the
  * server's chosen personality, the choice moves to the copy so saving puts the
- * edited copy live, not the untouched original (unless `keepSelection`, used
- * while a member's timed personality runs). Returns null when the source
+ * edited copy live, not the untouched original. Returns null when the source
  * does not exist or the custom-personality limit is reached.
  */
-export function customizePersonality(
-  form: SelectionForm,
-  sourceId: string,
-  newId: string,
-  options: { keepSelection?: boolean } = {},
-): Partial<AiConfig> | null {
+export function customizePersonality(form: SelectionForm, sourceId: string, newId: string): Partial<AiConfig> | null {
   const source = form.personalities.find(item => item.id === sourceId);
   if (!source || customCount(form.personalities) >= MAX_CUSTOM_PERSONALITIES) return null;
   const copy = copyOf(source, newId, form.personalities);
   const personalities = [...form.personalities, copy];
-  if (options.keepSelection || form.active_personality_id !== sourceId) return { personalities };
+  if (form.active_personality_id !== sourceId) return { personalities };
   return { personalities, ...choosePersonality({ ...form, personalities }, copy.id) };
 }
 
@@ -104,9 +95,6 @@ export function createPersonality(
     instructions: '',
     built_in: false,
     profile: structuredClone(profile),
-    member_enabled: false,
-    price_acosmicoins: 0,
-    duration_minutes: 10,
     legacy_unstructured: false,
   };
   return { personalities: [...form.personalities, personality] };
@@ -114,15 +102,23 @@ export function createPersonality(
 
 /**
  * Form changes that remove a custom personality. Removing the chosen one
- * returns the server to Acosmibot. Built-ins and a personality a member is
- * currently using (`leasedId`) cannot be removed; those return null.
+ * returns the server to Acosmibot, and the id leaves the takeover exclusion
+ * list. Built-ins and the personality of a running takeover (`leasedId`)
+ * cannot be removed; those return null.
  */
-export function removePersonality(form: SelectionForm, id: string, leasedId?: string | null): Partial<AiConfig> | null {
+export function removePersonality(
+  form: SelectionForm & Partial<Pick<AiConfig, 'takeover_excluded_personality_ids'>>,
+  id: string,
+  leasedId?: string | null,
+): Partial<AiConfig> | null {
   const target = form.personalities.find(item => item.id === id);
   if (!target || target.built_in || leasedId === id) return null;
   const fallback = form.personalities.find(item => item.id === DEFAULT_PERSONALITY_ID);
   return {
     personalities: form.personalities.filter(item => item.id !== id),
+    ...(form.takeover_excluded_personality_ids?.includes(id)
+      ? { takeover_excluded_personality_ids: form.takeover_excluded_personality_ids.filter(item => item !== id) }
+      : {}),
     ...(form.active_personality_id === id && fallback
       ? { active_personality_id: fallback.id, instructions: fallback.instructions }
       : {}),

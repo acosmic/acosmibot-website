@@ -77,7 +77,8 @@ test('documentation reflects current commercial and product contracts', () => {
   assert.match(commands, /heist reset/);
   assert.match(commands, /ai credits/);
   assert.match(commands, /ai summary/);
-  assert.match(commands, /ai style/);
+  assert.match(commands, /<code>\/ai personality<\/code>/);
+  assert.doesNotMatch(commands, /ai style|Personality Shop/);
   assert.match(commands, /ai-admin emote/);
   assert.match(commands, /confirmation for 350 AI Credits/);
   assert.doesNotMatch(commands, /350-Acosmicoin/i);

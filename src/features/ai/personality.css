@@ -49,7 +49,7 @@
 .personality-example-label { display: flex; align-items: center; gap: 8px; color: var(--text-secondary); font-size: 13px; margin-bottom: 20px; }
 .personality-example p { margin-bottom: 20px; color: var(--text-primary); font-size: 16px; line-height: 1.65; overflow-wrap: anywhere; }
 .personality-example p strong { display: block; margin-bottom: 6px; font-size: 13px; color: var(--primary-color); }
-.personality-example small, .personality-note, .personality-simple-fields small, .personality-listing small { display: block; color: var(--text-secondary); font-size: 13px; line-height: 1.6; }
+.personality-example small, .personality-note, .personality-simple-fields small { display: block; color: var(--text-secondary); font-size: 13px; line-height: 1.6; }
 .personality-note { margin: 12px 0; }
 .personality-intensity { padding: 0; margin: 0 0 20px; border: 0; }
 .personality-intensity-heading { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px; font-size: 14px; }
@@ -57,29 +57,19 @@
 .personality-intensity-heading output { color: var(--text-secondary); }
 .personality-intensity input[type="range"] { width: 100%; min-height: 44px; margin: 0; accent-color: var(--primary-color); cursor: pointer; }
 .personality-intensity-ticks { display: flex; justify-content: space-between; padding-inline: 6px; color: var(--text-secondary); font-size: 12px; }
-.personality-effect-toggle input { accent-color: var(--primary-color); width: 18px; height: 18px; flex-shrink: 0; }
 .personality-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .personality-actions .btn, .personality-create { min-height: 44px; }
 .personality-create { margin-top: 16px; }
 .personality-details { margin-top: 20px; border-top: 1px solid var(--border-light); }
 .personality-details > summary { padding: 14px 0; min-height: 48px; cursor: pointer; font-size: 14px; font-weight: 600; color: var(--text-primary); }
 .personality-editor { margin-top: 32px; padding-top: 24px; border-top: 1px solid var(--border-light); }
-.personality-simple-fields, .personality-listing { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
-.personality-simple-fields label > span, .personality-listing label > span { display: block; font-size: 14px; color: var(--text-secondary); margin-bottom: 8px; font-weight: 600; }
+.personality-simple-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.personality-simple-fields label > span { display: block; font-size: 14px; color: var(--text-secondary); margin-bottom: 8px; font-weight: 600; }
 .personality-description { grid-column: 1 / -1; }
 .personality-description textarea { min-height: 100px; }
-.personality-simple-fields small, .personality-listing small { margin-top: 6px; }
+.personality-simple-fields small { margin-top: 6px; }
 .personality-remove { margin-top: 20px; }
-.personality-effect { border-bottom: 1px solid var(--border-light); padding-block: 14px; }
-.personality-effect-toggle { display: flex; gap: 14px; align-items: center; min-height: 44px; cursor: pointer; }
-.personality-effect-toggle strong { display: block; font-size: 15px; color: var(--text-primary); }
-.personality-effect-toggle small { display: block; margin-top: 4px; color: var(--text-secondary); font-size: 14px; line-height: 1.5; }
-.personality-listing { margin-top: 16px; max-width: 520px; padding-left: 32px; }
-.personality-listing label { display: block; }
-.personality-listing select { width: 100%; min-height: 44px; }
-.personality-listing label + label { margin-top: 12px; }
-.personality-publishing-heading { margin-top: 28px; }
-.personality-choice:focus-visible, .personality-details > summary:focus-visible, .personality-effect-toggle input:focus-visible, .personality-intensity input:focus-visible { outline: 2px solid var(--primary-color); outline-offset: 3px; }
+.personality-choice:focus-visible, .personality-details > summary:focus-visible, .personality-intensity input:focus-visible, .personality-edit-mode__bar .btn:focus-visible, .takeover-card__choice input:focus-visible { outline: 2px solid var(--primary-color); outline-offset: 3px; }
 /* Page shell: room for the floating Save bar so it never covers the last control. */
 .ai-page { padding-bottom: 136px; }
 
@@ -143,6 +133,7 @@
   line-height: 1.5;
 }
 .personality-badge--live { border: 1px solid var(--primary-color); background: var(--primary-color); color: var(--bg-primary); }
+.personality-badge--takeover { border: 1px solid var(--warning-color, #ffb800); background: var(--warning-color, #ffb800); color: var(--bg-primary); }
 .personality-badge--pending { border: 1px dashed var(--warning-color, #ffb800); color: var(--warning-color, #ffb800); background: transparent; }
 
 /* Server voice block */
@@ -180,54 +171,27 @@
 .personality-facet-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); margin-top: 0; padding-top: 0; border-top: 0; }
 .personality-edit-mode select, .personality-edit-mode input.form-control { min-height: 44px; }
 
-/* Member shop */
-.personality-warning {
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
-  margin: 12px 0 0;
-  padding: 10px 12px;
-  border: 1px solid color-mix(in srgb, var(--warning-color) 38%, var(--border-light));
-  border-radius: 10px;
-  background: color-mix(in srgb, var(--warning-color) 7%, transparent);
-  color: var(--text-primary);
-  font-size: 13px;
-  line-height: 1.55;
-}
-.personality-warning svg { flex: 0 0 auto; margin-top: 2px; color: var(--warning-color, #ffb800); }
-.shop-bulk { margin: 0 0 24px; padding: 18px 20px; border: 1px solid var(--border-light); border-radius: 13px; background: var(--bg-card); min-inline-size: 0; }
-.shop-bulk legend { float: none; width: auto; margin: 0; padding: 0 6px; color: var(--text-primary); font-size: 15px; font-weight: 650; }
-.shop-bulk .personality-listing { margin: 8px 0 16px; padding-left: 0; }
-.shop-rows { border-top: 1px solid var(--border-light); }
-.shop-row { padding-block: 6px; border-bottom: 1px solid var(--border-light); }
-.shop-row__main { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
-.shop-row__toggle { display: flex; align-items: center; gap: 14px; min-height: 48px; min-width: 0; flex: 1 1 auto; cursor: pointer; }
-.shop-row__toggle input { width: 18px; height: 18px; flex-shrink: 0; accent-color: var(--primary-color); }
-.shop-row__toggle strong { display: block; color: var(--text-primary); font-size: 15px; }
-.shop-row__toggle small { display: block; margin-top: 2px; color: var(--text-secondary); font-size: 13px; line-height: 1.45; }
-.shop-row__summary {
-  display: inline-flex;
-  align-items: center;
-  gap: 12px;
-  min-height: 44px;
-  padding: 6px 12px;
-  border: 1px solid var(--border-light);
-  border-radius: 8px;
-  background: transparent;
-  color: var(--text-primary);
-  font: inherit;
-  font-size: 13px;
-  white-space: nowrap;
-  cursor: pointer;
-}
-.shop-row__summary:hover { border-color: var(--border-cyan); background: var(--bg-overlay); }
-.shop-row__summary span + span { color: var(--text-secondary); }
-.shop-row__summary svg { transition: transform 150ms ease; }
-.shop-row__summary svg.is-open { transform: rotate(180deg); }
-.shop-row__unlisted { color: var(--text-muted); font-size: 13px; white-space: nowrap; }
-.shop-row .personality-listing { margin: 8px 0 12px; }
-.shop-row .personality-warning { margin: 4px 0 10px 32px; }
-.shop-row__toggle input:focus-visible, .shop-row__summary:focus-visible, .personality-edit-mode__bar .btn:focus-visible { outline: 2px solid var(--primary-color); outline-offset: 3px; }
+/* Member takeover: one compact card under the Server voice block */
+.takeover-card { margin: -16px 0 32px; padding: 16px 20px; border: 1px solid var(--border-light); border-radius: 13px; background: var(--bg-card); }
+.takeover-card.is-enabled { border-color: var(--border-cyan); }
+.takeover-card__head { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.takeover-card__head h3 { margin: 0 0 2px; color: var(--text-primary); font-size: 16px; font-weight: 650; }
+.takeover-card__lead { margin: 0; color: var(--text-secondary); font-size: 14px; line-height: 1.5; }
+.takeover-card__head .btn { display: inline-flex; align-items: center; min-height: 44px; flex: 0 0 auto; }
+.takeover-card__switch { display: inline-flex; align-items: center; gap: 10px; min-height: 44px; margin: 0; flex: 0 0 auto; color: var(--text-secondary); font-size: 13px; font-weight: 600; cursor: pointer; }
+.takeover-card .personality-locked-note { margin: 12px 0 0; }
+.takeover-card__fields { display: grid; grid-template-columns: repeat(2, minmax(0, 220px)); gap: 16px; margin-top: 14px; }
+.takeover-card__fields label { display: block; margin: 0; }
+.takeover-card__fields label > span { display: block; margin-bottom: 6px; color: var(--text-secondary); font-size: 13px; font-weight: 600; }
+.takeover-card__fields input { min-height: 44px; }
+.takeover-card__fields small { display: block; margin-top: 4px; color: var(--text-secondary); font-size: 12px; line-height: 1.45; }
+.takeover-card__fields small.takeover-card__error, .takeover-card__error { color: var(--error-color); }
+.takeover-card__explain { max-width: 72ch; margin: 12px 0 0; color: var(--text-secondary); font-size: 13px; line-height: 1.6; }
+.takeover-card__choices { margin-top: 12px; }
+.takeover-card__choices .personality-note { margin: 0 0 8px; }
+.takeover-card__grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 0 16px; }
+.takeover-card__choice { display: flex; align-items: center; gap: 10px; min-height: 44px; margin: 0; color: var(--text-primary); font-size: 14px; cursor: pointer; }
+.takeover-card__choice input { width: 18px; height: 18px; flex-shrink: 0; accent-color: var(--primary-color); }
 
 /* Try it: a live sample from the real model */
 .personality-tryit { margin: 0 0 24px; padding: 16px 18px; border: 1px solid var(--border-light); border-radius: 13px; background: var(--bg-card); }
@@ -293,15 +257,12 @@
 @media (max-width: 540px) {
   .personality-choice { padding: 12px; }
   .personality-choice strong { font-size: 15px; }
-  .personality-simple-fields, .personality-listing, .personality-facet-grid { grid-template-columns: minmax(0, 1fr); }
-  .personality-listing { padding-left: 0; }
+  .personality-simple-fields, .personality-facet-grid, .takeover-card__fields { grid-template-columns: minmax(0, 1fr); }
+  .takeover-card__head { flex-wrap: wrap; }
   .personality-actions .btn { flex: 1 1 auto; }
-  .shop-row__main { flex-wrap: wrap; }
-  .shop-row__summary { margin-left: 32px; }
-  .shop-row .personality-warning { margin-left: 0; }
   .ai-locked-feature { grid-template-columns: minmax(0, 1fr); }
   .ai-locked-feature__signal { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .personality-choice, .shop-row__summary svg { transition: none; }
+  .personality-choice { transition: none; }
 }

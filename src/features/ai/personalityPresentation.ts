@@ -32,17 +32,6 @@ export const CATEGORY_LABELS: Record<string, string> = {
   mood: 'Mood', register: 'Vocabulary', brevity: 'Reply length', imagination: 'Imagination', attitude: 'Attitude', delivery: 'Delivery',
 };
 
-export const EFFECT_DESCRIPTIONS: Record<string, string> = {
-  'maximum-weirdness': 'Surreal comparisons and unexpected turns of phrase.',
-  'extremely-formal': 'Impeccable manners and delightfully formal wording.',
-  'ultra-terse': 'Short replies that get straight to the point.',
-  overenthusiastic: 'A little more celebration in every conversation.',
-  'cosmic-melancholy': 'Quietly wistful, with a touch of space-age sadness.',
-  'excessively-suspicious': 'Playful suspicion about even the most ordinary things.',
-  'shakespearean-vocabulary': 'A little “alas” and “good friend” in the conversation.',
-  'sports-commentator-delivery': 'Everyday moments delivered like the big game.',
-};
-
 export const effectName = (id: string, fallback: string) => id === 'ultra-terse' ? 'Super Concise' : fallback;
 
 export function remainingEffectTime(expiresAt: string, now: number): string {

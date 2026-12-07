@@ -4,7 +4,7 @@ import { ArrowRight } from 'lucide-react';
 import type { AiConfig } from './useAiConfig';
 import { effectName, remainingEffectTime } from './personalityPresentation';
 import { normalizePersonalityIntensity } from './personalityIntensity';
-import { DEFAULT_PERSONALITY_ID } from './personalitySelection';
+import { DEFAULT_PERSONALITY_ID, activeTimedPersonality } from './personalitySelection';
 import './personality.css';
 
 export type EndEffect = { kind: 'persona' | 'trait'; id: string; expires_at: string };
@@ -19,6 +19,9 @@ interface AiStatusStripProps {
   onEndEffect?: (effect: EndEffect) => Promise<unknown>;
 }
 
+const titleFromId = (id: string) =>
+  id.split(/[-_]/).filter(Boolean).map(word => word[0].toUpperCase() + word.slice(1)).join(' ') || 'A style';
+
 const voiceLabel = (config: AiConfig) => {
   const active = config.personalities.find(item => item.id === config.active_personality_id) || config.personalities[0];
   const intensity = normalizePersonalityIntensity(config.personality_intensity);
@@ -28,7 +31,7 @@ const voiceLabel = (config: AiConfig) => {
   };
 };
 
-/** Always-visible summary above the tabs: AI Chat switch, the live personality, member purchases and credits. */
+/** Always-visible summary above the tabs: AI Chat switch, the server's personality, a running member takeover and credits. */
 export const AiStatusStrip: React.FC<AiStatusStripProps> = ({ form, setForm, saved, hasAccess, guildId, onEndEffect }) => {
   const [now, setNow] = useState(Date.now);
   const [pendingEnd, setPendingEnd] = useState<(EndEffect & { name: string }) | null>(null);
@@ -46,9 +49,8 @@ export const AiStatusStrip: React.FC<AiStatusStripProps> = ({ form, setForm, sav
   const voiceChanges = form.active_personality_id !== saved.active_personality_id;
   const intensityChanges = next.intensity !== null && next.intensity !== live.intensity;
 
-  const personaLease = saved.active_personality_effect && Date.parse(saved.active_personality_effect.expires_at) > now
-    ? saved.active_personality_effect : null;
-  const traitLeases = personaLease ? [] : saved.active_trait_effects.filter(item => Date.parse(item.expires_at) > now);
+  const personaLease = activeTimedPersonality(saved, now);
+  const traitLeases = saved.active_trait_effects.filter(item => Date.parse(item.expires_at) > now);
   const leasedName = personaLease
     ? saved.personalities.find(item => item.id === personaLease.personality_id)?.name || 'A personality'
     : null;
@@ -101,11 +103,14 @@ export const AiStatusStrip: React.FC<AiStatusStripProps> = ({ form, setForm, sav
         </label>
 
         <div className="ai-status-strip__voice">
-          <span className="ai-status-strip__kicker">Live personality</span>
+          <span className="ai-status-strip__kicker">Server personality</span>
           <span>
             <strong>{live.name}</strong>
             {live.intensity !== null && <span className="ai-status-strip__muted"> · intensity {live.intensity}/5</span>}
           </span>
+          {personaLease && leasedName && (
+            <span className="ai-status-strip__muted">Members hear {leasedName} until the takeover ends</span>
+          )}
           <span aria-live="polite">
             {(voiceChanges || intensityChanges) && (
               <span className="ai-status-strip__pending">
@@ -127,8 +132,8 @@ export const AiStatusStrip: React.FC<AiStatusStripProps> = ({ form, setForm, sav
           {personaLease && leasedName && (
             <div className="ai-status-strip__lease">
               <span>
-                A member bought <strong>{leasedName}</strong>. Members hear it until the time is up, then Acosmibot’s own
-                voice returns · {remainingEffectTime(personaLease.expires_at, now)}
+                A member took over with <strong>{leasedName}</strong>. Members hear it until the time is up, then{' '}
+                {live.name} returns · {remainingEffectTime(personaLease.expires_at, now)}
               </span>
               {canEnd && (
                 <button
@@ -143,10 +148,10 @@ export const AiStatusStrip: React.FC<AiStatusStripProps> = ({ form, setForm, sav
             </div>
           )}
           {traitLeases.map(lease => {
-            const name = effectName(lease.trait_id, saved.traits.find(item => item.id === lease.trait_id)?.name || 'A trait');
+            const name = effectName(lease.trait_id, titleFromId(lease.trait_id));
             return (
               <div className="ai-status-strip__lease" key={lease.trait_id}>
-                <span>A member added the <strong>{name}</strong> trait · {remainingEffectTime(lease.expires_at, now)}</span>
+                <span>A member added <strong>{name}</strong> · {remainingEffectTime(lease.expires_at, now)}</span>
                 {canEnd && (
                   <button
                     className="btn"

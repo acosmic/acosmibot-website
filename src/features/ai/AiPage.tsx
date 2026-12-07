@@ -4,7 +4,7 @@ import { useAiConfig, AiConfig, advancedAiPayload, basicAiPayload } from './useA
 import { AI_TABS, AiTab, DEFAULT_AI_TAB, dirtyAiTabs, resolveAiTab } from './aiTabs';
 import { AiStatusStrip } from './AiStatusStrip';
 import { PersonalityTab } from './PersonalityTab';
-import { MemberShopTab } from './MemberShopTab';
+import { takeoverErrors } from './takeover';
 import { MemoryTab } from './MemoryTab';
 import { BehaviorTab } from './BehaviorTab';
 import { SaveBar, LoadingSpinner, Tabs, TabPanel } from '@/components/ui';
@@ -41,6 +41,9 @@ export const AiPage: React.FC = () => {
   const locked = !hasAccess;
   // Free and Plus send only the keys every plan may change; Pro and Max send the whole editable config.
   const saveAiConfig = () => save(locked ? basicAiPayload(form) : advancedAiPayload(form));
+  // Free and Plus never send takeover keys, so only Pro and Max validate them.
+  const takeoverProblems = locked ? {} : takeoverErrors(form);
+  const takeoverInvalid = Object.keys(takeoverProblems).length > 0;
 
   return (
     <div className="feature-page ai-page">
@@ -70,9 +73,6 @@ export const AiPage: React.FC = () => {
         {tab === 'personality' && (
           <PersonalityTab form={form} setForm={setForm} saved={data} locked={locked} guildId={guildId!} />
         )}
-        {tab === 'shop' && (
-          <MemberShopTab form={form} setForm={setForm} saved={data} locked={locked} guildId={guildId!} />
-        )}
         {tab === 'memory' && (
           <MemoryTab form={form} setForm={setForm} textChannels={textChannels} locked={locked} guildId={guildId!} />
         )}
@@ -87,6 +87,8 @@ export const AiPage: React.FC = () => {
         onDiscard={resetForm}
         isSaving={isSaving}
         saveError={saveError}
+        saveDisabled={takeoverInvalid}
+        validationMessage="Fix the member takeover price or length on the Personality tab."
       />
     </div>
   );
