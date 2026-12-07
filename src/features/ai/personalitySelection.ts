@@ -9,6 +9,21 @@ export const SWITCH_FROM_DEFAULT_INTENSITY = 3;
 
 type SelectionForm = Pick<AiConfig, 'active_personality_id' | 'personalities'>;
 
+/**
+ * The member's timed personality running in the SAVED config, or null. While
+ * one runs, core stores the server's base personality as Acosmibot whatever is
+ * saved, so the dashboard must not offer to change it. Timed traits do not count.
+ */
+export function activeTimedPersonality(
+  saved: Pick<AiConfig, 'active_personality_effect'> | undefined,
+  now: number = Date.now(),
+): AiConfig['active_personality_effect'] {
+  const effect = saved?.active_personality_effect;
+  if (!effect) return null;
+  const expires = Date.parse(effect.expires_at);
+  return Number.isFinite(expires) && expires > now ? effect : null;
+}
+
 /** A name not used by any item yet, at most 48 characters. */
 export function uniqueName(base: string, items: { name: string }[]): string {
   let name = base.slice(0, 48);
@@ -58,15 +73,21 @@ export function copyOf(source: AiPersonality, newId: string, personalities: AiPe
 /**
  * Form changes that add an editable copy of `sourceId`. When the source is the
  * server's chosen personality, the choice moves to the copy so saving puts the
- * edited copy live, not the untouched original. Returns null when the source
+ * edited copy live, not the untouched original (unless `keepSelection`, used
+ * while a member's timed personality runs). Returns null when the source
  * does not exist or the custom-personality limit is reached.
  */
-export function customizePersonality(form: SelectionForm, sourceId: string, newId: string): Partial<AiConfig> | null {
+export function customizePersonality(
+  form: SelectionForm,
+  sourceId: string,
+  newId: string,
+  options: { keepSelection?: boolean } = {},
+): Partial<AiConfig> | null {
   const source = form.personalities.find(item => item.id === sourceId);
   if (!source || customCount(form.personalities) >= MAX_CUSTOM_PERSONALITIES) return null;
   const copy = copyOf(source, newId, form.personalities);
   const personalities = [...form.personalities, copy];
-  if (form.active_personality_id !== sourceId) return { personalities };
+  if (options.keepSelection || form.active_personality_id !== sourceId) return { personalities };
   return { personalities, ...choosePersonality({ ...form, personalities }, copy.id) };
 }
 

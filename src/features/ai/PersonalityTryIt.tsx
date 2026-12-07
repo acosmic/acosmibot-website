@@ -18,12 +18,10 @@ interface PersonalityTryItProps {
   /** A built-in, a saved custom personality or an unsaved draft from the form. */
   personality: AiPersonality;
   intensity: number;
-  /** Acosmibot's own voice: intensity does not apply. */
-  isDefault: boolean;
 }
 
 /** A live sample from the real model, one request per click (Pro and Max). */
-export const PersonalityTryIt: React.FC<PersonalityTryItProps> = ({ guildId, personality, intensity, isDefault }) => {
+export const PersonalityTryIt: React.FC<PersonalityTryItProps> = ({ guildId, personality, intensity }) => {
   const id = useId();
   const [sample, setSample] = useState<PersonalityPreviewSample>('match');
   const [result, setResult] = useState<Sampled | null>(null);
@@ -49,7 +47,7 @@ export const PersonalityTryIt: React.FC<PersonalityTryItProps> = ({ guildId, per
       <div className="personality-tryit__head">
         <h4 id={`${id}-heading`}><Sparkles size={16} aria-hidden="true" /> Try it</h4>
         <p className="personality-note">
-          Ask the real model for a reply in this personality{isDefault ? '' : `, at intensity ${request.intensity}/5`}. Works before you save.
+          Ask the real model for a reply in this personality, at intensity {request.intensity}/5. Works before you save.
         </p>
       </div>
       <div className="personality-tryit__controls">
@@ -82,11 +80,10 @@ export const PersonalityTryIt: React.FC<PersonalityTryItProps> = ({ guildId, per
         {result && !preview.isPending && (
           <div className="personality-example personality-tryit__result">
             <span className="personality-example-label">
-              <Sparkles size={16} aria-hidden="true" /> Live sample from the real model
-              {!isDefault && <> · intensity {result.intensity}/5</>}
+              <Sparkles size={16} aria-hidden="true" /> Live sample from the real model · intensity {result.intensity}/5
             </span>
             <p><strong>Member</strong>{sampleQuestion(result.sample)}</p>
-            <p><strong>Acosmibot{!isDefault && ` · ${result.name}`}</strong>{result.text}</p>
+            <p><strong>Acosmibot · {result.name}</strong>{result.text}</p>
             <small>
               Generated just now. Each try can come out a little differently.
               {result.key !== requestKey && ' Your changes since then are not in this sample; press Try it again.'}

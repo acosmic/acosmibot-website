@@ -256,8 +256,9 @@ export const MemberShopTab: React.FC<MemberShopTabProps> = ({ form, setForm, sav
           <details className="personality-details">
             <summary>Advanced · traits and stacking</summary>
             <p className="personality-note">
-              A trait changes one aspect of the voice, such as mood or delivery. Traits stack with traits from other
-              categories, but not with a timed personality.
+              A trait changes one aspect of the voice, such as mood or delivery. One trait per category can run at a
+              time, up to the most traits at once you set below. Traits apply on top of whichever personality is live,
+              including a member’s timed one.
             </p>
             <div className="shop-rows" role="group" aria-label="Traits members can buy">
               {form.traits.map(trait => (

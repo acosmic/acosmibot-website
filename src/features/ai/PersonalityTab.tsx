@@ -8,6 +8,7 @@ import {
   DEFAULT_PERSONALITY_ID,
   MAX_CUSTOM_PERSONALITIES,
   SWITCH_FROM_DEFAULT_INTENSITY,
+  activeTimedPersonality,
   choosePersonality,
   createPersonality,
   customizePersonality,
@@ -56,8 +57,8 @@ export const PersonalityTab: React.FC<PersonalityTabProps> = ({ form, setForm, s
   ];
   const custom = form.personalities.filter(item => !item.built_in);
   const atLimit = custom.length >= MAX_CUSTOM_PERSONALITIES;
-  const lease = saved.active_personality_effect && Date.parse(saved.active_personality_effect.expires_at) > Date.now()
-    ? saved.active_personality_effect : null;
+  // While a member's timed personality runs, core keeps the base on Acosmibot, so the choice cannot change.
+  const lease = activeTimedPersonality(saved);
   const editing = !locked ? custom.find(item => item.id === editingId) : undefined;
 
   const formIntensity = normalizePersonalityIntensity(form.personality_intensity);
@@ -77,11 +78,11 @@ export const PersonalityTab: React.FC<PersonalityTabProps> = ({ form, setForm, s
   };
   const updatePersonality = (id: string, updates: Partial<AiPersonality>) =>
     setForm({ personalities: form.personalities.map(item => item.id === id ? { ...item, ...updates } : item) });
-  const choose = (id: string) => { if (!locked) setForm(choosePersonality(form, id)); };
+  const choose = (id: string) => { if (!locked && !lease) setForm(choosePersonality(form, id)); };
   const customize = (sourceId: string) => {
     if (locked) return;
     const id = newId('custom');
-    const updates = customizePersonality(form, sourceId, id);
+    const updates = customizePersonality(form, sourceId, id, { keepSelection: Boolean(lease) });
     if (!updates) return;
     setForm(updates);
     setPreviewId(id);
@@ -135,7 +136,11 @@ export const PersonalityTab: React.FC<PersonalityTabProps> = ({ form, setForm, s
         </button>
       );
     }
-    return <button type="button" className="btn primary" onClick={() => choose(item.id)}>Use {item.name} for this server</button>;
+    return (
+      <button type="button" className="btn primary" disabled={Boolean(lease)} onClick={() => choose(item.id)}>
+        Use {item.name} for this server
+      </button>
+    );
   };
 
   const intensityExample = (item: AiPersonality) => {
@@ -178,15 +183,18 @@ export const PersonalityTab: React.FC<PersonalityTabProps> = ({ form, setForm, s
       </div>
       <p>{describe(item)}</p>
       {intensityExample(item)}
-      {!locked && (
+      {!locked && (item.id === DEFAULT_PERSONALITY_ID ? (
+        <p className="personality-note">
+          Acosmibot’s own voice is the plain answer, so there is nothing to restyle and no live sample to try. The written example above shows it.
+        </p>
+      ) : (
         <PersonalityTryIt
           key={item.id}
           guildId={guildId}
           personality={item}
           intensity={exampleIntensity(item)}
-          isDefault={item.id === DEFAULT_PERSONALITY_ID}
         />
-      )}
+      ))}
       {locked && item.id !== DEFAULT_PERSONALITY_ID && item.built_in && (
         <div className="personality-intensity">
           <div className="personality-intensity-heading">
@@ -219,6 +227,12 @@ export const PersonalityTab: React.FC<PersonalityTabProps> = ({ form, setForm, s
       )}
       {!locked && !inEditor && item.built_in && atLimit && (
         <p className="personality-note">You have {MAX_CUSTOM_PERSONALITIES} custom personalities. Remove one to customize another.</p>
+      )}
+      {!locked && lease && item.id !== form.active_personality_id && (
+        <p className="personality-note" role="note">
+          A member’s timed personality is running. You can change the server personality after it ends, or end it early above.
+          {!inEditor && item.built_in && ' Customize still makes an editable copy, but it will not become the server personality yet.'}
+        </p>
       )}
       {!locked && pendingId === item.id && <p className="personality-note">Press Save Changes to put it live.</p>}
     </div>

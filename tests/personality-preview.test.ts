@@ -37,5 +37,7 @@ test('the preview endpoint follows the contract and never fires on its own', asy
   assert.doesNotMatch(tryIt, /useEffect/);
   assert.match(tryIt, /disabled=\{preview\.isPending \|\| nameMissing\}/);
   const tab = await read('src/features/ai/PersonalityTab.tsx');
-  assert.match(tab, /\{!locked && \(\s*<PersonalityTryIt/);
+  assert.match(tab, /\{!locked && \(item\.id === DEFAULT_PERSONALITY_ID \? \([\s\S]*?nothing to restyle[\s\S]*?<PersonalityTryIt/);
+  assert.match(tab, /const choose = \(id: string\) => \{ if \(!locked && !lease\)/);
+  assert.match(tab, /disabled=\{Boolean\(lease\)\} onClick=\{\(\) => choose\(item\.id\)\}/);
 });

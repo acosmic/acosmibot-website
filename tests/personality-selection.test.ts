@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   MAX_CUSTOM_PERSONALITIES,
+  activeTimedPersonality,
   choosePersonality,
   createPersonality,
   customizePersonality,
@@ -94,4 +95,20 @@ test('removing the chosen custom personality returns to Acosmibot; leased or bui
   assert.deepEqual(removePersonality(form('cowboy', 4, withCustom), 'custom-1'), { personalities: library() });
   assert.equal(removePersonality(form('cowboy', 4, withCustom), 'custom-1', 'custom-1'), null);
   assert.equal(removePersonality(form('cowboy', 4, withCustom), 'cowboy'), null);
+});
+
+test('a running timed personality is detected from the saved config; expired or missing ones are not', () => {
+  const now = Date.parse('2030-01-01T12:00:00Z');
+  const effect = { personality_id: 'cowboy', activated_by: '1', expires_at: '2030-01-01T12:10:00Z' };
+  assert.deepEqual(activeTimedPersonality({ active_personality_effect: effect }, now), effect);
+  assert.equal(activeTimedPersonality({ active_personality_effect: { ...effect, expires_at: '2030-01-01T11:59:00Z' } }, now), null);
+  assert.equal(activeTimedPersonality({ active_personality_effect: { ...effect, expires_at: 'not a date' } }, now), null);
+  assert.equal(activeTimedPersonality({ active_personality_effect: null }, now), null);
+  assert.equal(activeTimedPersonality(undefined, now), null);
+});
+
+test('while a timed personality runs, Customize makes the copy without moving the selection', () => {
+  const updates = customizePersonality(form('default', 5), 'default', 'custom-1', { keepSelection: true })!;
+  assert.deepEqual(Object.keys(updates), ['personalities']);
+  assert.equal(updates.personalities!.at(-1)!.id, 'custom-1');
 });

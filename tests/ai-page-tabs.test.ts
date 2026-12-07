@@ -123,7 +123,7 @@ test('the page keeps one form, a ?tab= search param and one Save bar', async () 
 
 test('the locked personality picker never writes to the form', async () => {
   const tab = await read('src/features/ai/PersonalityTab.tsx');
-  assert.match(tab, /const choose = \(id: string\) => \{ if \(!locked\) setForm/);
+  assert.match(tab, /const choose = \(id: string\) => \{ if \(!locked && !lease\) setForm/);
   assert.match(tab, /const customize = \(sourceId: string\) => \{\s*if \(locked\) return;/);
   assert.match(tab, /const create = \(\) => \{\s*if \(locked\) return;/);
   assert.match(tab, /to=\{`\/pricing\?guild=\$\{guildId\}`\}[^>]*>Unlock with Pro/);
