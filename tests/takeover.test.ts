@@ -2,8 +2,10 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   TAKEOVER_DURATION_DEFAULT,
+  TAKEOVER_ENABLED_DEFAULT,
   TAKEOVER_PRICE_DEFAULT,
   normalizeTakeoverDuration,
+  normalizeTakeoverEnabled,
   normalizeTakeoverExcluded,
   normalizeTakeoverPrice,
   setTakeoverPickable,
@@ -12,10 +14,10 @@ import {
 } from '../src/features/ai/takeover.ts';
 
 test('saved price and length are bounded with the contract defaults', () => {
-  assert.equal(TAKEOVER_PRICE_DEFAULT, 500);
+  assert.equal(TAKEOVER_PRICE_DEFAULT, 1000);
   assert.equal(TAKEOVER_DURATION_DEFAULT, 30);
-  assert.equal(normalizeTakeoverPrice(undefined), 500);
-  assert.equal(normalizeTakeoverPrice('abc'), 500);
+  assert.equal(normalizeTakeoverPrice(undefined), 1000);
+  assert.equal(normalizeTakeoverPrice('abc'), 1000);
   assert.equal(normalizeTakeoverPrice(-5), 0);
   assert.equal(normalizeTakeoverPrice(2_000_000_000), 1_000_000_000);
   assert.equal(normalizeTakeoverPrice('250'), 250);
@@ -25,9 +27,18 @@ test('saved price and length are bounded with the contract defaults', () => {
   assert.equal(normalizeTakeoverDuration(12.9), 12);
 });
 
+test('takeovers are on unless the saved switch says off', () => {
+  assert.equal(TAKEOVER_ENABLED_DEFAULT, true);
+  assert.equal(normalizeTakeoverEnabled(undefined), true);
+  assert.equal(normalizeTakeoverEnabled(null), true);
+  assert.equal(normalizeTakeoverEnabled('false'), true);
+  assert.equal(normalizeTakeoverEnabled(false), false);
+  assert.equal(normalizeTakeoverEnabled(true), true);
+});
+
 test('form validation matches the ranges and only applies while takeovers are on', () => {
   const form = (price: number, duration: number, on = true) =>
-    ({ personality_marketplace_enabled: on, takeover_price_acosmicoins: price, takeover_duration_minutes: duration });
+    ({ personality_takeover_enabled: on, takeover_price_acosmicoins: price, takeover_duration_minutes: duration });
   assert.deepEqual(takeoverErrors(form(0, 5)), {});
   assert.deepEqual(takeoverErrors(form(1_000_000_000, 10_080)), {});
   assert.ok(takeoverErrors(form(-1, 30)).price);

@@ -2,7 +2,7 @@ import { useMemo } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { configApi, type PersonalityPreviewRequest } from '@/api/config';
 import personaCatalog from './personaCatalog.json';
-import { normalizeTakeoverDuration, normalizeTakeoverExcluded, normalizeTakeoverPrice } from './takeover';
+import { normalizeTakeoverDuration, normalizeTakeoverEnabled, normalizeTakeoverExcluded, normalizeTakeoverPrice } from './takeover';
 import { normalizePersonalityIntensity, PersonalityIntensity } from './personalityIntensity';
 import { normalizeMemoryExcludedChannels } from './memoryChannels';
 
@@ -24,8 +24,8 @@ export interface AiConfig {
   memory_excluded_channels: string[];
   /** OpenAI image filtering mode; low is runtime-gated to age-restricted channels. */
   image_moderation: 'auto' | 'low';
-  /** Members can pay to take over the server's personality for a while. */
-  personality_marketplace_enabled: boolean;
+  /** Members can pay to take over the server's personality for a while (on by default). */
+  personality_takeover_enabled: boolean;
   /** One server-wide takeover price (0–1,000,000,000 Acosmicoins). */
   takeover_price_acosmicoins: number;
   /** One server-wide takeover length (5–10,080 minutes). */
@@ -178,8 +178,8 @@ const DEFAULT_AI: AiConfig = {
   memory_enabled: true,
   memory_excluded_channels: [],
   image_moderation: 'auto',
-  personality_marketplace_enabled: false,
-  takeover_price_acosmicoins: 500,
+  personality_takeover_enabled: true,
+  takeover_price_acosmicoins: 1000,
   takeover_duration_minutes: 30,
   takeover_excluded_personality_ids: [],
   active_personality_effect: null,
@@ -204,8 +204,8 @@ const normalizeProfile = (profile?: Partial<AiPersonaProfile>): AiPersonaProfile
   terms_of_address: Array.isArray(profile?.terms_of_address) ? profile.terms_of_address : [],
 });
 
-/** Keys the page no longer reads or sends: per-personality listings and traits were retired for member takeovers. */
-const RETIRED_KEYS = ['traits', 'max_active_traits'] as const;
+/** Keys the page no longer reads or sends: per-personality listings, traits and the old marketplace switch were retired for member takeovers. */
+const RETIRED_KEYS = ['traits', 'max_active_traits', 'personality_marketplace_enabled'] as const;
 const RETIRED_PERSONALITY_KEYS = ['member_enabled', 'price_acosmicoins', 'duration_minutes'] as const;
 
 const withoutKeys = <T extends object>(value: T, keys: readonly string[]): T => {
@@ -256,7 +256,7 @@ function normalizeAiConfig(raw?: Partial<AiConfig>, tier = 'free'): AiConfig {
     web_search: Boolean(raw?.tools?.web_search ?? raw?.web_search ?? true),
     memory_excluded_channels: normalizeMemoryExcludedChannels(merged.memory_excluded_channels),
     image_moderation: merged.image_moderation === 'low' ? 'low' : 'auto',
-    personality_marketplace_enabled: Boolean(merged.personality_marketplace_enabled),
+    personality_takeover_enabled: normalizeTakeoverEnabled(merged.personality_takeover_enabled),
     takeover_price_acosmicoins: normalizeTakeoverPrice(merged.takeover_price_acosmicoins),
     takeover_duration_minutes: normalizeTakeoverDuration(merged.takeover_duration_minutes),
     takeover_excluded_personality_ids: normalizeTakeoverExcluded(merged.takeover_excluded_personality_ids),

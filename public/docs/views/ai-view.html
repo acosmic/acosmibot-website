@@ -24,7 +24,7 @@
         <li>Daily and monthly usage limits set by the active subscription tier</li>
         <li>Neutral, safety-screened answers with structured personas on Pro or Max</li>
         <li>Personalities — every plan can browse the built-in personalities and their written examples on the dashboard; choosing, customizing, and trying one, and switching with <code>/ai-admin personality</code>, need Pro or Max</li>
-        <li>Member takeover — let a member pay Acosmicoins with <code>/ai personality</code> to give the whole server a personality of their choice for a while (Pro or Max)</li>
+        <li>Member takeover — a member can pay Acosmicoins with <code>/ai personality</code> to give the whole server a personality of their choice for a while; on by default on Pro and Max (1000 Acosmicoins for 30 minutes unless an admin changes it)</li>
         <li>Per-user memories extracted from screened conversation and recalled in any channel of the server, with private review and clear controls and per-channel learning opt-outs for managers</li>
         <li>Permission-checked Channel Summaries for the current or one selected same-server channel (monthly allowance on every plan)</li>
         <li>Native tools for live Discord facts, statistics, reminders, weather, Acosmibot help, web results, and World of Warcraft</li>
@@ -233,7 +233,7 @@
       <div class="command-card">
         <div class="command-signature">/ai personality</div>
         <div class="command-description">
-          Opens a personality picker that shows the server's current personality. When your admins have turned on member takeovers, you can pick a personality and pay the server's takeover price in Acosmicoins: the whole server hears it for the length the admins set, then the admins' chosen personality comes back. Only one takeover runs at a time, and a takeover that cannot start spends nothing. <strong>Takeovers are a Pro or Max server feature.</strong>
+          Opens a personality picker that shows the server's current personality. On Pro and Max servers, member takeovers are on unless an admin turned them off: you can pick a personality and pay the server's takeover price in Acosmicoins (1000 unless an admin changed it), the whole server hears it for the server's takeover length (30 minutes unless changed), then the admins' chosen personality comes back. Only one takeover runs at a time, and a takeover that cannot start spends nothing. <strong>Takeovers are a Pro or Max server feature.</strong>
         </div>
         <div class="command-examples">
           <h4>Example:</h4>
@@ -331,7 +331,7 @@
         <li>Intensity, from 1 (Subtle) to 5 (Full character), is one setting for the whole server, shown under <strong>Server voice</strong>. It applies to whichever personality is live. It starts at 3 when you move from Acosmibot to another personality, and Acosmibot's own voice has no intensity setting.</li>
         <li><strong>Customize</strong> makes an editable copy of a built-in personality, and <strong>Create a personality</strong> starts a blank one. A server can have up to 12 of its own. If you customize the personality your server uses, the copy becomes the server's choice and goes live when you save.</li>
         <li>In the editor you set a name, reply length, a short description, a backstory, a motivation, a comedic quirk, style choices such as mood and attitude, and optional catchphrases, recurring themes, and names for the audience.</li>
-        <li><strong>Member takeover</strong>, just under Server voice, lets members pay Acosmicoins with <code>/ai personality</code> to change the personality for a while. Set one price (0 to 1,000,000,000 Acosmicoins) and one length (5 minutes to 7 days) for every takeover. The whole server hears the member's pick for that long, then your chosen personality comes back. Only one takeover runs at a time. Under <strong>Choose which personalities members can pick</strong> you can untick any you don't want offered; Acosmibot's own voice is never offered. Turning takeovers off stops new ones; a running takeover keeps its remaining time.</li>
+        <li><strong>Member takeover</strong>, just under Server voice, lets members pay Acosmicoins with <code>/ai personality</code> to change the personality for a while. It is on by default on Pro and Max servers and costs 1000 Acosmicoins for 30 minutes; you can change the price (0 to 1,000,000,000 Acosmicoins) and the length (5 minutes to 7 days), or switch takeovers off on the Personality tab. The whole server hears the member's pick for that long, then your chosen personality comes back. Only one takeover runs at a time. Under <strong>Choose which personalities members can pick</strong> you can untick any you don't want offered; Acosmibot's own voice is never offered. Turning takeovers off stops new ones; a running takeover keeps its remaining time.</li>
         <li><strong>Try it</strong> shows one sample reply the way members would hear it, in the personality you are previewing, even an unsaved draft. Pick one of three sample questions: after a lost match, a how-to question, or a quick hello. For any personality other than Acosmibot's own voice, the reply is written fresh each time and can come out a little differently. Try it is for Pro and Max and allows 20 samples per server per hour.</li>
       </ul>
     </div>

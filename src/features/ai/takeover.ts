@@ -6,17 +6,19 @@ import type { AiConfig, AiPersonality } from './useAiConfig';
 
 export const TAKEOVER_PRICE_MIN = 0;
 export const TAKEOVER_PRICE_MAX = 1_000_000_000;
-export const TAKEOVER_PRICE_DEFAULT = 500;
+export const TAKEOVER_PRICE_DEFAULT = 1000;
 export const TAKEOVER_DURATION_MIN = 5;
 export const TAKEOVER_DURATION_MAX = 10_080;
 export const TAKEOVER_DURATION_DEFAULT = 30;
+/** Takeovers are on unless an admin turns them off. */
+export const TAKEOVER_ENABLED_DEFAULT = true;
 
 /** Acosmibot's own voice is never offered to members. */
 const NEVER_OFFERED = 'default';
 
 type TakeoverForm = Pick<
   AiConfig,
-  'personality_marketplace_enabled' | 'takeover_price_acosmicoins' | 'takeover_duration_minutes' | 'takeover_excluded_personality_ids'
+  'personality_takeover_enabled' | 'takeover_price_acosmicoins' | 'takeover_duration_minutes' | 'takeover_excluded_personality_ids'
 >;
 
 const boundedInt = (value: unknown, min: number, max: number, fallback: number) => {
@@ -54,9 +56,9 @@ export function setTakeoverPickable(excluded: string[], id: string, pickable: bo
 }
 
 /** Plain messages for out-of-range values while takeovers are on; empty when the form can be saved. */
-export function takeoverErrors(form: Pick<TakeoverForm, 'personality_marketplace_enabled' | 'takeover_price_acosmicoins' | 'takeover_duration_minutes'>) {
+export function takeoverErrors(form: Pick<TakeoverForm, 'personality_takeover_enabled' | 'takeover_price_acosmicoins' | 'takeover_duration_minutes'>) {
   const errors: { price?: string; duration?: string } = {};
-  if (!form.personality_marketplace_enabled) return errors;
+  if (!form.personality_takeover_enabled) return errors;
   const price = form.takeover_price_acosmicoins;
   const duration = form.takeover_duration_minutes;
   if (!Number.isInteger(price) || price < TAKEOVER_PRICE_MIN || price > TAKEOVER_PRICE_MAX) {
@@ -67,3 +69,7 @@ export function takeoverErrors(form: Pick<TakeoverForm, 'personality_marketplace
   }
   return errors;
 }
+
+/** The saved switch: on when the API does not send it. */
+export const normalizeTakeoverEnabled = (value: unknown) =>
+  typeof value === 'boolean' ? value : TAKEOVER_ENABLED_DEFAULT;

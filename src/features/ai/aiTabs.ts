@@ -20,7 +20,7 @@ export function resolveAiTab(value: string | null | undefined): AiTab {
 const TAB_KEYS: Record<AiTab, (keyof AiConfig)[]> = {
   personality: [
     'active_personality_id', 'personality_intensity', 'personalities',
-    'personality_marketplace_enabled', 'takeover_price_acosmicoins', 'takeover_duration_minutes', 'takeover_excluded_personality_ids',
+    'personality_takeover_enabled', 'takeover_price_acosmicoins', 'takeover_duration_minutes', 'takeover_excluded_personality_ids',
   ],
   memory: ['memory_enabled', 'memory_excluded_channels'],
   behavior: [

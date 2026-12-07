@@ -28,19 +28,51 @@ const coins = (value: number) => (Number.isFinite(value) ? value.toLocaleString(
 /** One server-wide member takeover: a switch, one price, one length, and which personalities members may pick. */
 export const TakeoverCard: React.FC<TakeoverCardProps> = ({ form, setForm, chosenName, locked, guildId }) => {
   const id = useId();
-  const enabled = !locked && form.personality_marketplace_enabled;
+  const enabled = !locked && form.personality_takeover_enabled;
   const errors = takeoverErrors(form);
   const choices = takeoverChoices(form.personalities);
   const excluded = form.takeover_excluded_personality_ids;
   const pickable = choices.filter(item => !excluded.includes(item.id)).length;
 
+  const fields = (
+    <div className="takeover-card__fields">
+      <label>
+        <span>Price (Acosmicoins)</span>
+        <NumberInput
+          className="form-control"
+          min={TAKEOVER_PRICE_MIN}
+          max={TAKEOVER_PRICE_MAX}
+          step={1}
+          value={form.takeover_price_acosmicoins}
+          onValueChange={value => setForm({ takeover_price_acosmicoins: value })}
+          aria-invalid={Boolean(errors.price)}
+          aria-describedby={errors.price ? `${id}-price-error` : undefined}
+        />
+      </label>
+      <label>
+        <span>Minutes ({TAKEOVER_DURATION_MIN}–{TAKEOVER_DURATION_MAX.toLocaleString('en-US')})</span>
+        <NumberInput
+          className="form-control"
+          min={TAKEOVER_DURATION_MIN}
+          max={TAKEOVER_DURATION_MAX}
+          step={1}
+          value={form.takeover_duration_minutes}
+          onValueChange={value => setForm({ takeover_duration_minutes: value })}
+          aria-invalid={Boolean(errors.duration)}
+          aria-describedby={errors.duration ? `${id}-duration-error` : undefined}
+        />
+      </label>
+    </div>
+  );
+
   return (
     <section className={`takeover-card${enabled ? ' is-enabled' : ''}`} aria-labelledby={`${id}-heading`}>
       <div className="takeover-card__head">
-        <div>
+        <div className="takeover-card__title">
           <h3 id={`${id}-heading`}>Member takeover</h3>
-          <p className="takeover-card__lead">Members can pay Acosmicoins to change the personality for a while.</p>
+          {!enabled && <p className="takeover-card__lead">Members can pay Acosmicoins to change the personality for a while.</p>}
         </div>
+        {enabled && fields}
         {locked ? (
           <Link to={`/pricing?guild=${guildId}`} className="btn primary">Unlock with Pro</Link>
         ) : (
@@ -51,11 +83,11 @@ export const TakeoverCard: React.FC<TakeoverCardProps> = ({ form, setForm, chose
                 type="checkbox"
                 role="switch"
                 aria-label="Let members take over the personality"
-                checked={form.personality_marketplace_enabled}
-                onChange={event => setForm({ personality_marketplace_enabled: event.target.checked })}
+                checked={form.personality_takeover_enabled}
+                onChange={event => setForm({ personality_takeover_enabled: event.target.checked })}
               />
             </span>
-            <span aria-hidden="true">{form.personality_marketplace_enabled ? 'On' : 'Off'}</span>
+            <span aria-hidden="true">{form.personality_takeover_enabled ? 'On' : 'Off'}</span>
           </label>
         )}
       </div>
@@ -72,42 +104,18 @@ export const TakeoverCard: React.FC<TakeoverCardProps> = ({ form, setForm, chose
 
       {enabled && (
         <>
-          <div className="takeover-card__fields">
-            <label>
-              <span>Price · Acosmicoins</span>
-              <NumberInput
-                className="form-control"
-                min={TAKEOVER_PRICE_MIN}
-                max={TAKEOVER_PRICE_MAX}
-                step={1}
-                value={form.takeover_price_acosmicoins}
-                onValueChange={value => setForm({ takeover_price_acosmicoins: value })}
-                aria-invalid={Boolean(errors.price)}
-                aria-describedby={errors.price ? `${id}-price-error` : undefined}
-              />
-              {errors.price && <small id={`${id}-price-error`} className="takeover-card__error" role="alert">{errors.price}</small>}
-            </label>
-            <label>
-              <span>Length · minutes</span>
-              <NumberInput
-                className="form-control"
-                min={TAKEOVER_DURATION_MIN}
-                max={TAKEOVER_DURATION_MAX}
-                step={1}
-                value={form.takeover_duration_minutes}
-                onValueChange={value => setForm({ takeover_duration_minutes: value })}
-                aria-invalid={Boolean(errors.duration)}
-                aria-describedby={`${id}-duration-help${errors.duration ? ` ${id}-duration-error` : ''}`}
-              />
-              <small id={`${id}-duration-help`}>{TAKEOVER_DURATION_MIN} to {TAKEOVER_DURATION_MAX.toLocaleString('en-US')} minutes (one week).</small>
-              {errors.duration && <small id={`${id}-duration-error`} className="takeover-card__error" role="alert">{errors.duration}</small>}
-            </label>
-          </div>
+          {(errors.price || errors.duration) && (
+            <div className="takeover-card__errors" role="alert">
+              {errors.price && <small id={`${id}-price-error`} className="takeover-card__error">Price: {errors.price}</small>}
+              {errors.duration && <small id={`${id}-duration-error`} className="takeover-card__error">Minutes: {errors.duration}</small>}
+            </div>
+          )}
 
           <p className="takeover-card__explain">
-            A member runs <code>/ai personality</code> in Discord, picks one and pays {coins(form.takeover_price_acosmicoins)} Acosmicoins.
-            The whole server hears it for {form.takeover_duration_minutes} minutes, then {chosenName} comes back. One takeover at
-            a time; you can end one early from the strip above, without a refund.
+            On for this server: any member can run <code>/ai personality</code> in Discord and pay{' '}
+            {coins(form.takeover_price_acosmicoins)} Acosmicoins so everyone hears the personality they pick for{' '}
+            {form.takeover_duration_minutes} minutes, then {chosenName} comes back (one at a time). Turn it off with the
+            switch above, or end one early from the strip at the top of the page, with no refund.
           </p>
 
           <details className="personality-details takeover-card__choices">

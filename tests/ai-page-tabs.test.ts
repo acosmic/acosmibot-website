@@ -54,6 +54,7 @@ const baseForm = () => ({
   web_search: true,
   tools: { web_search: false, image_search: true },
   memory_enabled: true,
+  personality_takeover_enabled: false,
   personality_marketplace_enabled: true,
   takeover_price_acosmicoins: 750,
   takeover_duration_minutes: 45,
@@ -92,11 +93,12 @@ test('a Pro or Max save drops the runtime lease keys and follows the chosen pers
   assert.equal(custom.instructions, '', 'custom personalities are described by their profile');
 });
 
-const TAKEOVER_KEYS = ['personality_marketplace_enabled', 'takeover_price_acosmicoins', 'takeover_duration_minutes', 'takeover_excluded_personality_ids'];
+const TAKEOVER_KEYS = ['personality_takeover_enabled', 'personality_marketplace_enabled', 'takeover_price_acosmicoins', 'takeover_duration_minutes', 'takeover_excluded_personality_ids'];
 
-test('a Pro or Max save sends the takeover keys and none of the retired trait or listing keys', () => {
+test('a Pro or Max save sends the takeover keys and none of the retired switch, trait or listing keys', () => {
   const payload = advancedAiPayload(baseForm());
-  assert.equal(payload.personality_marketplace_enabled, true);
+  assert.equal(payload.personality_takeover_enabled, false);
+  assert.equal('personality_marketplace_enabled' in payload, false, 'the retired switch is never sent');
   assert.equal(payload.takeover_price_acosmicoins, 750);
   assert.equal(payload.takeover_duration_minutes, 45);
   assert.deepEqual(payload.takeover_excluded_personality_ids, ['custom-1']);
@@ -105,6 +107,13 @@ test('a Pro or Max save sends the takeover keys and none of the retired trait or
   for (const personality of payload.personalities) {
     for (const key of ['member_enabled', 'price_acosmicoins', 'duration_minutes']) assert.equal(key in personality, false, key);
   }
+});
+
+test('takeovers read as on when the API does not send the switch', async () => {
+  const config = await read('src/features/ai/useAiConfig.ts');
+  assert.match(config, /personality_takeover_enabled: normalizeTakeoverEnabled\(merged\.personality_takeover_enabled\)/);
+  assert.match(config, /personality_takeover_enabled: true,\s+takeover_price_acosmicoins: 1000,\s+takeover_duration_minutes: 30,/);
+  assert.match(config, /RETIRED_KEYS = \[[^\]]*'personality_marketplace_enabled'/);
 });
 
 test('a Free or Plus save never sends a takeover key', () => {
@@ -124,7 +133,7 @@ test('each tab reports only its own unsaved changes', () => {
   const personality = (id: string) => ({ id, name: id, instructions: '', built_in: true, profile: { role: id }, legacy_unstructured: false });
   const saved: any = {
     active_personality_id: 'default', personality_intensity: 5, personalities: [personality('default'), personality('cowboy')],
-    personality_marketplace_enabled: false, takeover_price_acosmicoins: 500, takeover_duration_minutes: 30, takeover_excluded_personality_ids: [],
+    personality_takeover_enabled: true, takeover_price_acosmicoins: 1000, takeover_duration_minutes: 30, takeover_excluded_personality_ids: [],
     memory_enabled: true, memory_excluded_channels: [],
     tools: { web_search: true }, web_search: true, channel_mode: 'all', allowed_channels: [], excluded_channels: [], timezone: 'UTC',
   };
@@ -158,7 +167,7 @@ test('the locked personality picker never writes to the form', async () => {
   assert.match(tab, /const create = \(\) => \{\s*if \(locked\) return;/);
   assert.match(tab, /to=\{`\/pricing\?guild=\$\{guildId\}`\}[^>]*>Unlock with Pro/);
   const card = await read('src/features/ai/TakeoverCard.tsx');
-  assert.match(card, /const enabled = !locked && form\.personality_marketplace_enabled;/);
+  assert.match(card, /const enabled = !locked && form\.personality_takeover_enabled;/);
   assert.match(card, /\{locked \? \(\s*<Link to=\{`\/pricing\?guild=\$\{guildId\}`\} className="btn primary">Unlock with Pro<\/Link>/);
   assert.match(tab, /<TakeoverCard form=\{form\} setForm=\{setForm\} chosenName=\{chosen\.name\} locked=\{locked\}/);
 });
@@ -172,6 +181,6 @@ test('page text says takeover and personality, not shop, listing, trait, permane
     assert.doesNotMatch(visible(source), /\b(shop|listings?|traits?|permanent|effects?|personas?)\b/i, file);
   }
   const card = await read('src/features/ai/TakeoverCard.tsx');
-  assert.match(card, /<code>\/ai personality<\/code> in Discord, picks one and pays/);
-  assert.match(card, /then \{chosenName\} comes back\. One takeover at\s+a time; you can end one early from the strip above, without a refund\./);
+  assert.match(card, /On for this server: any member can run <code>\/ai personality<\/code> in Discord and pay/);
+  assert.match(card, /then \{chosenName\} comes back \(one at a time\)\. Turn it off with the\s+switch above, or end one early from the strip at the top of the page, with no refund\./);
 });
