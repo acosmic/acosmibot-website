@@ -13,6 +13,7 @@ window.AppConfig = (function() {
     const production = environment !== 'test' && environment !== 'staging';
     return {
         environment,
+        guidedSetup: configured('guidedSetup', !production || local),
         siteOrigin: configured('siteOrigin', production ? 'https://acosmibot.com' : window.location.origin),
         apiBaseUrl: configured('apiBaseUrl', production ? (local ? 'http://localhost:5000' : 'https://api.acosmibot.com') : undefined),
         originBaseUrl: configured('originBaseUrl', production ? window.location.origin : undefined),

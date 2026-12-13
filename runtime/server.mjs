@@ -24,6 +24,7 @@ const trimUrl = (value) => {
 // staging values are emitted only when supplied by the isolated environment.
 const runtimeConfig = {
   environment,
+  guidedSetup: isTestEnvironment && process.env.GUIDED_SETUP_ENABLED !== 'false',
   siteOrigin: trimUrl(process.env.SITE_ORIGIN) || (isTestEnvironment ? undefined : 'https://acosmibot.com'),
   apiBaseUrl: trimUrl(process.env.API_BASE_URL) || (isTestEnvironment ? undefined : 'https://api.acosmibot.com'),
   originBaseUrl: trimUrl(process.env.ORIGIN_BASE_URL) || (isTestEnvironment ? undefined : trimUrl(process.env.SITE_ORIGIN) || 'https://acosmibot.com'),
@@ -186,7 +187,14 @@ const serveStaticWebResponse = async (requestUrl, method = 'GET') => {
   if (privateRoute(pathname)) relative = 'app-shell.html';
 
   const candidate = resolve(staticRoot, relative);
-  if (!candidate.startsWith(`${staticRoot}/`) || !(await stat(candidate).catch(() => null))?.isFile()) {
+  let entry = candidate.startsWith(`${staticRoot}/`) ? await stat(candidate).catch(() => null) : null;
+  // Vite emits public pages as route/index.html. Keep direct links and
+  // checkout returns on the same URLs that the client router uses.
+  if (entry?.isDirectory()) {
+    relative = join(relative, 'index.html');
+    entry = await stat(join(candidate, 'index.html')).catch(() => null);
+  }
+  if (!entry?.isFile()) {
     relative = '404.html';
     status = 404;
   }
