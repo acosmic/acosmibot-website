@@ -9,6 +9,8 @@ constellation fills the right; a slim topology readout anchors the bottom edge.
 FORM: Persuade-mode spatial observatory, adapted directly from the knowledge constellation.
 The graph is the product demonstration, while conventional navigation and actions remain obvious.
 */
+import { guidedSetupEnabled } from '@/lib/runtimeConfig';
+import { Discovery } from '@/features/setup/Discovery';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
@@ -907,22 +909,21 @@ export const HomePage: React.FC = () => {
             <div className="home-hero__copy">
               <div className="home-kicker">
                 <span className="home-kicker__signal" />
-                Community operating system
+                Community tools for Discord
               </div>
               <h1 aria-label={HOME_TAGLINE}>
                 <span className="home-hero__primary">A cosmic intelligence</span>
                 <span>at your server’s command.</span>
               </h1>
               <p>
-                Acosmibot is a Discord bot that connects engagement, economy, games, and agentic AI in one
-                living system—built to keep your server active and entertained.
+                Give members roles, celebrate level-ups and share live streams in Discord. Try a sample below or choose a server to get started.
               </p>
               <div className="home-hero__actions">
                 <button className="home-button home-button--primary" onClick={() => inviteBot('hero')}>
                   Add to Discord <Plus aria-hidden="true" />
                 </button>
                 <a href="#system-map" className="home-button home-button--quiet">
-                  Explore the system <ArrowRight aria-hidden="true" />
+                  Explore features <ArrowRight aria-hidden="true" />
                 </a>
               </div>
               <div className="home-hero__meta" aria-label="Acosmibot product summary">
@@ -931,7 +932,7 @@ export const HomePage: React.FC = () => {
                 <span>One dashboard</span>
               </div>
             </div>
-            <MiniConstellation onSelect={selectFeature} />
+            {guidedSetupEnabled() ? <Discovery /> : <MiniConstellation onSelect={selectFeature} />}
           </div>
           <a className="home-hero__scroll" href="#in-discord">
             <span>See it in action</span>
@@ -953,8 +954,7 @@ export const HomePage: React.FC = () => {
                 <h2>One bot. A whole community in motion.</h2>
               </div>
               <p>
-                Explore Acosmibot the way its features actually work: as a connected system.
-                Select any node to see what it brings to your server.
+                Select a feature to see how it works in Discord and what you can set up.
               </p>
             </div>
             <FeatureMap

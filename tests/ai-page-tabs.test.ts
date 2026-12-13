@@ -122,10 +122,10 @@ test('a Free or Plus save never sends a takeover key', () => {
 });
 
 test('unknown or missing tab values fall back to Personality', () => {
-  assert.deepEqual(AI_TABS.map(tab => tab.id), ['personality', 'memory', 'behavior']);
-  assert.equal(resolveAiTab(null), 'personality');
+  assert.deepEqual(AI_TABS.map(tab => tab.id), ['behavior', 'personality', 'memory']);
+  assert.equal(resolveAiTab(null), 'behavior');
   assert.equal(resolveAiTab('shop'), 'personality', 'old Member shop links land on Personality');
-  assert.equal(resolveAiTab('bogus'), 'personality');
+  assert.equal(resolveAiTab('bogus'), 'behavior');
   assert.equal(resolveAiTab('memory'), 'memory');
 });
 
@@ -165,7 +165,7 @@ test('the locked personality picker never writes to the form', async () => {
   assert.match(tab, /const choose = \(id: string\) => \{ if \(!locked\) setForm/);
   assert.match(tab, /const customize = \(sourceId: string\) => \{\s*if \(locked\) return;/);
   assert.match(tab, /const create = \(\) => \{\s*if \(locked\) return;/);
-  assert.match(tab, /to=\{upgradePath\(guildId\)\}[^>]*>Unlock with Pro/);
+  assert.match(tab, /to=\{upgradePath\(guildId\)\+"&task=ai"\}[^>]*>Unlock with Pro/);
   const card = await read('src/features/ai/TakeoverCard.tsx');
   assert.match(card, /const enabled = !locked && form\.personality_takeover_enabled;/);
   assert.match(card, /\{locked \? \(\s*<Link to=\{upgradePath\(guildId\)\} className="btn primary">Unlock with Pro<\/Link>/);

@@ -1,3 +1,4 @@
+import { QuickStart } from '@/features/setup/Discovery';
 import React from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
@@ -72,10 +73,7 @@ export const OverviewPage: React.FC = () => {
 
   return (
     <div className="overview-page">
-      <div className="page-header text-start mt-0">
-        <h1>Server Overview</h1>
-        <p>Your stats and server activity at a glance.</p>
-      </div>
+      <QuickStart guildId={guildId!} />
 
       {currentGuild && (
         <section className="overview-server-summary" aria-label="Current server and subscription">

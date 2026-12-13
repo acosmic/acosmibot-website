@@ -1,3 +1,4 @@
+import { Guide, toggle } from '@/features/setup/Guide';
 import React from 'react';
 import { useParams, Link } from 'react-router-dom';
 // SPOTIFY OAUTH DEFERRED — Check/Minus were only used by the commented-out TierCard comparison.
@@ -28,6 +29,12 @@ export const MusicPage: React.FC = () => {
         <p>Turn your server into a music leaderboard — track what members listen to and power WhoKnows.</p>
       </div>
 
+      <Guide name="Music tracking" action="Manage tracking" finish="Save tracking" busy={isSaving} unchanged={!isDirty}
+        onApply={() => save(form)} state={form.scrobble_enabled ? 'On' : 'Off'}
+        steps={[
+          toggle('Record visible Spotify plays?', 'Members can opt out with /music privacy. Pausing keeps their listening history.', form.scrobble_enabled, scrobble_enabled=>setForm({scrobble_enabled}), 'Record plays','Pause tracking'),
+        ]}
+      />
       <FeatureToggle
         label="Scrobble tracking"
         enabled={form.scrobble_enabled}

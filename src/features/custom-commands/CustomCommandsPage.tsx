@@ -1,6 +1,7 @@
+import { Guide, step, choice } from '@/features/setup/Guide';
 import { SavedFeaturePlan, SavedFeatureToggle } from '@/components/ui/SavedFeaturePlan';
 import React, { useState, useRef } from 'react';
-import { useParams } from 'react-router-dom';
+import { useParams, useSearchParams } from 'react-router-dom';
 import { useCustomCommands, CustomCommand, CommandPayload, EmbedConfig } from './useCustomCommands';
 import { LoadingSpinner, RoleMultiSelect } from '@/components/ui';
 import { useGuildRoles } from '@/hooks/useGuildRoles';
@@ -116,13 +117,16 @@ export const CustomCommandsPage: React.FC = () => {
 
   const [form, setForm] = useState<FormState>(emptyForm());
   const [editingId, setEditingId] = useState<string | null>(null); // null = create mode
-  const [showForm, setShowForm] = useState(false);
+  const [params] = useSearchParams();
+  const [showForm, setShowForm] = useState(() => params.get('setup') === '1');
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const formRef = useRef<HTMLDivElement>(null);
 
   if (isLoading) return <LoadingSpinner />;
 
   const isSaving = isAdding || isUpdating;
+  const atLimit = commands.length >= maxCommands;
+  const formVisible = showForm && (!!editingId || !atLimit);
 
   // ── form helpers ────────────────────────────────────────────────────────────
 
@@ -212,18 +216,36 @@ export const CustomCommandsPage: React.FC = () => {
         </div>
         <button
           className="btn primary py-2 px-4"
-          onClick={showForm && !editingId ? closeForm : openCreate}
-          disabled={!showForm && commands.length >= maxCommands}
+          onClick={formVisible && !editingId ? closeForm : openCreate}
+          disabled={atLimit}
         >
-          {showForm && !editingId ? 'Cancel' : 'Add Command'}
+          {formVisible && !editingId ? 'Cancel' : 'Add Command'}
         </button>
       </div>
 
       {stats && <SavedFeaturePlan guildId={guildId!} saved={commands.length} stats={stats} noun="commands" />}
 
       {/* Create / Edit form */}
-      {showForm && (
+      {formVisible && (
         <div ref={formRef} className="card p-4 mb-4 border-primary fade-in">
+          <Guide key={editingId??'new'} name="Command builder" auto={!editingId} action="Guide me"
+            finish={editingId?'Update command':'Create command'} busy={isSaving} issue={validate()} onApply={handleSave}
+            preview={<>{form.prefix}{form.command}<br/>{form.response_type==='text'?form.response_text:form.embed_title+' '+form.embed_description}</>}
+            note="Saving makes an active command available to eligible members. A command over the active limit stays paused."
+            steps={[
+              step('What will members type?', 'Pick a short name and describe what it does.', form.prefix+form.command,
+                <><label>Command after {form.prefix}<input value={form.command} onChange={e=>set('command',e.target.value)} placeholder="rules"/></label>
+                <label>Description<input maxLength={100} value={form.description} onChange={e=>set('description',e.target.value)}/></label></>,
+                !/^[a-zA-Z0-9_-]+$/.test(form.command.trim()) || !form.description.trim() ? 'Use letters, numbers, hyphens or underscores in the name and add a description.' : undefined),
+              step('How should the bot answer?', 'Keep a quick reply short. Use an embed for a longer message.', form.response_type,
+                <>{choice(form.response_type,v=>set('response_type',v),[['text','Text'],['embed','Embed']])}
+                {form.response_type==='text' ? <label>Reply<textarea value={form.response_text} onChange={e=>set('response_text',e.target.value)}/></label> :
+                  <><label>Title<input maxLength={256} value={form.embed_title} onChange={e=>set('embed_title',e.target.value)}/></label>
+                  <label>Message<textarea maxLength={4096} value={form.embed_description} onChange={e=>set('embed_description',e.target.value)}/></label></>}</>,
+                (form.response_type==='text' ? !form.response_text.trim() : !form.embed_title.trim()&&!form.embed_description.trim()) ? 'Write a reply.' : undefined),
+              step('Who can use it?', 'An empty list lets everyone use this command.', accessLabel(form.allowed_role_ids),
+                <RoleMultiSelect guildId={guildId!} excludeEveryone value={form.allowed_role_ids} onChange={setAllowedRoles}/>),
+            ]}/>
           <h3 className="mb-4">{editingId ? 'Edit Command' : 'New Command'}</h3>
 
           {/* Prefix + Command */}

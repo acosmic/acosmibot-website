@@ -1,3 +1,5 @@
+import { Guide, step } from '@/features/setup/Guide';
+import { postingChannel } from '@/features/setup/Guide';
 import React, { useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
@@ -179,6 +181,7 @@ export const EmbedBuilderPage: React.FC = () => {
   const sendEmbed = async () => {
     if (!validate(true)) return;
     setSaving(true);
+    let createdDraft = false;
     try {
       let id: string | number | undefined = embedId;
       if (isEditing) {
@@ -186,6 +189,7 @@ export const EmbedBuilderPage: React.FC = () => {
       } else {
         const created = await embedsApi.create(guildId!, buildPayload());
         id = created.id;
+        createdDraft = true;
         if (!created.is_enabled) {
           showToast('Saved but not sent: this server is at its active embed limit, so the embed was saved paused. Activate it from your saved list, then send it.', 'info');
           allowNextNavigation();
@@ -198,6 +202,12 @@ export const EmbedBuilderPage: React.FC = () => {
       allowNextNavigation();
       navigate(`/server/${guildId}/embeds`);
     } catch (e) {
+      if (createdDraft) {
+        showToast('Draft saved. Check Discord before retrying delivery from your saved list.', 'error');
+        allowNextNavigation();
+        navigate(`/server/${guildId}/embeds`);
+        return;
+      }
       showToast(e instanceof Error ? e.message : 'Failed to send embed', 'error');
     } finally {
       setSaving(false);
@@ -241,6 +251,13 @@ export const EmbedBuilderPage: React.FC = () => {
     }
   };
 
+  const preview = (<DiscordEmbedPreview
+            config={buildConfig()}
+            buttons={buttons}
+            messageText={messageText}
+          />);
+  const draftOnly = !channelId || (isEditing && !existingQuery.data?.is_enabled);
+
   return (
     <div className="feature-page">
       <div className="page-header text-start mt-0 mb-4">
@@ -250,6 +267,20 @@ export const EmbedBuilderPage: React.FC = () => {
 
       <input ref={uploadInputRef} type="file" accept="image/*" style={{ display: 'none' }} onChange={handleUpload} />
 
+      <Guide name="Build a message" busy={saving} action="Guide me" preview={preview}
+        finish={draftOnly?'Save draft':'Send to Discord'} onApply={draftOnly?saveDraft:sendEmbed}
+        onDraft={draftOnly?undefined:saveDraft} issue={validateEmbed(buildConfig())[0]}
+        note={draftOnly?'This saves your work without posting.':'Send publishes a new message if an active slot is available. Save draft to keep it private.'}
+        steps={[
+          step('What is this message for?', 'Pick a private name so you can find and reuse it later.',name,
+            <label>Private name<input value={name} placeholder="Weekly welcome" onChange={e=>setName(e.target.value)}/></label>,
+            !name.trim()?'Enter a name.':undefined),
+          step('What should members see?', 'Write a heading or a description. Close the guide to add images, links or fields in the editor.',title||description,
+            <><label>Title<input maxLength={256} value={title} onChange={e=>setTitle(e.target.value)}/></label>
+            <label>Description<textarea rows={5} maxLength={4096} value={description} onChange={e=>setDescription(e.target.value)}/></label></>,
+            !title.trim()&&!description.trim()?'Add a title or description.':undefined),
+          postingChannel(textChannels,channelId,setChannelId,false)
+        ]}/>
       <div className="server-builder-grid">
         {/* Left — form */}
         <div>
@@ -394,11 +425,7 @@ export const EmbedBuilderPage: React.FC = () => {
         {/* Right — live preview */}
         <div style={{ position: 'sticky', top: 24 }}>
           <h3 style={{ fontSize: 15, fontWeight: 700, color: 'var(--text-primary)', margin: '0 0 12px' }}>Live Preview</h3>
-          <DiscordEmbedPreview
-            config={buildConfig()}
-            buttons={buttons}
-            messageText={messageText}
-          />
+          {preview}
         </div>
       </div>
 

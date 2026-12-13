@@ -1,3 +1,5 @@
+import { Guide, step, toggle, choice, RoleNames } from '@/features/setup/Guide';
+import { postingChannel } from '@/features/setup/Guide';
 import React, { useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
@@ -55,7 +57,7 @@ export const ReactionRoleBuilderPage: React.FC = () => {
   const [channelId, setChannelId] = useState('');
   const [messageText, setMessageText] = useState('');
   const [allowRemoval, setAllowRemoval] = useState(true);
-  const [suppressRolePings, setSuppressRolePings] = useState(false);
+  const [suppressRolePings, setSuppressRolePings] = useState(true);
   const [embedTitle, setEmbedTitle] = useState('');
   const [embedDescription, setEmbedDescription] = useState('');
   const [embedColor, setEmbedColor] = useState(DEFAULT_COLOR);
@@ -259,8 +261,10 @@ export const ReactionRoleBuilderPage: React.FC = () => {
   const sendToDiscord = async () => {
     if (!validate()) return;
     setSaving(true);
+    let createdDraft = false;
     try {
       const id = await persist();
+      createdDraft = !isEditing && !!id;
       if (!id) throw new Error('Failed to save reaction role');
       const saved = await reactionRolesApi.get(guildId!, id);
       if (!saved.enabled) {
@@ -275,6 +279,12 @@ export const ReactionRoleBuilderPage: React.FC = () => {
       allowNextNavigation();
       navigate(`/server/${guildId}/reaction-roles`);
     } catch (e) {
+      if (createdDraft) {
+        showToast('Draft saved. Check Discord before retrying delivery from your saved list.', 'error');
+        allowNextNavigation();
+        navigate(`/server/${guildId}/reaction-roles`);
+        return;
+      }
       showToast(e instanceof Error ? e.message : 'Failed to send to Discord', 'error');
     } finally {
       setSaving(false);
@@ -300,6 +310,40 @@ export const ReactionRoleBuilderPage: React.FC = () => {
     }
   };
 
+  const preview = (<RRPreview
+            textContent={messageText}
+            roleNames={Object.fromEntries(guildRoles.map((r) => [r.id, r.name]))}
+            embedConfig={hasEmbedContent ? {
+              title: embedTitle, description: embedDescription, color: embedColor,
+              thumbnail: thumbnailUrl, image: imageUrl, footer: footerText,
+            } : null}
+            interactionType={interactionType}
+            emojiMappings={validEmojiMappings()}
+            buttonConfigs={validButtons()}
+            dropdownConfig={{ placeholder: dropdownPlaceholder, options: validDropdownOptions() }}
+          />);
+
+  const paused = isEditing && !existingQuery.data?.enabled;
+  const mappings = interactionType === 'button' ? buttons : interactionType === 'dropdown' ? dropdownOptions : emojiMappings;
+  const addOption = (type: RRInteractionType) => {
+    const row = { key: crypto.randomUUID(), roleIds: [] };
+    if (type === 'emoji') setEmojiMappings([...emojiMappings, {...row,emoji:''}]);
+    if (type === 'button') setButtons([...buttons, {...row,label:'',style:1}]);
+    if (type === 'dropdown') setDropdownOptions([...dropdownOptions, {...row,label:''}]);
+  };
+  const updateOption = (i:number, label?:string, roleIds?:string[], remove=false) => {
+    function update<T extends {roleIds:string[]}>(items:T[], key:'emoji'|'label'){
+      return items.flatMap((row,j) => j!==i ? [row] : remove ? [] : [{ ...row,
+        ...(label!==undefined ? {[key]:label} : {}), roleIds:roleIds ?? row.roleIds }]);
+    }
+    if (interactionType==='button') setButtons(update(buttons,'label'));
+    else if (interactionType==='dropdown') setDropdownOptions(update(dropdownOptions,'label'));
+    else setEmojiMappings(update(emojiMappings,'emoji'));
+  };
+  const labels = mappings.map(row => 'label' in row ? row.label : row.emoji);
+  const incomplete = !mappings.length || mappings.some((m,i)=>!labels[i].trim() || !m.roleIds.length);
+  const invalidRole = mappings.some(m=>m.roleIds.some(id=>id===guildId || !guildRoles.some(r=>r.id===id&&!r.managed)));
+
   return (
     <div className="feature-page">
       <div className="page-header text-start mt-0 mb-4">
@@ -307,6 +351,34 @@ export const ReactionRoleBuilderPage: React.FC = () => {
         <p>Configure the message and role mappings — the live preview updates as you type.</p>
       </div>
 
+      <Guide name="Let members pick roles" action="Guide me" busy={saving} preview={preview}
+        finish={paused ? 'Save settings' : isSent ? 'Update Discord message' : 'Send to Discord'}
+        onApply={paused ? saveDraft : isSent ? updateMessage : sendToDiscord}
+        onDraft={paused || isSent ? undefined : saveDraft}
+        note={paused ? 'This item is paused. Saving won’t publish it.' : isSent ? 'This updates the existing Discord post.' : 'Save a draft to keep this private. Sending publishes it if an active slot is available.'}
+        steps={[
+          step('What should members see?', 'Give this post a private name and explain what the role gives members.', name,
+            <><label>Private name<input value={name} placeholder="Interest roles" onChange={e=>setName(e.target.value)}/></label>
+            <label>Message<textarea rows={3} maxLength={MESSAGE_MAX} value={messageText} placeholder="Pick a role to hear about game nights." onChange={e=>setMessageText(e.target.value)}/></label></>,
+            !name.trim() || (!messageText.trim()&&!hasEmbedContent) ? 'Add a name and message.' : undefined),
+          ...(!isSent ? [step('How will they choose?', 'A button works well for a single interest. A dropdown keeps longer lists compact.', interactionType,
+            choice<RRInteractionType>(interactionType,type=>{
+              setInteractionType(type);
+              if (!(type==='button'?buttons:type==='emoji'?emojiMappings:dropdownOptions).length) addOption(type);
+            },[['button','Button'],['dropdown','Dropdown'],['emoji','Emoji reaction']]))] : []),
+          step('Which roles can members get?', 'Use interest roles below Acosmibot’s highest role. Avoid staff permissions. Acosmibot needs Manage Roles.',
+            mappings.map((m,i)=><span className="d-block" key={m.key}>{labels[i]} → <RoleNames ids={m.roleIds}/></span>),
+            <>{mappings.map((m,i)=><div key={m.key}>
+              <label>{interactionType==='emoji'?'Emoji':'Label'} {i+1}<input maxLength={80} value={labels[i]} placeholder={interactionType==='emoji'?'🎲':'Game night'} onChange={e=>updateOption(i,e.target.value)}/></label>
+              <RoleMultiSelect assignableOnly guildId={guildId!} label="Roles" value={m.roleIds} onChange={ids=>updateOption(i,undefined,ids)}/>
+              <button type="button" onClick={()=>updateOption(i,undefined,undefined,true)}>Remove option</button>
+            </div>)}<button type="button" disabled={mappings.length>=(interactionType==='emoji'?20:25)} onClick={()=>addOption(interactionType)}>Add option</button></>,
+            incomplete ? 'Give each option a label or emoji and at least one role.' : invalidRole ? 'Choose available roles that Discord does not manage.' :
+              new Set(labels).size!==labels.length ? 'Use a different label or emoji for each option.' : undefined),
+          toggle('Can members change their minds?', 'Allow members to remove a role they chose.',allowRemoval,setAllowRemoval,'Allow removal','Keep assigned'),
+          postingChannel(textChannels,channelId,setChannelId),
+          toggle('Silence role mentions?', 'A role mention in the message can notify everyone with that role.',suppressRolePings,setSuppressRolePings,'Keep quiet','Allow role pings'),
+        ]}/>
       <div className="server-builder-grid">
         {/* Left — form */}
         <div>
@@ -546,18 +618,7 @@ export const ReactionRoleBuilderPage: React.FC = () => {
         {/* Right — live preview */}
         <div style={{ position: 'sticky', top: 24 }}>
           <h3 style={{ fontSize: 15, fontWeight: 700, color: 'var(--text-primary)', margin: '0 0 12px' }}>Live Preview</h3>
-          <RRPreview
-            textContent={messageText}
-            roleNames={Object.fromEntries(guildRoles.map((r) => [r.id, r.name]))}
-            embedConfig={hasEmbedContent ? {
-              title: embedTitle, description: embedDescription, color: embedColor,
-              thumbnail: thumbnailUrl, image: imageUrl, footer: footerText,
-            } : null}
-            interactionType={interactionType}
-            emojiMappings={validEmojiMappings()}
-            buttonConfigs={validButtons()}
-            dropdownConfig={{ placeholder: dropdownPlaceholder, options: validDropdownOptions() }}
-          />
+          {preview}
         </div>
       </div>
 

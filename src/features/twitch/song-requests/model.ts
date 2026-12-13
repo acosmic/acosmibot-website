@@ -167,6 +167,8 @@ export function describeStatus(status: SongStatus): string {
 
 // ── Input checks ──────────────────────────────────────────────────────────
 
+// Discord song titles must contain no ASCII control characters.
+// eslint-disable-next-line no-control-regex
 export const oneLine = (value: string): string => value.replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim();
 
 export function isVideoId(value: unknown): value is string {

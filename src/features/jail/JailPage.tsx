@@ -1,3 +1,4 @@
+import { Guide, step, toggle, RoleNames } from '@/features/setup/Guide';
 /*
  * THESIS: Jail configuration is a visible lifecycle, not a generic stack of unrelated settings; it refuses the category-default wall of cards.
  * OWN-WORLD: Existing graphite command-deck surfaces, Signal Cyan actions, literal warning/success states, Poppins hierarchy, standard selectors, and compact operational readouts.
@@ -48,7 +49,7 @@ export const JailPage: React.FC = () => {
   const [emojiPickerOpen, setEmojiPickerOpen] = useState(false);
   const [setupChannelName, setSetupChannelName] = useState('jail');
   const [setupRoleName, setSetupRoleName] = useState('Inmate');
-  const [enableAfterSetup, setEnableAfterSetup] = useState(true);
+  const [enableAfterSetup, setEnableAfterSetup] = useState(false);
 
   const customEmojiId = form ? getCustomEmojiId(form.trigger_emoji) : null;
   const selectedCustomEmoji = useMemo(
@@ -67,12 +68,12 @@ export const JailPage: React.FC = () => {
     setForm({ [field]: value } as Partial<JailConfig>);
   };
 
-  const handleSetup = () => {
+  const handleSetup = (enable = enableAfterSetup) => {
     setup({
       channel_name: setupChannelName,
       inmate_role_name: setupRoleName,
       staff_role_ids: form.staff_role_ids,
-      enable: enableAfterSetup,
+      enable,
     }, {
       onSuccess: (response) => {
         const jail = response.data.settings.jail;
@@ -91,9 +92,9 @@ export const JailPage: React.FC = () => {
     <div className="feature-page jail-page">
       <header className="jail-page__header">
         <div>
-          <p className="jail-kicker">Chaos / community control</p>
+          <p className="jail-kicker">Safety &amp; moderation</p>
           <h1>Jail configuration</h1>
-          <p>Turn a qualifying reaction into one durable ballot, then confine the message author for a defined sentence.</p>
+          <p>Let members vote to temporarily restrict a message author. Review who is protected before enabling votes.</p>
         </div>
         <div className={`jail-state-readout${form.enabled ? ' is-active' : ''}`} role="status">
           <span className="jail-state-readout__dot" aria-hidden="true" />
@@ -101,6 +102,23 @@ export const JailPage: React.FC = () => {
         </div>
       </header>
 
+      {!form.channel_id || !form.inmate_role_id ?
+        <Guide name="Prepare Jail" action="Set up Jail" finish="Create with voting paused" busy={isSettingUp||isSaving}
+          onApply={()=>handleSetup(false)} note="Creates or repairs Discord resources immediately. Other edits still need Save. Check access before enabling voting."
+          steps={[
+            step('Where will confinement happen?', 'Creates a private channel and status role. Discord administrators retain access.', '#'+setupChannelName+' · @'+setupRoleName,
+              <><label>Channel name<input maxLength={100} value={setupChannelName} onChange={e=>setSetupChannelName(e.target.value)}/></label><label>Role name<input maxLength={100} value={setupRoleName} onChange={e=>setSetupRoleName(e.target.value)}/></label></>, !setupChannelName.trim()||!setupRoleName.trim()?'Enter both names.':undefined),
+            step('Which staff roles need access?', 'Leave empty to detect Administrator and Manage Server roles.',form.staff_role_ids.length?<RoleNames ids={form.staff_role_ids}/>:'Automatic',
+              <RoleMultiSelect guildId={guildId!} excludeEveryone value={form.staff_role_ids} onChange={staff_role_ids=>setForm({staff_role_ids})}/>),
+            step('Create with voting paused', 'Check the channel, protected roles and release permissions before enabling votes.', 'Voting off', <p>After setup, use Review voting to check the safeguards and decide when to start.</p>)
+          ]}/> :
+        <Guide name="Jail safeguards" action="Review voting" finish="Save Jail" busy={isSaving||isSettingUp} issue={validationMessage} unchanged={!isDirty} onApply={()=>save(form)}
+          steps={[
+            step('Who should be protected?', 'Check that moderators and staff cannot be targeted.',<RoleNames ids={form.protected_role_ids}/>,<RoleMultiSelect excludeEveryone guildId={guildId!} value={form.protected_role_ids} onChange={protected_role_ids=>setForm({protected_role_ids})}/>),
+            step('How many votes?', 'The ballot window is '+form.vote_window_seconds+' seconds. Check trigger and eligible channels below.',form.required_votes,<NumberInput min={2} max={25} value={form.required_votes} onValueChange={v=>updateNumber('required_votes',v)}/>),
+            step('When should access return?', 'Enter a sentence duration in minutes. Verify automatic restoration with test accounts.',form.sentence_minutes+' minutes',<NumberInput min={1} max={10080} value={form.sentence_minutes} onValueChange={v=>updateNumber('sentence_minutes',v)}/>),
+            toggle('Allow voting?', 'Check the channel and role permissions before you turn this on.',form.enabled, enabled=>setForm({enabled})),
+          ]}/>}
       <FeatureToggle
         enabled={form.enabled}
         onChange={(enabled) => setForm({ enabled })}
@@ -146,7 +164,7 @@ export const JailPage: React.FC = () => {
             placeholder="Leave empty to auto-detect Administrator / Manage Server roles"
           />
           <label className="jail-setup-enable"><input type="checkbox" checked={enableAfterSetup} onChange={(event) => setEnableAfterSetup(event.target.checked)} /><span><strong>Enable Jail after setup</strong><small>Turn the feature on as soon as Discord confirms both resources.</small></span></label>
-          <button type="button" className="jail-setup-button" onClick={handleSetup} disabled={isSettingUp || !setupChannelName.trim() || !setupRoleName.trim()}>
+          <button type="button" className="jail-setup-button" onClick={()=>handleSetup()} disabled={isSettingUp || !setupChannelName.trim() || !setupRoleName.trim()}>
             <WandSparkles aria-hidden="true" />{isSettingUp ? 'Creating Discord setup…' : form.channel_id && form.inmate_role_id ? 'Repair Jail setup' : 'Create Jail setup'}
           </button>
           {setupError && <p className="jail-setup-error" role="alert"><AlertTriangle aria-hidden="true" />{setupError.message}</p>}

@@ -1,3 +1,4 @@
+import { Guide, toggle } from '@/features/setup/Guide';
 import React from 'react';
 import { createPortal } from 'react-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -315,6 +316,9 @@ const GuildAICreditsPanel: React.FC<{ guildId: string; guildName: string }> = ({
   const queryClient = useQueryClient();
   const [searchParams, setSearchParams] = useSearchParams();
   const purchaseId = searchParams.get('purchase');
+  React.useEffect(() => {
+    if (purchaseId) document.getElementById('server-credit-settings')?.scrollIntoView();
+  }, [purchaseId]);
   const creditsQuery = useQuery({
     queryKey: ['guild', guildId, 'ai-credits'],
     queryFn: () => aiCreditsApi.getGuild(guildId),
@@ -468,6 +472,18 @@ const GuildAICreditsPanel: React.FC<{ guildId: string; guildName: string }> = ({
       </div>
       {!salesEnabled && <p className="billing-ai-credits__notice"><Info aria-hidden="true" /> Sales are paused until the Stripe catalog passes readiness checks.</p>}
 
+      <Guide name="AI credit policy" action="Review spending" auto={false} finish="Save credit settings"
+        busy={policyMutation.isPending} onApply={()=>policyMutation.mutate()}
+        unchanged={JSON.stringify(policyDraft)===JSON.stringify(creditPolicyDefaults(policy))}
+        note="This saves all pending credit policy changes, including limits and access restrictions below. It does not purchase credits or change your subscription."
+        steps={[
+          toggle('Use the server balance?', 'After the included AI allowance runs out, eligible requests can use purchased server credits.',policyDraft.server_pool_enabled,
+            server_pool_enabled=>setPolicyDraft({...policyDraft,server_pool_enabled}),'Allow server credits','Keep balance unused'),
+          toggle('May members spend their credits?', 'Allow members to use their own balance here, subject to their personal settings.', policyDraft.personal_fallback_allowed,
+            personal_fallback_allowed=>setPolicyDraft({...policyDraft,personal_fallback_allowed}),'Allow','Disable'),
+          toggle('Accept Fuel Cell contributions?', 'Members can contribute credits to the server’s shared balance.', policyDraft.member_contributions_enabled,
+            member_contributions_enabled=>setPolicyDraft({...policyDraft,member_contributions_enabled}),'Accept','Disable'),
+        ]}/>
       <div className="billing-ai-credits__policy">
         <div className="billing-ai-credits__policy-heading">
           <div><strong>How this server uses credits</strong><span>The server’s included AI allowance is always used first. Nothing is spent until someone buys credits.</span></div>
@@ -812,7 +828,7 @@ export const BillingPage: React.FC = () => {
 
       <div className="row g-4">
         <div className="col-lg-8">
-          {guildId && <GuildAICreditsPanel guildId={guildId} guildName={currentGuild?.name || 'this server'} />}
+          <a href="#server-credit-settings" className="d-inline-block mb-3">Manage AI Credits separately ↓</a>
           <div className="card p-4 mb-4">
             <div className="d-flex justify-content-between align-items-start gap-3 flex-wrap">
               <div>
@@ -974,6 +990,9 @@ export const BillingPage: React.FC = () => {
               })}
             </div>
           </section>}
+          <div id="server-credit-settings">
+          {guildId && <GuildAICreditsPanel guildId={guildId} guildName={currentGuild?.name || 'this server'} />}
+          </div>
         </div>
 
         <div className="col-lg-4">

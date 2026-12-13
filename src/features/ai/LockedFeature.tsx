@@ -11,7 +11,7 @@ export const LockedFeature: React.FC<{ guildId: string; title: string; children:
       <span className="ai-locked-feature__kicker">Pro and Max</span>
       <h2>{title}</h2>
       {children}
-      <Link to={upgradePath(guildId)} className="btn primary">Unlock with Pro</Link>
+      <Link to={upgradePath(guildId)+"&task=ai"} className="btn primary">Unlock with Pro</Link>
     </div>
   </section>
 );

@@ -1,3 +1,5 @@
+import { Guide, step, toggle, choice, RoleNames, destination } from '@/features/setup/Guide';
+import { RoleMultiSelect } from '@/components/ui';
 import React, { useMemo, useRef } from 'react';
 import { useParams } from 'react-router-dom';
 import { useLevelingConfig, LevelingConfig, RolesConfig, XP_RATE_BOUNDS } from './useLevelingConfig';
@@ -94,6 +96,27 @@ export const LevelingPage: React.FC = () => {
         <h1>Leveling System</h1>
         <p>Reward your community for participation.</p>
       </div>
+
+      <Guide name="Leveling" action="Set up leveling" finish="Save leveling" state={levelForm.enabled?'On':'Off'}
+        busy={isSaving} unchanged={!isDirty} onApply={handleSave}
+        preview={levelForm.enabled && levelForm.level_up_announcements ? levelForm.level_up_message.replaceAll('{username}','Mira').replaceAll('{level}','5') : 'No level-up message'}
+        steps={[
+          toggle('Award XP for activity?', 'Server XP is independent of the global leaderboard. Keep custom rates in the full editor.', levelForm.enabled,enabled=>setLevelForm({enabled})),
+          step('What earns XP?', 'Messages use the existing cooldown. Select extra ways to earn XP.', `Messages · ${levelForm.exp_per_message} XP${levelForm.reaction_xp_enabled?' · reactions':''}${levelForm.command_xp_enabled?' · commands':''}`,
+            <div className="guide-choices">{(['reaction_xp_enabled','command_xp_enabled'] as const).map(key=><button key={key} type="button" aria-pressed={levelForm[key]} onClick={()=>setLevelForm({[key]:!levelForm[key]})}>{key==='reaction_xp_enabled'?'Reactions':'Commands'} · {levelForm[key]?'On':'Off'}</button>)}</div>),
+          step('Announce level-ups?', 'Daily rewards have separate controls. Keep pings off for quieter channels.',levelForm.level_up_announcements?(levelForm.level_up_announcement_ping_enabled?'With member ping':'Without member ping'):'No announcements',
+            choice(!levelForm.level_up_announcements?'off':levelForm.level_up_announcement_ping_enabled?'ping':'quiet', v=>setLevelForm({level_up_announcements:v!=='off',level_up_announcement_ping_enabled:v==='ping'}),[['quiet','Post without a ping'],['ping','Post and ping member'],['off','No announcements']])),
+          destination(guildId!,levelForm.announcement_channel_id,announcement_channel_id=>setLevelForm({announcement_channel_id}),'Where should level-ups appear?','Current channel',false),
+          step('Add a level 5 reward?', 'Choose an assignable role below Acosmibot. Enabling rewards also activates every saved milestone. Use the editor below for other levels.',
+            roleForm.enabled ? <RoleNames ids={roleForm.role_mappings['5']?.role_ids??[]}/> : 'Role rewards off',
+            <>{choice(roleForm.enabled?'on':'off', v=>setRoleForm({enabled:v==='on'}),[['on','Enable role rewards'],['off','Pause all role rewards']])}
+              {roleForm.enabled&&<RoleMultiSelect guildId={guildId!} assignableOnly label="Level 5 roles" value={roleForm.role_mappings['5']?.role_ids??[]} onChange={role_ids=>{
+                const next={...roleForm.role_mappings};
+                if(role_ids.length) next['5']={...next['5'],role_ids}; else delete next['5'];
+                setRoleForm({role_mappings:next});
+              }}/>}{roleForm.mode==='replace'&&<p>Replacement mode removes previous reward roles.</p>}</>,
+              roleForm.enabled && !sortedLevels.length?'Select a role or leave rewards off.':undefined),
+        ]}/>
 
       <FeatureToggle
         enabled={levelForm.enabled}

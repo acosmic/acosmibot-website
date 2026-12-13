@@ -6,7 +6,8 @@
  * FORM: Sixth-ranked constellation catalog structure; established world; seed 244f3f11.
  */
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { setupUrl, taskFrom, taskTitle } from '@/features/setup/tasks';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { ArrowRight, Crown, Plus, RefreshCw, Search, ShieldCheck, Users } from 'lucide-react';
 import { useGuildStore } from '@/store/guild';
 import { guildApi } from '@/api/guilds';
@@ -29,6 +30,8 @@ const accessLabel = (guild: Guild) =>
 
 export const GuildSelectPage: React.FC = () => {
   const navigate = useNavigate();
+  const [params] = useSearchParams();
+  const task = taskFrom(params.get('task'));
   const { guilds, setGuilds, setSelectedGuildId } = useGuildStore();
   const [loadState, setLoadState] = useState<LoadState>('loading');
   const [query, setQuery] = useState('');
@@ -73,7 +76,7 @@ export const GuildSelectPage: React.FC = () => {
     });
     if (canManageGuild(guild)) {
       setSelectedGuildId(guild.id);
-      navigate(`/server/${guild.id}/overview`);
+      navigate(setupUrl(guild.id, task));
       return;
     }
     navigate(`/server/${guild.id}`);
@@ -95,10 +98,9 @@ export const GuildSelectPage: React.FC = () => {
         <section className="servers-hero">
           <div className="servers-hero__copy">
             <p className="servers-kicker">Community constellation</p>
-            <h1>Your servers, aligned by access.</h1>
+            <h1>{task ? taskTitle(task) : 'Choose a server'}</h1>
             <p>
-              Open configuration where you manage the community, or visit its
-              member station to follow activity, standings, and shared AI fuel.
+              Choose a server you manage to continue setup. Member access lets you see your progress and community activity.
             </p>
           </div>
 

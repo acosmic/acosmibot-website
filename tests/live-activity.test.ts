@@ -35,6 +35,6 @@ test('mobile activity details stay viewport-bound with a reachable close control
   assert.match(styles, /\.live-detail__backdrop \{ position: fixed; inset: 0; z-index: 1000;/);
   assert.match(styles, /height: min\(82dvh, 680px\)/);
   assert.match(styles, /\.live-detail header \{ position: sticky;/);
-  assert.match(source, /document\.body\.style\.overflow = 'hidden'/);
+  assert.match(source, /document\.body\.style\.overflow = sheetQuery\.matches \? 'hidden' : previousBodyOverflow/);
   assert.match(source, /aria-label="Close activity diagnostics"/);
 });

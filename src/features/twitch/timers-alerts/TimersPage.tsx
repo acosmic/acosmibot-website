@@ -137,7 +137,7 @@ export const TimersPage: React.FC<SectionProps> = ({ channelId, role }) => {
   const settings = useSectionSettings<TimersSettings>(channelId, 'timers');
 
   const timers = timersQuery.data?.items ?? [];
-  const groups = groupsQuery.data?.items ?? [];
+  const groups = useMemo(() => groupsQuery.data?.items ?? [], [groupsQuery.data?.items]);
   const groupName = useMemo(() => new Map(groups.map((group) => [group.id, group.name])), [groups]);
 
   const [tab, setTab] = useState<'timers' | 'groups'>('timers');

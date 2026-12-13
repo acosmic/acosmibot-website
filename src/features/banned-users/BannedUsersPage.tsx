@@ -1,3 +1,4 @@
+import { Guide, step, toggle, choice } from '@/features/setup/Guide';
 import React from 'react';
 import { useParams } from 'react-router-dom';
 import { useBannedUsersConfig } from './useBannedUsersConfig';
@@ -39,6 +40,14 @@ export const BannedUsersPage: React.FC = () => {
         <p>Prevent specific members from using any acosmibot feature in this server.</p>
       </div>
 
+      <Guide name="Bot restrictions" action="Review access" finish="Save restrictions" busy={isSaving} unchanged={!isDirty}
+        onApply={() => save(form)} state={form.enabled ? 'On' : 'Off'}
+        steps={[
+          step('Who should be restricted?', 'This blocks access to the bot in this server. Members keep their Discord access.',form.users.map(displayName).join(', ')||'No members',<><MemberSearchInput guildId={guildId!} onSelect={handleSelectMember} excludeUserIds={form.users.map(u=>u.user_id)}/>{form.users.map(u=><button type="button" key={u.user_id} onClick={()=>handleUnban(u.user_id)}>Remove {displayName(u)}</button>)}</>),
+          step('How should the bot respond?', 'The same response applies to everyone on this list. Review custom text in the full settings.',form.response_mode,choice(form.response_mode,response_mode=>setForm({response_mode}),[['ignore','Ignore silently'],['dm','Private message'],['channel','Public reply']])),
+          toggle('Enforce the restriction list?', 'Pausing gives everyone on this list access again.',form.enabled,enabled=>setForm({enabled})),
+        ]}
+      />
       <FeatureToggle
         enabled={form.enabled}
         onChange={(v) => setForm({ enabled: v })}

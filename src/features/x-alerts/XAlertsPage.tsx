@@ -1,3 +1,4 @@
+import { Guide, step, toggle, RoleNames, destination } from '@/features/setup/Guide';
 import React, { useMemo, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import {
@@ -115,7 +116,7 @@ export const XAlertsPage: React.FC = () => {
                 {form.accounts.length} saved account{form.accounts.length === 1 ? '' : 's'} retained for this server.
               </p>
             )}
-            <Link to={upgradePath(guildId)} className="btn primary">
+            <Link to={upgradePath(guildId)+"&task=x-alerts"} className="btn primary">
               {form.accounts.length > 0 ? 'Upgrade to restore all' : 'Compare plans'} <ArrowRight aria-hidden="true" />
             </Link>
           </div>
@@ -216,6 +217,17 @@ export const XAlertsPage: React.FC = () => {
         <p>Route original posts and quote posts from X (formerly Twitter) into Discord.</p>
       </header>
 
+      <Guide name="X posts" action="Set up alerts" state={form.enabled?'On':'Off'} busy={query.isSaving||isValidating} unchanged={!isDirty}
+        issue={validationMessage} finish="Save alerts" onApply={()=>query.save(normalizePriorities(form))}
+        steps={[
+          step('Which accounts?', 'Original and quote posts only. Use the editor below to change account priority.', form.accounts.map(a=>'@'+a.username).join(', '),
+            <><label>Username<input value={username} onChange={e=>setUsername(e.target.value)}/></label><button type="button" disabled={isValidating||!username.trim()} onClick={()=>void addAccount()}>Verify and add</button>
+            {validationError&&<p role="alert">{validationError}</p>}{form.accounts.map(a=><p key={a.username}>@{a.username}</p>)}</>,
+            username.trim()||!form.accounts.length?'Verify an account before continuing.':undefined),
+          destination(guildId,form.channel_id,channel_id=>setForm({channel_id})),
+          step('Notify a role?', 'Choose no role to keep notifications quiet.',<RoleNames ids={form.mention_role_id?[form.mention_role_id]:[]}/>,<RoleSelect guildId={guildId} value={form.mention_role_id} onChange={mention_role_id=>setForm({mention_role_id})} placeholder="No mention"/>),
+          toggle('Enable post delivery?', 'New posts may take a few minutes to appear.',form.enabled,enabled=>setForm({enabled})),
+        ]}/>
       <FeatureToggle
         label="X post delivery"
         enabled={form.enabled}

@@ -11,6 +11,7 @@ interface RoleMultiSelectProps {
   disabled?: boolean;
   /** Streaming has a separate @everyone checkbox. */
   excludeEveryone?: boolean;
+  assignableOnly?: boolean;
 }
 
 export const RoleMultiSelect: React.FC<RoleMultiSelectProps> = ({
@@ -21,9 +22,10 @@ export const RoleMultiSelect: React.FC<RoleMultiSelectProps> = ({
   placeholder = 'No roles selected — choose from the list below',
   disabled = false,
   excludeEveryone = false,
+  assignableOnly = false,
 }) => {
   const { data: allRoles, isLoading } = useGuildRoles(guildId);
-  const roles = allRoles?.filter(role => !excludeEveryone || role.id !== guildId);
+  const roles = allRoles?.filter(role => (!excludeEveryone || role.id !== guildId) && (!assignableOnly || (!role.managed && role.id !== guildId)));
 
   const toggleRole = (roleId: string) => {
     if (disabled) return;

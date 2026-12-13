@@ -231,7 +231,7 @@ test('non-alert envelopes and hostile data never produce cards', () => {
   assert.equal(describeAlert(null), null);
   const card = describeAlert(env('activity.follow', { display_name: '‮evil\u0000'.repeat(20) }));
   assert.ok(card!.name.length <= 40);
-  assert.equal(/[\u0000‮]/.test(card!.name), false);
+  assert.ok(!card!.name.includes('\u0000') && !card!.name.includes('\u202e'));
   assert.equal(describeAlert(env('activity.cheer', { display_name: 'a', bits: -5 }))!.detail, '0 bits');
   assert.equal(describeAlert(env('activity.follow', { display_name: { evil: true } }))!.name, 'Someone');
 });

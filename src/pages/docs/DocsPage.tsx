@@ -6,6 +6,8 @@
  * Color and material: Observatory Void, opaque blue-black panels, quiet cyan selection, and warm status accents.
  * Differentiation and response: article headings become navigable signals; wide screens gain a third rail while mobile keeps one clear reading column and a contents drawer.
  */
+import { TaskLink } from '@/features/setup/Discovery';
+import { taskFrom } from '@/features/setup/tasks';
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { Link, useParams, useNavigate } from 'react-router-dom';
 import {
@@ -121,6 +123,7 @@ const makeSectionId = (label: string, index: number) => {
 
 export const DocsPage: React.FC = () => {
   const { page = 'introduction' } = useParams<{ page: string }>();
+  const task = taskFrom(['slots','mines','keno','blackjack','heist','deathroll','event-horizon','good-deeds','coinflip'].includes(page) ? 'games' : page);
   const navigate = useNavigate();
 
   const [html, setHtml]           = useState('');
@@ -408,6 +411,7 @@ export const DocsPage: React.FC = () => {
       <main className="docs-content" ref={contentScrollerRef}>
         <div className="docs-stage">
           <article className="docs-content-inner" ref={contentRef}>
+            {task && <TaskLink task={task} />}
             <div className="docs-reading-meta" aria-label="Current documentation location">
               <span>Documentation</span>
               <i aria-hidden="true" />

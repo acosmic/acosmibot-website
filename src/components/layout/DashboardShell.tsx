@@ -106,7 +106,7 @@ export const DashboardShell: React.FC = () => {
           <span />
           <span />
         </div>
-        <Outlet />
+        <Outlet key={guildId} />
       </main>
     </div>
   );

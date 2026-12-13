@@ -35,7 +35,7 @@ export const groupTools = (available: AiToolName[]) => {
     .filter(group => group.tools.length > 0);
 };
 
-const AiToolSwitches: React.FC<{
+export const AiToolSwitches: React.FC<{
   form: AiConfig;
   setForm: (changes: Partial<AiConfig>) => void;
   available: AiToolName[];
@@ -74,11 +74,12 @@ const AiToolSwitches: React.FC<{
 type ChannelScopeForm = Pick<AiConfig, 'channel_mode' | 'allowed_channels' | 'excluded_channels'>;
 
 /** Where AI chat replies. Available on every plan (2026-11-11). */
-const AiChannelScopeSection: React.FC<{
+export const AiChannelScopeSection: React.FC<{
+  expanded?: boolean;
   form: ChannelScopeForm;
   setForm: (changes: Partial<AiConfig>) => void;
   textChannels: { id: string; name: string }[];
-}> = ({ form, setForm, textChannels }) => {
+}> = ({ form, setForm, textChannels, expanded = false }) => {
   const toggleChannel = (channelId: string, listKey: 'excluded_channels' | 'allowed_channels') => {
     const current = form[listKey] || [];
     const next = current.includes(channelId)
@@ -88,9 +89,9 @@ const AiChannelScopeSection: React.FC<{
   };
 
   return (
-    <CollapsibleSection title="Channel Restrictions" defaultOpen={false}>
+    <CollapsibleSection title="Channel Restrictions" defaultOpen={expanded}>
       <label className="form-label mb-2 d-block">Channel Mode</label>
-      <div className="d-flex gap-3 mb-3">
+      <div className="d-flex flex-wrap gap-3 mb-3">
         {(['all', 'exclude', 'specific'] as const).map(mode => (
           <label key={mode} style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer' }}>
             <input
@@ -177,14 +178,6 @@ export const BehaviorTab: React.FC<BehaviorTabProps> = ({ form, setForm, textCha
   if (locked) {
     return (
       <>
-        <section className="ai-locked-note" aria-label="Ambient chat">
-          <Lock size={16} aria-hidden="true" />
-          <p>
-            <strong>Ambient chat needs Pro or Max.</strong> With it, Acosmibot sometimes joins a conversation on its own,
-            without being mentioned. <Link to={upgradePath(guildId)}>Unlock with Pro</Link>
-          </p>
-        </section>
-
         <CollapsibleSection title="AI Tools" defaultOpen={true}>
           <p className="ai-control-intro">
             Your plan includes a monthly allowance for each of these tools. Switch a tool off and the AI will not use it
@@ -194,6 +187,15 @@ export const BehaviorTab: React.FC<BehaviorTabProps> = ({ form, setForm, textCha
         </CollapsibleSection>
 
         <AiChannelScopeSection form={form} setForm={setForm} textChannels={textChannels} />
+
+        <section className="ai-locked-note" aria-label="Ambient chat">
+          <Lock size={16} aria-hidden="true" />
+          <p>
+            <strong>Ambient chat needs Pro or Max.</strong> With it, Acosmibot sometimes joins a conversation on its own,
+            without being mentioned. <Link to={upgradePath(guildId)+"&task=ai"}>Unlock with Pro</Link>
+          </p>
+        </section>
+
       </>
     );
   }

@@ -1,3 +1,4 @@
+import { Guide, step, toggle, destination } from '@/features/setup/Guide';
 import React from 'react';
 import { useParams } from 'react-router-dom';
 import { useModerationConfig } from './useModerationConfig';
@@ -29,18 +30,18 @@ export const ModerationPage: React.FC = () => {
 
   const updateEvent = (category: string, eventName: string | null, updates: { enabled?: boolean; channel_id?: string | null; ignored_channel_ids?: string[] }) => {
     const newEvents = { ...form.events };
-    
+
     if (category === 'on_audit_log_entry') {
-      if (!newEvents.on_audit_log_entry) newEvents.on_audit_log_entry = {};
-      newEvents.on_audit_log_entry[eventName!] = { 
-        ...newEvents.on_audit_log_entry[eventName!], 
-        ...updates 
+      newEvents.on_audit_log_entry = { ...newEvents.on_audit_log_entry };
+      newEvents.on_audit_log_entry[eventName!] = {
+        ...newEvents.on_audit_log_entry[eventName!],
+        ...updates
       };
     } else if (category === 'on_member_update') {
-      if (!newEvents.on_member_update) newEvents.on_member_update = {};
-      newEvents.on_member_update[eventName!] = { 
-        ...newEvents.on_member_update[eventName!], 
-        ...updates 
+      newEvents.on_member_update = { ...newEvents.on_member_update };
+      newEvents.on_member_update[eventName!] = {
+        ...newEvents.on_member_update[eventName!],
+        ...updates
       };
     } else {
       const cat = category as keyof typeof form.events;
@@ -58,9 +59,17 @@ export const ModerationPage: React.FC = () => {
         <p>Monitor and manage your community effectively.</p>
       </div>
 
-      <FeatureToggle 
-        enabled={form.enabled} 
-        onChange={(v) => setForm({ enabled: v })} 
+      <Guide name="Moderation logs" action="Set up" finish="Save settings" busy={isSaving} unchanged={!isDirty}
+        onApply={() => save(form)} state={form.enabled ? 'On' : 'Off'}
+        steps={[
+          destination(guildId!,form.mod_log_channel_id,mod_log_channel_id=>setForm({mod_log_channel_id}),'Which staff channel should hold logs?','Choose a private channel',true,'These events can expose private information. Verify staff-only access in Discord first.'),
+          step('Which events should be logged?', 'Existing channel overrides and message monitoring settings stay in place.', ['ban','unban','kick','mute'].filter(k=>form.events.on_audit_log_entry?.[k]?.enabled).join(', ')||'None',<div className="guide-choices">{['ban','unban','kick','mute'].map(k=><button type="button" key={k} aria-pressed={!!form.events.on_audit_log_entry?.[k]?.enabled} onClick={()=>updateEvent('on_audit_log_entry',k,{enabled:!form.events.on_audit_log_entry?.[k]?.enabled})}>{k} · {form.events.on_audit_log_entry?.[k]?.enabled?'On':'Off'}</button>)}</div>),
+          toggle('Turn on logging?', 'This applies to all selected events, including existing message monitoring rules.',form.enabled,enabled=>setForm({enabled})),
+        ]}
+      />
+      <FeatureToggle
+        enabled={form.enabled}
+        onChange={(v) => setForm({ enabled: v })}
         description="Enable moderation logging and automated monitoring."
       />
 
@@ -92,9 +101,9 @@ export const ModerationPage: React.FC = () => {
                 <div className="d-flex justify-content-between align-items-center mb-3">
                   <label className="fw-bold text-capitalize" htmlFor={switchId}>{event} Logs</label>
                   <div className="form-check form-switch">
-                    <input 
+                    <input
                       id={switchId}
-                      type="checkbox" 
+                      type="checkbox"
                       role="switch"
                       className="form-check-input"
                       checked={form.events.on_audit_log_entry?.[event]?.enabled || false}
@@ -125,9 +134,9 @@ export const ModerationPage: React.FC = () => {
                 <div className="d-flex justify-content-between align-items-center mb-3">
                   <label className="fw-bold" htmlFor={switchId}>{event.replace(/_/g, ' ').replace('on ', '').toUpperCase()}</label>
                   <div className="form-check form-switch">
-                    <input 
+                    <input
                       id={switchId}
-                      type="checkbox" 
+                      type="checkbox"
                       role="switch"
                       className="form-check-input"
                       checked={(form.events as any)[event]?.enabled || false}

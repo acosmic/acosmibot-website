@@ -82,7 +82,7 @@ export const EmbedsListPage: React.FC = () => {
           <button
             className="btn primary"
             disabled={stats ? !stats.can_create_more : false}
-            onClick={() => navigate(`/server/${guildId}/embeds/new`)}
+            onClick={() => navigate(`/server/${guildId}/embeds/new?setup=1`)}
           >
             <Plus size={16} style={{ verticalAlign: '-0.15em' }} /> Create Embed
           </button>

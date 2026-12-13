@@ -33,7 +33,6 @@ import {
   reauthDetail,
   summaryKey,
   tk,
-  twitchErrorMessage,
   twitchRetry,
   useChannel,
   useChannelMutation,

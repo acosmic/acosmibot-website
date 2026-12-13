@@ -1,3 +1,4 @@
+import { Guide, step, toggle, destination } from '@/features/setup/Guide';
 /**
  * THESIS: Analytics is a weekly operating brief, not a wall of disconnected rankings.
  * OWN-WORLD: One graphite ledger, cyan range controls, ranked signal rows, and literal health states.
@@ -5,6 +6,8 @@
  * FIRST VIEWPORT: Plus entitlement and range sit above a configurable recap workflow, followed by one activity pulse.
  * FORM: Local extension of the established Server Control Matrix; operational ledger composition.
  */
+import { recapSelection } from '@/features/setup/tasks';
+import { useSearchParams } from 'react-router-dom';
 import React, { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
@@ -144,6 +147,24 @@ const EmptySignal: React.FC<{ children: React.ReactNode }> = ({ children }) => (
   <p className="analytics-empty">{children}</p>
 );
 
+function SampleRecap({guildId}:{guildId:string}){
+  const [params] = useSearchParams();
+  const previous = recapSelection(params.get('sections'));
+  const [included, setIncluded] = useState<string[]>(previous.length ? previous : ['commands','reactions','channels']);
+  const samples = ['Most used command · /rank', '328 reactions', 'Busiest channel · #game-night', '12 new members', '42 AI replies', '17 link previews'];
+  return <div className="setup-box"><strong>Try a sample recap</strong>
+    <p>Example data only. Choose the sections you’d like to read.</p>
+    {RECAP_SECTIONS.map(({key,label})=><label className="d-block py-2" key={key}>
+      <input type="checkbox" checked={included.includes(key)} onChange={e=>setIncluded(e.target.checked?[...included,key]:included.filter(k=>k!==key))}/> {label}
+    </label>)}
+    <div className="guide-preview" aria-live="polite"><small>Sample · #weekly</small>
+      {RECAP_SECTIONS.map(({key},i)=>included.includes(key)&&<div key={key}>{samples[i]}</div>)}
+      {!included.length&&'Choose at least one section above.'}
+    </div>
+    <Link to={upgradePath(guildId)+'&task=analytics&sections='+RECAP_SECTIONS.filter(s=>included.includes(s.key)).map(s=>s.key).join(',')}>Compare plans with this selection</Link>
+  </div>;
+}
+
 const AnalyticsUpgrade: React.FC<{ guildId: string; tier: string }> = ({ guildId, tier }) => (
   <section className="analytics-upgrade" aria-labelledby="analytics-upgrade-title">
     <div className="analytics-upgrade__signal" aria-hidden="true">
@@ -154,7 +175,7 @@ const AnalyticsUpgrade: React.FC<{ guildId: string; tier: string }> = ({ guildId
       <div className="analytics-upgrade__heading">
         <div>
           <span className="analytics-upgrade__kicker">Community intelligence</span>
-          <h2 id="analytics-upgrade-title">Turn server activity into a weekly operating brief.</h2>
+          <h2 id="analytics-upgrade-title">See what members did this week.</h2>
         </div>
         <span className="analytics-upgrade__tier">{titleCase(tier)} plan</span>
       </div>
@@ -162,13 +183,14 @@ const AnalyticsUpgrade: React.FC<{ guildId: string; tier: string }> = ({ guildId
         Plus unlocks the full analytics workspace and scheduled Discord recaps. Aggregate history
         continues collecting while access is paused, so an upgrade starts with real server context.
       </p>
+      <SampleRecap guildId={guildId}/>
       <ul className="analytics-upgrade__features" aria-label="Plus analytics features">
         <li><CalendarDays aria-hidden="true" /><span><strong>7, 30, and 90-day views</strong> across activity and growth</span></li>
         <li><Clock3 aria-hidden="true" /><span><strong>Local recap scheduling</strong> with day, time, and timezone controls</span></li>
         <li><Link2 aria-hidden="true" /><span><strong>Better Social Embeds reporting</strong> by network and delivery health</span></li>
         <li><ShieldCheck aria-hidden="true" /><span><strong>Privacy-safe AI counts</strong> without model, token, or spend telemetry</span></li>
       </ul>
-      <Link to={upgradePath(guildId)} className="btn primary">
+      <Link to={upgradePath(guildId)+"&task=analytics"} className="btn primary">
         View Plus plans <ArrowRight aria-hidden="true" />
       </Link>
     </div>
@@ -177,6 +199,8 @@ const AnalyticsUpgrade: React.FC<{ guildId: string; tier: string }> = ({ guildId
 
 export const GuildAnalyticsPage: React.FC = () => {
   const { guildId } = useParams<{ guildId: string }>();
+  const [params] = useSearchParams();
+  const requested = recapSelection(params.get('sections'));
   const guild = useGuildStore((state) => state.guilds.find((item) => item.id === guildId));
   const tier = getGuildTier(guild);
   const hasAnalyticsAccess = hasGuildAnalyticsAccess(tier);
@@ -318,6 +342,27 @@ export const GuildAnalyticsPage: React.FC = () => {
         </div>
       </div>
 
+      {recapForm && <Guide name="Weekly recap" state={recapForm.enabled?'Scheduled':'Off'} busy={isSaving} unchanged={!recapDirty}
+        issue={recapValidation} finish={recapForm.enabled?'Schedule recap':'Pause recap'} onApply={()=>saveRecap(recapForm)}
+        note="This saves your schedule. The bot posts at the next scheduled time when enabled."
+        steps={[
+          toggle('Share a weekly recap?', 'Summarize activity in one Discord post each week.',recapForm.enabled,enabled=>setRecapForm({enabled})),
+          ...(recapForm.enabled?[
+            destination(guildId!,recapForm.channel_id,channel_id=>setRecapForm({channel_id})),
+            step('When should it arrive?', 'Use the local time of the timezone you choose.',WEEKDAYS[recapForm.weekday]+' · '+recapForm.post_time+' · '+recapForm.timezone,
+              <><label>Day<select value={recapForm.weekday} onChange={e=>setRecapForm({weekday:Number(e.target.value)})}>{WEEKDAYS.map((day,i)=><option value={i} key={day}>{day}</option>)}</select></label>
+              <label>Local time<input type="time" value={recapForm.post_time} onChange={e=>setRecapForm({post_time:e.target.value})}/></label>
+              <label htmlFor="guide-timezone">Timezone</label><TimezoneSelect id="guide-timezone" value={recapForm.timezone} onChange={timezone=>setRecapForm({timezone})}/></>,
+              !recapForm.post_time?'Choose a local time.':undefined),
+            step('What should it include?', 'Pick the details members should see in that channel.',
+              RECAP_SECTIONS.filter(s=>recapForm.sections[s.key]).map(s=>s.label).join(', '),
+              <>{requested.length>0&&<button type="button" onClick={()=>{
+                const sections = {...recapForm.sections};
+                for(const {key} of RECAP_SECTIONS)sections[key]=requested.includes(key);
+                setRecapForm({sections});
+              }}>Use my sample selections</button>}{RECAP_SECTIONS.map(({key,label})=><label key={key}><input type="checkbox" checked={recapForm.sections[key]} onChange={e=>setRecapSection(key,e.target.checked)}/> {label}</label>)}</>,recapValidation)
+          ]:[]),
+        ]}/>}
       {recapForm && (
         <section className="analytics-recap" aria-labelledby="weekly-recap-heading">
           <FeatureToggle

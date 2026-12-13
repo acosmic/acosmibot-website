@@ -10,6 +10,7 @@ export type AppEnvironment = 'production' | 'staging' | 'test' | 'development';
 
 export interface RuntimeConfig {
   environment: AppEnvironment;
+  guidedSetup?: boolean;
   siteOrigin?: string;
   apiBaseUrl?: string;
   originBaseUrl?: string;
@@ -41,6 +42,13 @@ const cleanUrl = (value: string | undefined): string | undefined => {
   const trimmed = value?.trim();
   return trimmed ? trimmed.replace(/\/$/, '') : undefined;
 };
+
+// The isolated build enables guides by default. Operators can switch the
+// entry points off in runtime config without losing any direct editors.
+export function guidedSetupEnabled() {
+  const config = readConfig();
+  return config.guidedSetup ?? (config.environment === 'test' || config.environment === 'staging' || import.meta.env.DEV);
+}
 
 export const getRuntimeConfig = (): RuntimeConfig => readConfig();
 

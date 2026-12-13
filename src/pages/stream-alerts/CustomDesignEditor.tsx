@@ -64,8 +64,7 @@ export const CustomDesignEditor: React.FC<{
   const length = design ? designLength(design, assets) : 0;
 
   // A new kind (or a change of length) starts the scrubber in the middle, where the text usually shows.
-  const lengthKey = `${kind}:${length}`;
-  useEffect(() => { setTime(Math.round(length / 2)); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [lengthKey]);
+  useEffect(() => { setTime(Math.round(length / 2)); }, [kind, length]);
   useEffect(() => {
     if (focusLayer === null || focusLayer === undefined || !design?.layers[focusLayer]) return;
     setSelected(design.layers[focusLayer].id);

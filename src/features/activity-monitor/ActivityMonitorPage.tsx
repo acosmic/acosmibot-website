@@ -1,3 +1,4 @@
+import { Guide, step, choice } from '@/features/setup/Guide';
 import React, { useState } from 'react';
 import { useParams } from 'react-router-dom';
 import {
@@ -32,6 +33,8 @@ export const ActivityMonitorPage: React.FC = () => {
   const [editing, setEditing] = useState<ActivityRule | 'new' | null>(null);
   const [deleting, setDeleting] = useState<ActivityRule | null>(null);
 
+  const blank = {name:'', activity_type:'playing', trigger_role_id:'', assigned_role_id:''};
+  const [draft,setDraft] = useState(blank);
   if (isLoading) return <LoadingSpinner />;
   if (!config) return <LoadFailed title="Activity monitoring settings didn't load" />;
 
@@ -44,11 +47,21 @@ export const ActivityMonitorPage: React.FC = () => {
     try {
       await save(next);
       showToast('Configuration saved successfully!', 'success');
+      return true;
     } catch (e) {
       showToast(e instanceof Error ? e.message : 'Failed to save configuration', 'error');
     }
   };
 
+  const roleStep = (key:'assigned_role_id'|'trigger_role_id', title:string, hint:string) => {
+    const options = roles.filter(r=>r.id!==guildId && (key==='trigger_role_id' || (!r.managed&&r.id!==draft.trigger_role_id)));
+    const selected = options.find(r=>r.id===draft[key]);
+    return step(title, hint, selected?.name,
+      <label>Role<select value={draft[key]} onChange={e=>setDraft({...draft,[key]:e.target.value})}>
+        <option value="">Choose role</option>
+        {options.map(r=><option value={r.id} key={r.id}>{r.name}</option>)}
+      </select></label>,selected?undefined:'Choose a role.');
+  };
   const saveRule = (rule: ActivityRule) => {
     const exists = config.rules.some((r) => r.id === rule.id);
     const rules = exists
@@ -65,6 +78,21 @@ export const ActivityMonitorPage: React.FC = () => {
         <p>Automatically assign roles based on member activities (playing, streaming, listening…).</p>
       </div>
 
+      <Guide name="Activity roles" action="Create rule" finish={config.enabled?'Add rule':'Enable monitoring and add rule'} busy={isSaving}
+        note={config.enabled?'This starts a new rule. Role changes from this rule are excluded from moderation logs.':'This also starts any existing enabled rules. New rule changes are excluded from moderation logs.'}
+        onApply={async()=>{
+          const rule={...draft, name:draft.name.trim(), id:crypto.randomUUID(),enabled:true,exclude_from_moderation_log:true};
+          if(await persist({...config,enabled:true,rules:[...config.rules,rule]}))setDraft(blank);
+        }}
+        steps={[
+          step('What should trigger this role?', 'Use a member’s visible Discord activity to assign a role automatically.',
+            draft.name+' · '+ACTIVITY_TYPES.find(t=>t.value===draft.activity_type)?.label,
+            <><label>Rule name<input value={draft.name} onChange={e=>setDraft({...draft,name:e.target.value})}/></label>
+              {choice(draft.activity_type,activity_type=>setDraft({...draft,activity_type}),ACTIVITY_TYPES.map(t=>[t.value,t.label]))}</>,
+            !draft.name.trim()?'Name your rule.':undefined),
+          roleStep('trigger_role_id','Who qualifies?', 'Only members with this role are monitored by this rule.'),
+          roleStep('assigned_role_id','Which role should they get?', 'Choose a different role below Acosmibot’s highest role. Check that Acosmibot has Manage Roles.'),
+        ]}/>
       <FeatureToggle
         enabled={config.enabled}
         onChange={(v) => void persist({ ...config, enabled: v })}

@@ -132,7 +132,7 @@ export const PersonalityTab: React.FC<PersonalityTabProps> = ({ form, setForm, s
 
   const primaryAction = (item: AiPersonality) => {
     if (locked) {
-      return <Link to={upgradePath(guildId)} className="btn primary">Unlock with Pro</Link>;
+      return <Link to={upgradePath(guildId)+"&task=ai"} className="btn primary">Unlock with Pro</Link>;
     }
     if (item.id === form.active_personality_id) {
       return (

@@ -1,3 +1,4 @@
+import { Guide, step, toggle, destination } from '@/features/setup/Guide';
 import React from 'react';
 import { useParams } from 'react-router-dom';
 import { TriangleAlert } from 'lucide-react';
@@ -35,6 +36,14 @@ export const GamesPage: React.FC = () => {
         <p>Enable and configure every game and gambling feature for your server in one place.</p>
       </div>
 
+      <Guide name="Games" action="Choose games" finish="Save settings" busy={isSaving} unchanged={!isDirty}
+        onApply={() => save(form)} state={form.enabled ? 'On' : 'Off'} issue={validationErrors[0]}
+        steps={[
+          step('What can members play?', 'Choose games individually. Review payouts and limits in the full editor. Event Horizon runs separately.', (['slots','heist','good_deeds','blackjack','coinflip','rps','deathroll','mines','keno'] as const).filter(k=>form[k].enabled).join(', ')||'None',
+          <div className="guide-choices">{(['slots','heist','good_deeds','blackjack','coinflip','rps','deathroll','mines','keno'] as const).map(k=><button type="button" key={k} aria-pressed={form[k].enabled} onClick={()=>setForm({[k]:{...form[k],enabled:!form[k].enabled}})}>{k==='rps'?'Rock Paper Scissors':k.replace('_',' ')} · {form[k].enabled?'On':'Off'}</button>)}</div>),
+          toggle('Make selected games available?', 'Turning this off preserves your choices. Event Horizon results and prizes are independent.',form.enabled, enabled=>setForm({enabled})),
+        ]}
+      />
       <FeatureToggle
         label="Games Enabled"
         enabled={form.enabled}
@@ -133,6 +142,11 @@ export const GamesPage: React.FC = () => {
       </div>
 
       {/* Event Horizon is a Discord Activity, not a /games command, so the Games master switch does not gate it. */}
+      <Guide name="Event Horizon results" auto={false} action="Set results channel" finish="Save games" busy={isSaving} issue={validationErrors[0]} unchanged={!isDirty} onApply={()=>save(form)}
+        steps={[
+          toggle('Post daily results?', 'Daily prizes always apply. The Games switch is separate.', form.event_horizon.daily_results_enabled,daily_results_enabled=>setForm({event_horizon:{...form.event_horizon,daily_results_enabled}})),
+          destination(guildId!,form.event_horizon.daily_results_channel_id,daily_results_channel_id=>setForm({event_horizon:{...form.event_horizon,daily_results_channel_id}}),'Where should results go?','Most used launch channel',false),
+        ]}/>
       <CollapsibleSection title="Event Horizon">
         <EventHorizonSection
           guildId={guildId!}

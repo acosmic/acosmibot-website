@@ -307,7 +307,6 @@ import {
   newDesign,
   newLayerId,
   newTextDesign,
-  newTextLayer,
   nextTextTemplate,
   normalizeDesign,
   normalizeField,

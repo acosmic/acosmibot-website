@@ -1,3 +1,4 @@
+import { Guide, step } from '@/features/setup/Guide';
 import React from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { ArrowRight, BarChart3 } from 'lucide-react';
@@ -28,21 +29,14 @@ export const BetterEmbedsPage: React.FC = () => {
         <p>Automatically replace supported social links with versions that embed reliably in Discord.</p>
       </div>
 
-      {hasAnalytics ? (
-        <BetterEmbedsUsagePanel guildId={guildId!} />
-      ) : (
-        <section className="better-embeds-usage better-embeds-usage--locked" aria-labelledby="better-embeds-reporting-title">
-          <BarChart3 aria-hidden="true" />
-          <div>
-            <h2 id="better-embeds-reporting-title">Replacement reporting starts with Plus</h2>
-            <p>Unlock forward-only platform activity, delivery health, and weekly recap reporting. Better Social Embeds themselves remain available on Free.</p>
-          </div>
-          <Link to={upgradePath(guildId)} className="btn">
-            View Plus <ArrowRight aria-hidden="true" />
-          </Link>
-        </section>
-      )}
-
+      <Guide name="Social link previews" action="Choose networks" finish="Save settings" busy={isSaving} unchanged={!isDirty}
+        onApply={() => save(form)}
+        steps={[
+          step('Which links should get a better preview?', 'The original message stays in place. The bot needs Send Messages and Manage Messages to suppress and replace the preview.',
+            (['instagram','twitter','bluesky','tiktok','reddit'] as const).filter(k=>form[k].enabled).join(', ')||'All off',
+            <div className="guide-choices">{(['instagram','twitter','bluesky','tiktok','reddit'] as const).map(k=><button type="button" key={k} aria-pressed={form[k].enabled} onClick={()=>setForm({[k]:{...form[k],enabled:!form[k].enabled}})}>{k==='twitter'?'X':k} · {form[k].enabled?'On':'Off'}</button>)}</div>),
+        ]}
+      />
       <div className="feature-toggle-ledger">
         <p className="dashboard-workflow-section text-secondary mb-0">
           Acosmibot suppresses Discord&apos;s original embed and posts an improved one while keeping the
@@ -105,6 +99,21 @@ export const BetterEmbedsPage: React.FC = () => {
           credits={[{ label: 'vxreddit', href: 'https://vxreddit.com' }]}
         />
       </div>
+
+      {hasAnalytics ? (
+        <BetterEmbedsUsagePanel guildId={guildId!} />
+      ) : (
+        <section className="better-embeds-usage better-embeds-usage--locked" aria-labelledby="better-embeds-reporting-title">
+          <BarChart3 aria-hidden="true" />
+          <div>
+            <h2 id="better-embeds-reporting-title">Replacement reporting starts with Plus</h2>
+            <p>Unlock forward-only platform activity, delivery health, and weekly recap reporting. Better Social Embeds themselves remain available on Free.</p>
+          </div>
+          <Link to={upgradePath(guildId)} className="btn">
+            View Plus <ArrowRight aria-hidden="true" />
+          </Link>
+        </section>
+      )}
 
       <SaveBar
         isDirty={isDirty}

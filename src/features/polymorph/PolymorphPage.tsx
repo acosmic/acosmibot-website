@@ -1,3 +1,4 @@
+import { Guide, step, toggle } from '@/features/setup/Guide';
 import React from 'react';
 import { useParams } from 'react-router-dom';
 import { FeatureToggle, LoadingSpinner, NumberInput, SaveBar, LoadFailed } from '@/components/ui';
@@ -23,6 +24,15 @@ export const PolymorphPage: React.FC = () => {
         <p>Let members spend Acosmicoins to temporarily rename someone.</p>
       </div>
 
+      <Guide name="Temporary nicknames" action="Set up" finish="Save settings" busy={isSaving} unchanged={!isDirty}
+        onApply={() => save({...form, cost:Math.max(0,Math.floor(form.cost||0)), duration_minutes:Math.max(1,Math.floor(form.duration_minutes||1)), mode:form.allow_ai_random_names?'ai_random':'manual'})} state={form.enabled ? 'On' : 'Off'}
+        steps={[
+          toggle('Allow nickname changes?', 'Members spend Acosmicoins when a rename succeeds. The bot needs permission to edit the target nickname.', form.enabled,enabled=>setForm({enabled})),
+          step('What should a rename cost?', 'Use the server currency.', form.cost+' coins', <NumberInput value={form.cost} min={0} onValueChange={v=>updateNumber('cost',v)}/>),
+          step('When should names return?', 'Choose the duration in minutes.', form.duration_minutes+' min', <NumberInput value={form.duration_minutes} min={1} onValueChange={v=>updateNumber('duration_minutes',v)}/>),
+          toggle('Allow AI-generated names?', 'AI suggestions can use recent channel context when the member leaves the name blank.',form.allow_ai_random_names,allow_ai_random_names=>setForm({allow_ai_random_names}),'Allow AI','Typed names only'),
+        ]}
+      />
       <FeatureToggle
         enabled={form.enabled}
         onChange={(v) => setForm({ enabled: v })}

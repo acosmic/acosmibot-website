@@ -1080,6 +1080,7 @@
 }
 
 .nav-section-header {
+  min-height: 44px;
   width: 100%;
   display: flex;
   align-items: center;
@@ -1090,10 +1091,12 @@
   background: transparent;
   color: var(--text-muted);
   cursor: pointer;
-  font: 700 11px/1.4 'SFMono-Regular', Consolas, monospace;
-  letter-spacing: 0.08em;
+  font-size: 14px;
+  font-weight: 650;
+  line-height: 1.4;
+  font-family: inherit;
   text-align: left;
-  text-transform: uppercase;
+  text-transform: none;
 }
 
 .nav-section-header:hover,

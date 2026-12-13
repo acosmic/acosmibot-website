@@ -5,6 +5,7 @@
  * FIRST VIEWPORT: Product promise and two actions lead on the left while a live request-to-result instrument proves the feature on the right.
  * FORM: Persuade-mode extension of the established homepage constellation; one focused subsystem route inside the existing world.
  */
+import { TaskLink } from '@/features/setup/Discovery';
 import React from 'react';
 import { ArrowRight, Bot, Check, Coins, Dices, Network, Orbit, Radio, Sparkles, TrendingUp, type LucideIcon } from 'lucide-react';
 import { Link } from 'react-router-dom';
@@ -52,6 +53,7 @@ export const FeatureLandingPage: React.FC<FeatureLandingPageProps> = ({ slug }) 
               <p className="feature-hero__lede">{feature.description}</p>
               <p className="feature-hero__promise">{feature.promise}</p>
               <div className="feature-hero__actions">
+                <TaskLink task={feature.theme === 'intelligence' ? 'ai' : feature.theme === 'economy' ? 'leveling' : feature.theme} />
                 <a
                   className="feature-action feature-action--primary"
                   href={runtimeInviteUrl() ?? '#'}
