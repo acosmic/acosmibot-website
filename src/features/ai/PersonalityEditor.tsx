@@ -56,7 +56,7 @@ export const PersonalityEditor: React.FC<PersonalityEditorProps> = ({
       <div className="personality-edit-mode__grid">
         <div className="personality-edit-mode__fields">
           <h3 id="personality-edit-heading">Edit {personality.name || 'personality'}</h3>
-          <p className="personality-note">Changes stay on this page until you press Save Changes.</p>
+          <p className="personality-note">Review and save your AI settings to apply these changes.</p>
           {personality.legacy_unstructured && (
             <p className="ai-boundary-note">This saved personality uses an older format. Describe its voice below to update it.</p>
           )}

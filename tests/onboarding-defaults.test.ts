@@ -13,15 +13,14 @@ test('a bot install lands on that server dashboard; plain logins keep the old fl
 });
 
 test('every plan can choose where AI chat replies', async () => {
-  const behavior = await read('src/features/ai/BehaviorTab.tsx');
-  const lockedBranch = behavior.slice(behavior.indexOf('if (locked) {'), behavior.indexOf('const ambientDailyMax'));
-  assert.match(lockedBranch, /<AiChannelScopeSection/);
   const config = await read('src/features/ai/useAiConfig.ts');
   const freePayload = config.slice(config.indexOf('export function basicAiPayload'), config.indexOf('export function advancedAiPayload'));
   for (const field of ['channel_mode', 'allowed_channels', 'excluded_channels']) {
     assert.match(freePayload, new RegExp(`${field}: form\\.${field}`));
   }
   const page = await read('src/features/ai/AiPage.tsx');
+  assert.equal((page.match(/<AiChannelScopeSection/g) ?? []).length, 1);
+  assert.ok(page.indexOf('<AiChannelScopeSection') < page.indexOf('...(!locked'));
   assert.match(page, /locked \? basicAiPayload\(form\)/);
 });
 

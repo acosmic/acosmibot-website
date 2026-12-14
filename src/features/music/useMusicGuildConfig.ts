@@ -31,9 +31,7 @@ export function useMusicGuildConfig(guildId: string) {
         void queryClient.invalidateQueries({ queryKey: ['guild', guildId, 'config-hybrid'] });
       }
     },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['guild', guildId, 'config-hybrid'] });
-    },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['guild', guildId, 'config-hybrid'] }),
   });
 
   const raw = query.data?.data?.settings?.spotify;
@@ -45,7 +43,7 @@ export function useMusicGuildConfig(guildId: string) {
   return {
     data,
     isLoading: query.isLoading,
-    save: mutation.mutate,
+    save: mutation.mutateAsync,
     isSaving: mutation.isPending,
     saveError: mutation.error as Error | null,
   };

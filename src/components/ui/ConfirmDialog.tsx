@@ -89,6 +89,6 @@ export const ConfirmDialog: React.FC<{
         </div>
       </div>
     </div>,
-    document.querySelector('.dashboard-shell') ?? document.body,
+    document.querySelector('dialog.setup-guide[open]') ?? document.querySelector('.dashboard-shell') ?? document.body,
   );
 };

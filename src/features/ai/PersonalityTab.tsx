@@ -16,7 +16,6 @@ import {
 } from './personalitySelection';
 import { PersonalityEditor } from './PersonalityEditor';
 import { PersonalityTryIt } from './PersonalityTryIt';
-import { TakeoverCard } from './TakeoverCard';
 import './personality.css';
 import { upgradePath } from '@/lib/plans';
 
@@ -240,7 +239,7 @@ export const PersonalityTab: React.FC<PersonalityTabProps> = ({ form, setForm, s
           A member’s takeover is running. Your choice goes live when it ends, or end it early above.
         </p>
       )}
-      {!locked && pendingId === item.id && <p className="personality-note">Press Save Changes to put it live.</p>}
+      {!locked && pendingId === item.id && <p className="personality-note">Review and save your AI settings to put it live.</p>}
     </div>
   );
 
@@ -285,7 +284,6 @@ export const PersonalityTab: React.FC<PersonalityTabProps> = ({ form, setForm, s
         ))}
       </section>
 
-      <TakeoverCard form={form} setForm={setForm} chosenName={chosen.name} locked={locked} guildId={guildId} />
 
       {editing ? (
         <PersonalityEditor

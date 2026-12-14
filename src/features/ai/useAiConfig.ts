@@ -353,9 +353,7 @@ export function useAiConfig(guildId: string) {
         void queryClient.invalidateQueries({ queryKey: ['guild', guildId, 'config-hybrid'] });
       }
     },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['guild', guildId, 'config-hybrid'] });
-    },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['guild', guildId, 'config-hybrid'] }),
   });
 
   const raw = query.data?.data?.settings?.ai;
@@ -377,7 +375,7 @@ export function useAiConfig(guildId: string) {
     configured: query.data?.data?.configured_sections?.includes('ai') ?? Object.hasOwn(query.data?.data?.settings ?? {}, 'ai'),
     tier,
     isLoading: query.isLoading,
-    save: mutation.mutate,
+    save: mutation.mutateAsync,
     endEffect: endEffectMutation.mutateAsync,
     isSaving: mutation.isPending,
     saveError: mutation.error as Error | null,

@@ -27,9 +27,7 @@ export function useModerationConfig(guildId: string) {
         void queryClient.invalidateQueries({ queryKey: ['guild', guildId, 'config-hybrid'] });
       }
     },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['guild', guildId, 'config-hybrid'] });
-    },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['guild', guildId, 'config-hybrid'] }),
   });
 
   const raw = query.data?.data?.settings?.moderation;
@@ -44,7 +42,7 @@ export function useModerationConfig(guildId: string) {
     isFetching: query.isFetching,
     error: query.error as Error | null,
     refetch: query.refetch,
-    save: mutation.mutate,
+    save: mutation.mutateAsync,
     isSaving: mutation.isPending,
     saveError: mutation.error as Error | null,
   };

@@ -2,10 +2,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { activityMonitorApi, type ActivityMonitorConfig } from '@/api/activityMonitor';
 
 
-/**
- * Activity-monitor config with auto-save semantics (the legacy page saved on
- * every toggle/rule change rather than using a SaveBar).
- */
+/** Save the full set of rules after review. */
 export function useActivityMonitorConfig(guildId: string) {
   const queryClient = useQueryClient();
   const queryKey = ['guild', guildId, 'activity-monitor'];

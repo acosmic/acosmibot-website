@@ -43,16 +43,12 @@ export function useJailConfig(guildId: string) {
         void queryClient.invalidateQueries({ queryKey: ['guild', guildId, 'config-hybrid'] });
       }
     },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['guild', guildId, 'config-hybrid'] });
-    },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['guild', guildId, 'config-hybrid'] }),
   });
 
   const setupMutation = useMutation({
     mutationFn: (setup: JailSetupRequest) => configApi.setupJail(guildId, setup),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['guild', guildId, 'config-hybrid'] });
-    },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['guild', guildId, 'config-hybrid'] }),
   });
 
   const raw = query.data?.data?.settings?.jail;
@@ -70,10 +66,10 @@ export function useJailConfig(guildId: string) {
     emojis: (query.data?.data?.available_emojis ?? []) as JailEmoji[],
     isLoading: query.isLoading,
     loadError: query.error as Error | null,
-    save: mutation.mutate,
+    save: mutation.mutateAsync,
     isSaving: mutation.isPending,
     saveError: mutation.error as Error | null,
-    setup: setupMutation.mutate,
+    setup: setupMutation.mutateAsync,
     isSettingUp: setupMutation.isPending,
     setupError: setupMutation.error as Error | null,
   };

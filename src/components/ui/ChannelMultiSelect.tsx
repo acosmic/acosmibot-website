@@ -230,7 +230,7 @@ export const ChannelMultiSelect: React.FC<ChannelMultiSelectProps> = ({
             </button>
           );})}
         </div>,
-        document.body
+        containerRef.current?.closest('dialog') ?? document.body
       )}
     </div>
   );

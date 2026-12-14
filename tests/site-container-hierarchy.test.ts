@@ -40,7 +40,7 @@ const [
 
 test('configuration workflows use one perimeter or an open section instead of stacked cards', () => {
   for (const source of [activityMonitor, betterEmbeds, goodDeeds, heist, giveaway, polymorph]) {
-    assert.match(source, /dashboard-(?:workflow-ledger|workflow-section|open-section)|feature-toggle-ledger/);
+    assert.match(source, /dashboard-(?:workflow-ledger|workflow-section|open-section)|feature-toggle-ledger|<Guide\b/);
   }
 
   assert.doesNotMatch(goodDeeds, /className="card/);
@@ -66,7 +66,8 @@ test('streaming uses the shared social roster instead of nested record cards', (
 
 test('builders keep preview artifacts bordered while their editors use open or tonal groups', () => {
   assert.match(embedBuilder, /<div className="card p-4">/);
-  assert.match(embedBuilder, /dashboard-open-section/);
+  assert.match(embedBuilder, /<Guide\b[\s\S]*?livePreview/);
+  assert.match(reactionRoleBuilder, /<Guide\b[\s\S]*?livePreview/);
   assert.match(embedBuilder, /nested-control-group/);
 
   assert.match(reactionRoleBuilder, /<div className="card p-4">/);

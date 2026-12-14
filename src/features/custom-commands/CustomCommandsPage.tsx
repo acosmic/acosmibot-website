@@ -1,3 +1,4 @@
+import { useSnapshotDirty } from '@/hooks/useSnapshotDirty';
 import { Guide, step, choice } from '@/features/setup/Guide';
 import { SavedFeaturePlan, SavedFeatureToggle } from '@/components/ui/SavedFeaturePlan';
 import React, { useState, useRef } from 'react';
@@ -111,8 +112,19 @@ function buildPayload(form: FormState): CommandPayload {
 
 export const CustomCommandsPage: React.FC = () => {
   const { guildId } = useParams<{ guildId: string }>();
-  const { commands, maxCommands, stats, setActive, isSelecting, isLoading, addCommand, isAdding, updateCommand, isUpdating, deleteCommand } =
-    useCustomCommands(guildId!);
+  const {
+    commands,
+    maxCommands,
+    stats,
+    setActive,
+    isSelecting,
+    isLoading,
+    addCommand,
+    isAdding,
+    updateCommand,
+    isUpdating,
+    deleteCommand,
+  } = useCustomCommands(guildId!);
   const { data: guildRoles = [] } = useGuildRoles(guildId!);
 
   const [form, setForm] = useState<FormState>(emptyForm());
@@ -121,8 +133,8 @@ export const CustomCommandsPage: React.FC = () => {
   const [explicitForm, setShowForm] = useState<boolean>();
   const showForm = explicitForm ?? (params.get('setup') === '1' && !commands.length);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
-  const formRef = useRef<HTMLDivElement>(null);
 
+  const dirty = useSnapshotDirty(JSON.stringify(form), showForm, showForm ? (editingId ?? 'new') : 'closed');
   if (isLoading) return <LoadingSpinner />;
 
   const isSaving = isAdding || isUpdating;
@@ -135,14 +147,12 @@ export const CustomCommandsPage: React.FC = () => {
     setEditingId(null);
     setForm(emptyForm());
     setShowForm(true);
-    setTimeout(() => formRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50);
   };
 
   const openEdit = (cmd: CustomCommand) => {
     setEditingId(cmd.id);
     setForm(formFromCommand(cmd));
     setShowForm(true);
-    setTimeout(() => formRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50);
   };
 
   const closeForm = () => {
@@ -150,17 +160,15 @@ export const CustomCommandsPage: React.FC = () => {
     setEditingId(null);
   };
 
-  const set = (key: keyof FormState, value: string) => setForm(f => ({ ...f, [key]: value }));
+  const set = (key: keyof FormState, value: string) => setForm((f) => ({ ...f, [key]: value }));
 
   const setAllowedRoles = (allowedRoleIds: string[]) => {
-    setForm(f => ({ ...f, allowed_role_ids: allowedRoleIds }));
+    setForm((f) => ({ ...f, allowed_role_ids: allowedRoleIds }));
   };
 
   const accessLabel = (roleIds: string[] | undefined) => {
     if (!roleIds?.length) return 'Everyone';
-    return roleIds
-      .map(id => `@${guildRoles.find(role => role.id === id)?.name || 'Unknown role'}`)
-      .join(', ');
+    return roleIds.map((id) => `@${guildRoles.find((role) => role.id === id)?.name || 'Unknown role'}`).join(', ');
   };
 
   const insertVariable = (variable: string) => {
@@ -178,33 +186,31 @@ export const CustomCommandsPage: React.FC = () => {
 
   const validate = (): string | null => {
     if (!form.command.trim()) return 'Command name is required.';
-    if (!/^[a-zA-Z0-9_-]+$/.test(form.command.trim())) return 'Command name can only contain letters, numbers, hyphens, and underscores.';
+    if (!/^[a-zA-Z0-9_-]+$/.test(form.command.trim()))
+      return 'Command name can only contain letters, numbers, hyphens, and underscores.';
     if (!form.description.trim()) return 'Description is required.';
     if (form.description.trim().length > 100) return 'Description must be 100 characters or less.';
     if (form.response_type === 'text' && !form.response_text.trim()) return 'Response text is required.';
-    if (form.response_type === 'embed' && !form.embed_title.trim() && !form.embed_description.trim()) return 'Embed must have at least a title or description.';
+    if (form.response_type === 'embed' && !form.embed_title.trim() && !form.embed_description.trim())
+      return 'Embed must have at least a title or description.';
     for (const [label, value] of [
       ['Input auto-delete timer', form.auto_delete_input_seconds],
       ['Output auto-delete timer', form.auto_delete_output_seconds],
     ] as const) {
       if (!/^\d+$/.test(value)) return `${label} must be a whole number of seconds.`;
       const seconds = Number(value);
-      if (seconds < 0 || seconds > MAX_AUTO_DELETE_SECONDS) return `${label} must be between 0 and ${MAX_AUTO_DELETE_SECONDS} seconds (5 minutes).`;
+      if (seconds < 0 || seconds > MAX_AUTO_DELETE_SECONDS)
+        return `${label} must be between 0 and ${MAX_AUTO_DELETE_SECONDS} seconds (5 minutes).`;
     }
     return null;
   };
 
-  const handleSave = () => {
-    const err = validate();
-    if (err) { alert(err); return; }
+  const handleSave = async () => {
     const payload = buildPayload(form);
-    if (editingId) {
-      updateCommand({ commandId: editingId, data: payload }, { onSuccess: closeForm });
-    } else {
-      addCommand(payload, { onSuccess: closeForm });
-    }
+    if (editingId) await updateCommand({ commandId: editingId, data: payload });
+    else await addCommand(payload);
+    closeForm();
   };
-
   // ── render ──────────────────────────────────────────────────────────────────
 
   return (
@@ -215,277 +221,334 @@ export const CustomCommandsPage: React.FC = () => {
           <h1>Custom Commands</h1>
           <p>Create server-specific commands and automated responses.</p>
         </div>
-        <button
-          className="btn primary py-2 px-4"
-          onClick={formVisible && !editingId ? closeForm : openCreate}
-          disabled={atLimit}
-        >
-          {formVisible && !editingId ? 'Cancel' : 'Add Command'}
+        <button className="btn primary py-2 px-4" onClick={openCreate} disabled={atLimit || formVisible}>
+          Add Command
         </button>
       </div>
 
-      {stats && <SavedFeaturePlan task="custom-commands" guildId={guildId!} saved={commands.length} stats={stats} noun="commands" />}
+      {stats && (
+        <SavedFeaturePlan
+          task="custom-commands"
+          guildId={guildId!}
+          saved={commands.length}
+          stats={stats}
+          noun="commands"
+        />
+      )}
 
       {/* Create / Edit form */}
       {formVisible && (
-        <div ref={formRef} className="card p-4 mb-4 border-primary fade-in">
-          <Guide key={editingId??'new'} name="Command builder" auto={!editingId} action="Guide me"
-            finish={editingId?'Update command':'Create command'} busy={isSaving} issue={validate()} onApply={handleSave}
-            preview={<>{form.prefix}{form.command}<br/>{form.response_type==='text'?form.response_text:form.embed_title+' '+form.embed_description}</>}
-            note="Saving makes an active command available to eligible members. A command over the active limit stays paused."
-            steps={[
-              step('What will members type?', 'Pick a short name and describe what it does.', form.prefix+form.command,
-                <><label>Command after {form.prefix}<input value={form.command} onChange={e=>set('command',e.target.value)} placeholder="rules"/></label>
-                <label>Description<input maxLength={100} value={form.description} onChange={e=>set('description',e.target.value)}/></label></>,
-                !/^[a-zA-Z0-9_-]+$/.test(form.command.trim()) || !form.description.trim() ? 'Use letters, numbers, hyphens or underscores in the name and add a description.' : undefined),
-              step('How should the bot answer?', 'Keep a quick reply short. Use an embed for a longer message.', form.response_type,
-                <>{choice(form.response_type,v=>set('response_type',v),[['text','Text'],['embed','Embed']])}
-                {form.response_type==='text' ? <label>Reply<textarea value={form.response_text} onChange={e=>set('response_text',e.target.value)}/></label> :
-                  <><label>Title<input maxLength={256} value={form.embed_title} onChange={e=>set('embed_title',e.target.value)}/></label>
-                  <label>Message<textarea maxLength={4096} value={form.embed_description} onChange={e=>set('embed_description',e.target.value)}/></label></>}</>,
-                (form.response_type==='text' ? !form.response_text.trim() : !form.embed_title.trim()&&!form.embed_description.trim()) ? 'Write a reply.' : undefined),
-              step('Who can use it?', 'An empty list lets everyone use this command.', accessLabel(form.allowed_role_ids),
-                <RoleMultiSelect guildId={guildId!} excludeEveryone value={form.allowed_role_ids} onChange={setAllowedRoles}/>),
-            ]}/>
-          <h3 className="mb-4">{editingId ? 'Edit Command' : 'New Command'}</h3>
-
-          {/* Prefix + Command */}
-          <div className="d-flex gap-3 mb-3">
-            <div style={{ width: '80px', flexShrink: 0 }}>
-              <label className="form-label mb-2 d-block">Prefix</label>
-              <input
-                type="text"
-                className="form-control"
-                value={form.prefix}
-                onChange={e => set('prefix', e.target.value)}
-              />
-            </div>
-            <div className="flex-grow-1">
-              <label className="form-label mb-2 d-block">Command Name</label>
-              <input
-                type="text"
-                className="form-control"
-                value={form.command}
-                onChange={e => set('command', e.target.value)}
-                placeholder="e.g. rules"
-              />
-            </div>
-          </div>
-
-          {/* Live preview */}
-          <div className="mb-3" style={{ fontSize: '13px', color: 'var(--text-secondary)' }}>
-            Preview: <span style={{ color: 'var(--primary-color)', fontWeight: 600 }}>
-              {form.prefix}{form.command || 'command'}
-            </span>
-          </div>
-
-          <div className="mb-3">
-            <label className="form-label mb-2 d-block">Description</label>
-            <input
-              type="text"
-              className="form-control"
-              maxLength={100}
-              value={form.description}
-              onChange={e => set('description', e.target.value)}
-              placeholder="What this command does (shown in /customcommands)"
-            />
-            <div className="mt-1 text-end" style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>
-              {form.description.length} / 100
-            </div>
-          </div>
-
-          <div className="mb-4">
-            <RoleMultiSelect
-              guildId={guildId!}
-              value={form.allowed_role_ids}
-              onChange={setAllowedRoles}
-              label="Allowed Roles"
-              placeholder="No roles selected — everyone can use this command"
-            />
-            <div style={{ fontSize: '13px', color: 'var(--text-secondary)' }}>
-              Members need at least one selected role. Server administrators always have access.
-            </div>
-          </div>
-
-          {/* Response type toggle */}
-          <div className="mb-3">
-            <label className="form-label mb-2 d-block">Response Type</label>
-            <div className="d-flex gap-2">
-              {(['text', 'embed'] as const).map(t => (
-                <button
-                  key={t}
-                  className={`btn btn-sm ${form.response_type === t ? 'primary' : 'btn-outline-secondary'}`}
-                  style={{ minWidth: '80px' }}
-                  onClick={() => set('response_type', t)}
-                >
-                  {t === 'text' ? 'Plain Text' : 'Embed'}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {/* ── Text section ─────────────────────────────────── */}
-          {form.response_type === 'text' && (
-            <div className="mb-4">
-              <label className="form-label mb-2 d-block">Response Text</label>
-              <div className="d-flex flex-wrap gap-1 mb-2">
-                {VARIABLES.map(v => (
-                  <button
-                    key={v}
-                    className="btn btn-sm"
-                    style={{ fontSize: '12px', padding: '2px 8px', background: 'var(--bg-overlay)', color: 'var(--text-secondary)' }}
-                    onClick={() => insertVariable(v)}
-                  >
-                    {v}
-                  </button>
-                ))}
-              </div>
-              <textarea
-                ref={textareaRef}
-                className="form-control"
-                rows={4}
-                value={form.response_text}
-                onChange={e => set('response_text', e.target.value)}
-                placeholder="Enter what the bot should say..."
-              />
-            </div>
-          )}
-
-          {/* ── Embed section ─────────────────────────────────── */}
-          {form.response_type === 'embed' && (
-            <div className="mb-4">
-              <div className="nested-control-group p-3">
-                {/* Accent preview bar */}
-                <div style={{ height: '4px', borderRadius: '3px', background: form.embed_color, marginBottom: '12px' }} />
-
+        <Guide
+          startOpen
+          auto={false}
+          wide
+          key={editingId ?? 'new'}
+          name={editingId ? 'Edit command' : 'New command'}
+          onDiscard={closeForm}
+          onClose={() => {
+            if (!dirty) closeForm();
+          }}
+          unchanged={!dirty}
+          finish={editingId ? 'Update command' : 'Create command'}
+          busy={isSaving}
+          issue={validate()}
+          onApply={handleSave}
+          preview={
+            <>
+              {form.prefix}
+              {form.command}
+              <br />
+              {form.response_type === 'text'
+                ? form.response_text
+                : form.embed_title + ' ' + form.embed_description}
+            </>
+          }
+          note="Saving makes an active command available to eligible members. A command over the active limit stays paused."
+          steps={[
+            step(
+              'What will members type?',
+              'Pick a short name and describe what it does.',
+              form.prefix + form.command,
+              <>
+                {' '}
+                <div className="d-flex gap-3 mb-3">
+                  <div style={{ width: '80px', flexShrink: 0 }}>
+                    <label className="form-label mb-2 d-block">Prefix</label>
+                    <input
+                      type="text"
+                      className="form-control"
+                      value={form.prefix}
+                      onChange={(e) => set('prefix', e.target.value)}
+                    />
+                  </div>
+                  <div className="flex-grow-1">
+                    <label className="form-label mb-2 d-block">Command Name</label>
+                    <input
+                      type="text"
+                      className="form-control"
+                      value={form.command}
+                      onChange={(e) => set('command', e.target.value)}
+                      placeholder="e.g. rules"
+                    />
+                  </div>
+                </div>
+                {/* Live preview */}
+                <div className="mb-3" style={{ fontSize: '13px', color: 'var(--text-secondary)' }}>
+                  Preview:{' '}
+                  <span style={{ color: 'var(--primary-color)', fontWeight: 600 }}>
+                    {form.prefix}
+                    {form.command || 'command'}
+                  </span>
+                </div>
                 <div className="mb-3">
-                  <label className="form-label mb-2 d-block">Title</label>
+                  <label className="form-label mb-2 d-block">Description</label>
                   <input
                     type="text"
                     className="form-control"
-                    value={form.embed_title}
-                    onChange={e => set('embed_title', e.target.value)}
-                    placeholder="Embed title..."
+                    maxLength={100}
+                    value={form.description}
+                    onChange={(e) => set('description', e.target.value)}
+                    placeholder="What this command does (shown in /customcommands)"
                   />
+                  <div className="mt-1 text-end" style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>
+                    {form.description.length} / 100
+                  </div>
                 </div>
+              </>,
+              !/^[a-zA-Z0-9_-]+$/.test(form.command.trim()) || !form.description.trim()
+                ? 'Use letters, numbers, hyphens or underscores in the name and add a description.'
+                : undefined,
+            ),
+            step(
+              'How should the bot answer?',
+              'Keep a quick reply short. Use an embed for a longer message.',
+              form.response_type,
+              <>
+                {choice(form.response_type, (v) => set('response_type', v), [
+                  ['text', 'Text'],
+                  ['embed', 'Embed'],
+                ])}
+                {/* ── Text section ─────────────────────────────────── */}
+                {form.response_type === 'text' && (
+                  <div className="mb-4">
+                    <label className="form-label mb-2 d-block">Response Text</label>
+                    <div className="d-flex flex-wrap gap-1 mb-2">
+                      {VARIABLES.map((v) => (
+                        <button
+                          key={v}
+                          className="btn btn-sm"
+                          style={{
+                            fontSize: '12px',
+                            padding: '2px 8px',
+                            background: 'var(--bg-overlay)',
+                            color: 'var(--text-secondary)',
+                          }}
+                          onClick={() => insertVariable(v)}
+                        >
+                          {v}
+                        </button>
+                      ))}
+                    </div>
+                    <textarea
+                      ref={textareaRef}
+                      className="form-control"
+                      rows={4}
+                      value={form.response_text}
+                      onChange={(e) => set('response_text', e.target.value)}
+                      placeholder="Enter what the bot should say..."
+                    />
+                  </div>
+                )}
 
-                <div className="mb-3">
-                  <label className="form-label mb-2 d-block">Description</label>
-                  <textarea
-                    className="form-control"
-                    rows={3}
-                    value={form.embed_description}
-                    onChange={e => set('embed_description', e.target.value)}
-                    placeholder="Embed description..."
+                {/* ── Embed section ─────────────────────────────────── */}
+                {form.response_type === 'embed' && (
+                  <div className="mb-4">
+                    <div className="nested-control-group p-3">
+                      {/* Accent preview bar */}
+                      <div
+                        style={{
+                          height: '4px',
+                          borderRadius: '3px',
+                          background: form.embed_color,
+                          marginBottom: '12px',
+                        }}
+                      />
+
+                      <div className="mb-3">
+                        <label className="form-label mb-2 d-block">Title</label>
+                        <input
+                          type="text"
+                          className="form-control"
+                          value={form.embed_title}
+                          onChange={(e) => set('embed_title', e.target.value)}
+                          placeholder="Embed title..."
+                        />
+                      </div>
+
+                      <div className="mb-3">
+                        <label className="form-label mb-2 d-block">Description</label>
+                        <textarea
+                          className="form-control"
+                          rows={3}
+                          value={form.embed_description}
+                          onChange={(e) => set('embed_description', e.target.value)}
+                          placeholder="Embed description..."
+                        />
+                      </div>
+
+                      <div className="d-flex gap-3 mb-3">
+                        <div>
+                          <label className="form-label mb-2 d-block">Color</label>
+                          <div className="d-flex align-items-center gap-2">
+                            <input
+                              type="color"
+                              value={form.embed_color}
+                              onChange={(e) => set('embed_color', e.target.value)}
+                              style={{
+                                width: '40px',
+                                height: '36px',
+                                padding: '2px',
+                                background: 'none',
+                                border: '1px solid var(--border-light)',
+                                borderRadius: '6px',
+                                cursor: 'pointer',
+                              }}
+                            />
+                            <input
+                              type="text"
+                              className="form-control"
+                              value={form.embed_color}
+                              onChange={(e) => set('embed_color', e.target.value)}
+                              style={{ width: '100px' }}
+                            />
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="mb-3">
+                        <label className="form-label mb-2 d-block">
+                          Thumbnail URL{' '}
+                          <span style={{ color: 'var(--text-secondary)', fontWeight: 400 }}>(optional)</span>
+                        </label>
+                        <input
+                          type="text"
+                          className="form-control"
+                          value={form.embed_thumbnail}
+                          onChange={(e) => set('embed_thumbnail', e.target.value)}
+                          placeholder="https://..."
+                        />
+                      </div>
+
+                      <div className="mb-3">
+                        <label className="form-label mb-2 d-block">
+                          Image URL{' '}
+                          <span style={{ color: 'var(--text-secondary)', fontWeight: 400 }}>(optional)</span>
+                        </label>
+                        <input
+                          type="text"
+                          className="form-control"
+                          value={form.embed_image}
+                          onChange={(e) => set('embed_image', e.target.value)}
+                          placeholder="https://..."
+                        />
+                      </div>
+
+                      <div className="mb-0">
+                        <label className="form-label mb-2 d-block">
+                          Footer{' '}
+                          <span style={{ color: 'var(--text-secondary)', fontWeight: 400 }}>(optional)</span>
+                        </label>
+                        <input
+                          type="text"
+                          className="form-control"
+                          value={form.embed_footer}
+                          onChange={(e) => set('embed_footer', e.target.value)}
+                          placeholder="Footer text..."
+                        />
+                      </div>
+                    </div>
+                  </div>
+                )}
+              </>,
+              (
+                form.response_type === 'text'
+                  ? !form.response_text.trim()
+                  : !form.embed_title.trim() && !form.embed_description.trim()
+              )
+                ? 'Write a reply.'
+                : undefined,
+            ),
+            step(
+              'Who can use it?',
+              'An empty list lets everyone use this command.',
+              accessLabel(form.allowed_role_ids),
+              <>
+                {' '}
+                <div className="mb-4">
+                  <RoleMultiSelect
+                    excludeEveryone
+                    guildId={guildId!}
+                    value={form.allowed_role_ids}
+                    onChange={setAllowedRoles}
+                    label="Allowed Roles"
+                    placeholder="No roles selected — everyone can use this command"
                   />
+                  <div style={{ fontSize: '13px', color: 'var(--text-secondary)' }}>
+                    Members need at least one selected role. Server administrators always have access.
+                  </div>
                 </div>
-
-                <div className="d-flex gap-3 mb-3">
-                  <div>
-                    <label className="form-label mb-2 d-block">Color</label>
-                    <div className="d-flex align-items-center gap-2">
-                      <input
-                        type="color"
-                        value={form.embed_color}
-                        onChange={e => set('embed_color', e.target.value)}
-                        style={{ width: '40px', height: '36px', padding: '2px', background: 'none', border: '1px solid var(--border-light)', borderRadius: '6px', cursor: 'pointer' }}
-                      />
-                      <input
-                        type="text"
-                        className="form-control"
-                        value={form.embed_color}
-                        onChange={e => set('embed_color', e.target.value)}
-                        style={{ width: '100px' }}
-                      />
+              </>,
+            ),
+            step(
+              'When should messages disappear?',
+              'Choose separate timers for the command and response.',
+              form.auto_delete_input_seconds + 's input · ' + form.auto_delete_output_seconds + 's response',
+              <>
+                {' '}
+                <div className="mb-4">
+                  <label className="form-label mb-2 d-block">Auto Delete</label>
+                  <div className="nested-control-group p-3">
+                    <div className="d-flex flex-wrap gap-3">
+                      <div style={{ minWidth: '220px', flex: '1 1 220px' }}>
+                        <label className="form-label mb-2 d-block">Input message</label>
+                        <div className="d-flex align-items-center gap-2">
+                          <input
+                            type="number"
+                            className="form-control"
+                            min={0}
+                            max={MAX_AUTO_DELETE_SECONDS}
+                            step={1}
+                            value={form.auto_delete_input_seconds}
+                            onChange={(e) => set('auto_delete_input_seconds', e.target.value)}
+                          />
+                          <span style={{ color: 'var(--text-secondary)', whiteSpace: 'nowrap' }}>seconds</span>
+                        </div>
+                      </div>
+                      <div style={{ minWidth: '220px', flex: '1 1 220px' }}>
+                        <label className="form-label mb-2 d-block">Output message</label>
+                        <div className="d-flex align-items-center gap-2">
+                          <input
+                            type="number"
+                            className="form-control"
+                            min={0}
+                            max={MAX_AUTO_DELETE_SECONDS}
+                            step={1}
+                            value={form.auto_delete_output_seconds}
+                            onChange={(e) => set('auto_delete_output_seconds', e.target.value)}
+                          />
+                          <span style={{ color: 'var(--text-secondary)', whiteSpace: 'nowrap' }}>seconds</span>
+                        </div>
+                      </div>
+                    </div>
+                    <div className="mt-2" style={{ fontSize: '13px', color: 'var(--text-secondary)' }}>
+                      Use 0 to leave a message visible. Max 5 minutes (300 seconds).
                     </div>
                   </div>
                 </div>
-
-                <div className="mb-3">
-                  <label className="form-label mb-2 d-block">Thumbnail URL <span style={{ color: 'var(--text-secondary)', fontWeight: 400 }}>(optional)</span></label>
-                  <input
-                    type="text"
-                    className="form-control"
-                    value={form.embed_thumbnail}
-                    onChange={e => set('embed_thumbnail', e.target.value)}
-                    placeholder="https://..."
-                  />
-                </div>
-
-                <div className="mb-3">
-                  <label className="form-label mb-2 d-block">Image URL <span style={{ color: 'var(--text-secondary)', fontWeight: 400 }}>(optional)</span></label>
-                  <input
-                    type="text"
-                    className="form-control"
-                    value={form.embed_image}
-                    onChange={e => set('embed_image', e.target.value)}
-                    placeholder="https://..."
-                  />
-                </div>
-
-                <div className="mb-0">
-                  <label className="form-label mb-2 d-block">Footer <span style={{ color: 'var(--text-secondary)', fontWeight: 400 }}>(optional)</span></label>
-                  <input
-                    type="text"
-                    className="form-control"
-                    value={form.embed_footer}
-                    onChange={e => set('embed_footer', e.target.value)}
-                    placeholder="Footer text..."
-                  />
-                </div>
-              </div>
-            </div>
-          )}
-
-          <div className="mb-4">
-            <label className="form-label mb-2 d-block">Auto Delete</label>
-            <div className="nested-control-group p-3">
-              <div className="d-flex flex-wrap gap-3">
-                <div style={{ minWidth: '220px', flex: '1 1 220px' }}>
-                  <label className="form-label mb-2 d-block">Input message</label>
-                  <div className="d-flex align-items-center gap-2">
-                    <input
-                      type="number"
-                      className="form-control"
-                      min={0}
-                      max={MAX_AUTO_DELETE_SECONDS}
-                      step={1}
-                      value={form.auto_delete_input_seconds}
-                      onChange={e => set('auto_delete_input_seconds', e.target.value)}
-                    />
-                    <span style={{ color: 'var(--text-secondary)', whiteSpace: 'nowrap' }}>seconds</span>
-                  </div>
-                </div>
-                <div style={{ minWidth: '220px', flex: '1 1 220px' }}>
-                  <label className="form-label mb-2 d-block">Output message</label>
-                  <div className="d-flex align-items-center gap-2">
-                    <input
-                      type="number"
-                      className="form-control"
-                      min={0}
-                      max={MAX_AUTO_DELETE_SECONDS}
-                      step={1}
-                      value={form.auto_delete_output_seconds}
-                      onChange={e => set('auto_delete_output_seconds', e.target.value)}
-                    />
-                    <span style={{ color: 'var(--text-secondary)', whiteSpace: 'nowrap' }}>seconds</span>
-                  </div>
-                </div>
-              </div>
-              <div className="mt-2" style={{ fontSize: '13px', color: 'var(--text-secondary)' }}>
-                Use 0 to leave a message visible. Max 5 minutes (300 seconds).
-              </div>
-            </div>
-          </div>
-
-          {/* Actions */}
-          <div className="d-flex justify-content-end gap-3">
-            <button className="btn" onClick={closeForm}>Cancel</button>
-            <button className="btn primary" onClick={handleSave} disabled={isSaving}>
-              {isSaving ? 'Saving...' : editingId ? 'Save Changes' : 'Create Command'}
-            </button>
-          </div>
-        </div>
+              </>,
+            ),
+          ]}
+        />
       )}
 
       {/* Commands table */}
@@ -493,7 +556,9 @@ export const CustomCommandsPage: React.FC = () => {
         <div className="card-header bg-tertiary p-3 border-bottom border-light">
           <div className="d-flex justify-content-between align-items-center">
             <h3 className="mb-0 fs-5">Existing Commands</h3>
-            <span className="badge bg-secondary">{commands.length} / {maxCommands}</span>
+            <span className="badge bg-secondary">
+              {commands.length} / {maxCommands}
+            </span>
           </div>
         </div>
         <div className="card-body p-0">
@@ -503,113 +568,129 @@ export const CustomCommandsPage: React.FC = () => {
             </div>
           ) : (
             <>
-            <div className="admin-table-desktop">
-              <table className="table table-dark table-hover mb-0" style={{ background: 'transparent' }}>
-                <thead>
-                  <tr>
-                    <th className="p-3 border-light">Trigger</th>
-                    <th className="p-3 border-light">Type</th>
-                    <th className="p-3 border-light">Description</th>
-                    <th className="p-3 border-light">Access</th>
-                    <th className="p-3 border-light">Response Preview</th>
-                    <th className="p-3 border-light text-end">Actions</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {commands.map(cmd => (
-                    <tr key={cmd.id} className={editingId === cmd.id ? 'table-active' : ''}>
-                      <td className="p-3 align-middle fw-bold text-primary">
-                        {cmd.prefix}{cmd.command}
-                      </td>
-                      <td className="p-3 align-middle">
-                        <span className="badge bg-tertiary text-muted">{cmd.response_type}</span>
-                      </td>
-                      <td className="p-3 align-middle">{cmd.description || 'No description yet'}</td>
-                      <td className="p-3 align-middle">
-                        <div className="text-truncate" style={{ maxWidth: '220px' }}>
-                          {accessLabel(cmd.allowed_role_ids)}
-                        </div>
-                      </td>
-                      <td className="p-3 align-middle">
-                        <div className="text-truncate" style={{ maxWidth: '300px' }}>
-                          {cmd.response_type === 'embed'
-                            ? embedPreview(cmd.embed_config)
-                            : cmd.response_text}
-                        </div>
-                      </td>
-                      <td className="p-3 align-middle text-end">
-                        <div className="d-flex gap-2 justify-content-end">
-                          <SavedFeatureToggle name={`${cmd.prefix}${cmd.command}`} active={cmd.is_enabled} busy={isSelecting || isSaving}
-                            full={!stats || (stats.active_limit > 1 && stats.active_count >= stats.active_limit)}
-                            onChange={() => setActive(cmd)} />
-                          <button
-                            className="btn btn-sm btn-outline-primary"
-                            style={{ minWidth: '50px' }}
-                            onClick={() => editingId === cmd.id ? closeForm() : openEdit(cmd)}
-                          >
-                            {editingId === cmd.id ? 'Cancel' : 'Edit'}
-                          </button>
-                          <button
-                            className="btn btn-sm btn-outline-danger p-1"
-                            style={{ minWidth: '32px' }}
-                            onClick={() => { if (confirm('Delete this command?')) deleteCommand(cmd.id); }}
-                          >
-                            ×
-                          </button>
-                        </div>
-                      </td>
+              <div className="admin-table-desktop">
+                <table className="table table-dark table-hover mb-0" style={{ background: 'transparent' }}>
+                  <thead>
+                    <tr>
+                      <th className="p-3 border-light">Trigger</th>
+                      <th className="p-3 border-light">Type</th>
+                      <th className="p-3 border-light">Description</th>
+                      <th className="p-3 border-light">Access</th>
+                      <th className="p-3 border-light">Response Preview</th>
+                      <th className="p-3 border-light text-end">Actions</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-            <div className="admin-card-list p-3">
-              {commands.map(cmd => (
-                <div key={cmd.id} className="admin-mobile-row">
-                  <div className="admin-mobile-field primary">
-                    <span className="admin-mobile-label">Trigger</span>
-                    <span className="admin-mobile-value fw-bold text-primary">{cmd.prefix}{cmd.command}</span>
+                  </thead>
+                  <tbody>
+                    {commands.map((cmd) => (
+                      <tr key={cmd.id} className={editingId === cmd.id ? 'table-active' : ''}>
+                        <td className="p-3 align-middle fw-bold text-primary">
+                          {cmd.prefix}
+                          {cmd.command}
+                        </td>
+                        <td className="p-3 align-middle">
+                          <span className="badge bg-tertiary text-muted">{cmd.response_type}</span>
+                        </td>
+                        <td className="p-3 align-middle">{cmd.description || 'No description yet'}</td>
+                        <td className="p-3 align-middle">
+                          <div className="text-truncate" style={{ maxWidth: '220px' }}>
+                            {accessLabel(cmd.allowed_role_ids)}
+                          </div>
+                        </td>
+                        <td className="p-3 align-middle">
+                          <div className="text-truncate" style={{ maxWidth: '300px' }}>
+                            {cmd.response_type === 'embed' ? embedPreview(cmd.embed_config) : cmd.response_text}
+                          </div>
+                        </td>
+                        <td className="p-3 align-middle text-end">
+                          <div className="d-flex gap-2 justify-content-end">
+                            <SavedFeatureToggle
+                              name={`${cmd.prefix}${cmd.command}`}
+                              active={cmd.is_enabled}
+                              busy={isSelecting || isSaving || formVisible}
+                              full={!stats || (stats.active_limit > 1 && stats.active_count >= stats.active_limit)}
+                              onChange={() => setActive(cmd)}
+                            />
+                            <button
+                              className="btn btn-sm btn-outline-primary"
+                              style={{ minWidth: '50px' }}
+                              disabled={formVisible}
+                              onClick={() => openEdit(cmd)}
+                            >
+                              Edit
+                            </button>
+                            <button
+                              className="btn btn-sm btn-outline-danger p-1"
+                              style={{ minWidth: '32px' }}
+                              disabled={formVisible}
+                              onClick={() => {
+                                if (confirm('Delete this command?')) deleteCommand(cmd.id);
+                              }}
+                            >
+                              ×
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <div className="admin-card-list p-3">
+                {commands.map((cmd) => (
+                  <div key={cmd.id} className="admin-mobile-row">
+                    <div className="admin-mobile-field primary">
+                      <span className="admin-mobile-label">Trigger</span>
+                      <span className="admin-mobile-value fw-bold text-primary">
+                        {cmd.prefix}
+                        {cmd.command}
+                      </span>
+                    </div>
+                    <div className="admin-mobile-field">
+                      <span className="admin-mobile-label">Type</span>
+                      <span className="admin-mobile-value">{cmd.response_type}</span>
+                    </div>
+                    <div className="admin-mobile-field">
+                      <span className="admin-mobile-label">Description</span>
+                      <span className="admin-mobile-value">{cmd.description || 'No description yet'}</span>
+                    </div>
+                    <div className="admin-mobile-field">
+                      <span className="admin-mobile-label">Access</span>
+                      <span className="admin-mobile-value">{accessLabel(cmd.allowed_role_ids)}</span>
+                    </div>
+                    <div className="admin-mobile-field">
+                      <span className="admin-mobile-label">Response</span>
+                      <span className="admin-mobile-value">
+                        {cmd.response_type === 'embed' ? embedPreview(cmd.embed_config) : cmd.response_text}
+                      </span>
+                    </div>
+                    <div className="d-flex gap-2 mt-2">
+                      <SavedFeatureToggle
+                        name={`${cmd.prefix}${cmd.command}`}
+                        active={cmd.is_enabled}
+                        busy={isSelecting || isSaving || formVisible}
+                        full={!stats || (stats.active_limit > 1 && stats.active_count >= stats.active_limit)}
+                        onChange={() => setActive(cmd)}
+                      />
+                      <button
+                        className="btn btn-sm btn-outline-primary"
+                        disabled={formVisible}
+                        onClick={() => openEdit(cmd)}
+                      >
+                        Edit
+                      </button>
+                      <button
+                        className="btn btn-sm btn-outline-danger"
+                        disabled={formVisible}
+                        onClick={() => {
+                          if (confirm('Delete this command?')) deleteCommand(cmd.id);
+                        }}
+                      >
+                        Delete
+                      </button>
+                    </div>
                   </div>
-                  <div className="admin-mobile-field">
-                    <span className="admin-mobile-label">Type</span>
-                    <span className="admin-mobile-value">{cmd.response_type}</span>
-                  </div>
-                  <div className="admin-mobile-field">
-                    <span className="admin-mobile-label">Description</span>
-                    <span className="admin-mobile-value">{cmd.description || 'No description yet'}</span>
-                  </div>
-                  <div className="admin-mobile-field">
-                    <span className="admin-mobile-label">Access</span>
-                    <span className="admin-mobile-value">{accessLabel(cmd.allowed_role_ids)}</span>
-                  </div>
-                  <div className="admin-mobile-field">
-                    <span className="admin-mobile-label">Response</span>
-                    <span className="admin-mobile-value">
-                      {cmd.response_type === 'embed'
-                        ? embedPreview(cmd.embed_config)
-                        : cmd.response_text}
-                    </span>
-                  </div>
-                  <div className="d-flex gap-2 mt-2">
-                    <SavedFeatureToggle name={`${cmd.prefix}${cmd.command}`} active={cmd.is_enabled} busy={isSelecting || isSaving}
-                            full={!stats || (stats.active_limit > 1 && stats.active_count >= stats.active_limit)}
-                            onChange={() => setActive(cmd)} />
-                    <button
-                      className="btn btn-sm btn-outline-primary"
-                      onClick={() => editingId === cmd.id ? closeForm() : openEdit(cmd)}
-                    >
-                      {editingId === cmd.id ? 'Cancel' : 'Edit'}
-                    </button>
-                    <button
-                      className="btn btn-sm btn-outline-danger"
-                      onClick={() => { if (confirm('Delete this command?')) deleteCommand(cmd.id); }}
-                    >
-                      Delete
-                    </button>
-                  </div>
-                </div>
-              ))}
-            </div>
+                ))}
+              </div>
             </>
           )}
         </div>

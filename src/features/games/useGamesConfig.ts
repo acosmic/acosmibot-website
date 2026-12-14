@@ -113,9 +113,7 @@ export function useGamesConfig(guildId: string) {
         void queryClient.invalidateQueries({ queryKey: ['guild', guildId, 'config-hybrid'] });
       }
     },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['guild', guildId, 'config-hybrid'] });
-    },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['guild', guildId, 'config-hybrid'] }),
   });
 
   return {
@@ -123,7 +121,7 @@ export function useGamesConfig(guildId: string) {
     availableEmojis,
     isLoading: query.isLoading,
     isError: query.isError,
-    save: mutation.mutate,
+    save: mutation.mutateAsync,
     isSaving: mutation.isPending,
     saveError: mutation.error as Error | null,
   };

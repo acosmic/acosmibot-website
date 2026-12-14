@@ -11,7 +11,6 @@ export type EndEffect = { kind: 'persona' | 'trait'; id: string; expires_at: str
 
 interface AiStatusStripProps {
   form: AiConfig;
-  setForm: (updates: Partial<AiConfig>) => void;
   /** The saved config: what members hear right now. */
   saved: AiConfig;
   hasAccess: boolean;
@@ -20,10 +19,15 @@ interface AiStatusStripProps {
 }
 
 const titleFromId = (id: string) =>
-  id.split(/[-_]/).filter(Boolean).map(word => word[0].toUpperCase() + word.slice(1)).join(' ') || 'A style';
+  id
+    .split(/[-_]/)
+    .filter(Boolean)
+    .map((word) => word[0].toUpperCase() + word.slice(1))
+    .join(' ') || 'A style';
 
 const voiceLabel = (config: AiConfig) => {
-  const active = config.personalities.find(item => item.id === config.active_personality_id) || config.personalities[0];
+  const active =
+    config.personalities.find((item) => item.id === config.active_personality_id) || config.personalities[0];
   const intensity = normalizePersonalityIntensity(config.personality_intensity);
   return {
     name: active?.name ?? 'Acosmibot',
@@ -31,8 +35,8 @@ const voiceLabel = (config: AiConfig) => {
   };
 };
 
-/** Always-visible summary above the tabs: AI Chat switch, the server's personality, a running member takeover and credits. */
-export const AiStatusStrip: React.FC<AiStatusStripProps> = ({ form, setForm, saved, hasAccess, guildId, onEndEffect }) => {
+/** Always-visible summary of AI Chat, the server's personality, a running member takeover and credits. */
+export const AiStatusStrip: React.FC<AiStatusStripProps> = ({ form, saved, hasAccess, guildId, onEndEffect }) => {
   const [now, setNow] = useState(Date.now);
   const [pendingEnd, setPendingEnd] = useState<(EndEffect & { name: string }) | null>(null);
   const [ending, setEnding] = useState(false);
@@ -50,9 +54,9 @@ export const AiStatusStrip: React.FC<AiStatusStripProps> = ({ form, setForm, sav
   const intensityChanges = next.intensity !== null && next.intensity !== live.intensity;
 
   const personaLease = activeTimedPersonality(saved, now);
-  const traitLeases = saved.active_trait_effects.filter(item => Date.parse(item.expires_at) > now);
+  const traitLeases = saved.active_trait_effects.filter((item) => Date.parse(item.expires_at) > now);
   const leasedName = personaLease
-    ? saved.personalities.find(item => item.id === personaLease.personality_id)?.name || 'A personality'
+    ? saved.personalities.find((item) => item.id === personaLease.personality_id)?.name || 'A personality'
     : null;
   const canEnd = hasAccess && Boolean(onEndEffect);
 
@@ -81,32 +85,25 @@ export const AiStatusStrip: React.FC<AiStatusStripProps> = ({ form, setForm, sav
   return (
     <section className="ai-status-strip" aria-label="AI status">
       <div className="ai-status-strip__row">
-        <label className={`ai-status-strip__switch${form.enabled ? ' is-enabled' : ''}`}>
-          <span className="form-check form-switch mb-0">
-            <input
-              className="form-check-input"
-              type="checkbox"
-              role="switch"
-              checked={form.enabled}
-              onChange={(event) => setForm({ enabled: event.target.checked })}
-              aria-describedby="ai-chat-switch-help"
-            />
-          </span>
+        <div className={`ai-status-strip__switch${form.enabled ? ' is-enabled' : ''}`}>
           <span className="ai-status-strip__switch-copy">
-            <strong>AI Chat <span className="ai-status-strip__state">{form.enabled ? 'On' : 'Off'}</span></strong>
+            <strong>
+              AI Chat <span className="ai-status-strip__state">{form.enabled ? 'On' : 'Off'}</span>
+            </strong>
             <small id="ai-chat-switch-help">
               {hasAccess
                 ? 'Members mention Acosmibot to chat.'
                 : 'Members mention Acosmibot to chat, within your plan’s daily and monthly limits.'}
             </small>
           </span>
-        </label>
-
+        </div>
         <div className="ai-status-strip__voice">
           <span className="ai-status-strip__kicker">Server personality</span>
           <span>
             <strong>{live.name}</strong>
-            {live.intensity !== null && <span className="ai-status-strip__muted"> · intensity {live.intensity}/5</span>}
+            {live.intensity !== null && (
+              <span className="ai-status-strip__muted"> · intensity {live.intensity}/5</span>
+            )}
           </span>
           {personaLease && leasedName && (
             <span className="ai-status-strip__muted">Members hear {leasedName} until the takeover ends</span>
@@ -114,9 +111,16 @@ export const AiStatusStrip: React.FC<AiStatusStripProps> = ({ form, setForm, sav
           <span aria-live="polite">
             {(voiceChanges || intensityChanges) && (
               <span className="ai-status-strip__pending">
-                {voiceChanges
-                  ? <>{live.name} → {next.name}{next.intensity !== null && ` at ${next.intensity}/5`} when you save</>
-                  : <>Intensity {live.intensity ?? '–'}/5 → {next.intensity}/5 when you save</>}
+                {voiceChanges ? (
+                  <>
+                    {live.name} → {next.name}
+                    {next.intensity !== null && ` at ${next.intensity}/5`} when you save
+                  </>
+                ) : (
+                  <>
+                    Intensity {live.intensity ?? '–'}/5 → {next.intensity}/5 when you save
+                  </>
+                )}
               </span>
             )}
           </span>
@@ -140,24 +144,35 @@ export const AiStatusStrip: React.FC<AiStatusStripProps> = ({ form, setForm, sav
                   className="btn"
                   type="button"
                   disabled={ending}
-                  onClick={() => requestEnd({ kind: 'persona', id: personaLease.personality_id, expires_at: personaLease.expires_at, name: leasedName })}
+                  onClick={() =>
+                    requestEnd({
+                      kind: 'persona',
+                      id: personaLease.personality_id,
+                      expires_at: personaLease.expires_at,
+                      name: leasedName,
+                    })
+                  }
                 >
                   End early
                 </button>
               )}
             </div>
           )}
-          {traitLeases.map(lease => {
+          {traitLeases.map((lease) => {
             const name = effectName(lease.trait_id, titleFromId(lease.trait_id));
             return (
               <div className="ai-status-strip__lease" key={lease.trait_id}>
-                <span>A member added <strong>{name}</strong> · {remainingEffectTime(lease.expires_at, now)}</span>
+                <span>
+                  A member added <strong>{name}</strong> · {remainingEffectTime(lease.expires_at, now)}
+                </span>
                 {canEnd && (
                   <button
                     className="btn"
                     type="button"
                     disabled={ending}
-                    onClick={() => requestEnd({ kind: 'trait', id: lease.trait_id, expires_at: lease.expires_at, name })}
+                    onClick={() =>
+                      requestEnd({ kind: 'trait', id: lease.trait_id, expires_at: lease.expires_at, name })
+                    }
                   >
                     End early
                   </button>
@@ -165,7 +180,11 @@ export const AiStatusStrip: React.FC<AiStatusStripProps> = ({ form, setForm, sav
               </div>
             );
           })}
-          {endMessage && <p className="ai-status-strip__muted" role="status">{endMessage}</p>}
+          {endMessage && (
+            <p className="ai-status-strip__muted" role="status">
+              {endMessage}
+            </p>
+          )}
         </div>
       )}
 
@@ -173,8 +192,12 @@ export const AiStatusStrip: React.FC<AiStatusStripProps> = ({ form, setForm, sav
         <div className="personality-end-confirmation ai-status-strip__confirm">
           <p>End {pendingEnd.name} now? It stops right away for the whole server. Acosmicoins are not refunded.</p>
           <div className="personality-actions">
-            <button type="button" className="btn" disabled={ending} onClick={confirmEnd}>{ending ? 'Ending…' : 'End now'}</button>
-            <button type="button" className="btn" disabled={ending} onClick={() => setPendingEnd(null)}>Keep it</button>
+            <button type="button" className="btn" disabled={ending} onClick={confirmEnd}>
+              {ending ? 'Ending…' : 'End now'}
+            </button>
+            <button type="button" className="btn" disabled={ending} onClick={() => setPendingEnd(null)}>
+              Keep it
+            </button>
           </div>
           {endError && <p role="alert">{endError}</p>}
         </div>

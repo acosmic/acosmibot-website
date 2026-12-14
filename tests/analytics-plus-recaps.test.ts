@@ -28,8 +28,8 @@ test('weekly recap supports local delivery and six independently selected sectio
   for (const section of ['commands', 'reactions', 'channels', 'members', 'ai', 'social_embeds']) {
     assert.match(recapHook, new RegExp(`${section}:`));
   }
-  assert.match(analyticsPage, /label="Recap channel"/);
-  assert.match(analyticsPage, /id="recap-weekday"/);
+  assert.match(analyticsPage, /destination\(\s*recapForm\.channel_id/);
+  assert.match(analyticsPage, /value=\{recapForm\.weekday\}/);
   assert.match(analyticsPage, /type="time"/);
   assert.match(analyticsPage, /<TimezoneSelect/);
   assert.match(analyticsPage, /Choose at least one section to include in the recap/);

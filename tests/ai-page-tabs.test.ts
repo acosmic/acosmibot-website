@@ -147,15 +147,17 @@ test('each tab reports only its own unsaved changes', () => {
   assert.deepEqual(dirtyAiTabs(undefined, saved), none);
 });
 
-test('the page keeps one form, a ?tab= search param and one Save bar', async () => {
+test('AI deep links lead to the same editor and save action', async () => {
   const page = await read('src/features/ai/AiPage.tsx');
   assert.match(page, /useDirtyState<AiConfig>\(data\)/);
   assert.match(page, /resolveAiTab\(params\.get\('tab'\)\)/);
-  assert.match(page, /setParams\(next === DEFAULT_AI_TAB \? \{\} : \{ tab: next \}, \{ replace: true \}\)/);
-  assert.equal((page.match(/<SaveBar/g) ?? []).length, 1);
+  assert.match(page, /startOpen=\{tab !== 'behavior'\}/);
+  assert.equal((page.match(/<Guide\b/g) ?? []).length, 1);
+  assert.doesNotMatch(page, /<SaveBar|<TabPanel/);
+  assert.match(page, /onApply=\{saveAiConfig\}/);
   assert.match(page, /locked \? basicAiPayload\(form\) : advancedAiPayload\(form\)/);
   assert.match(page, /const takeoverProblems = locked \? \{\} : takeoverErrors\(form\)/);
-  assert.match(page, /saveDisabled=\{takeoverInvalid\}/);
+  assert.match(page, /takeoverInvalid \? 'Check the takeover price and duration\.' : undefined/);
   assert.doesNotMatch(page, /MemberShop/);
   assert.doesNotMatch(page, /Unlock advanced AI customization/);
 });
@@ -169,7 +171,7 @@ test('the locked personality picker never writes to the form', async () => {
   const card = await read('src/features/ai/TakeoverCard.tsx');
   assert.match(card, /const enabled = !locked && form\.personality_takeover_enabled;/);
   assert.match(card, /\{locked \? \(\s*<Link to=\{upgradePath\(guildId\)\} className="btn primary">Unlock with Pro<\/Link>/);
-  assert.match(tab, /<TakeoverCard form=\{form\} setForm=\{setForm\} chosenName=\{chosen\.name\} locked=\{locked\}/);
+  assert.match(await read('src/features/ai/AiPage.tsx'), /<TakeoverCard\s+form=\{form\}\s+setForm=\{setForm\}\s+chosenName=\{voice\}\s+locked=\{locked\}/);
 });
 
 test('page text says takeover and personality, not shop, listing, trait, permanent, effect or persona', async () => {

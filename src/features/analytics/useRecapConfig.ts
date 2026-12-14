@@ -55,9 +55,7 @@ export function useRecapConfig(guildId: string, enabled = true) {
         void queryClient.invalidateQueries({ queryKey: ['guild', guildId, 'config-hybrid'] });
       }
     },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['guild', guildId, 'config-hybrid'] });
-    },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['guild', guildId, 'config-hybrid'] }),
   });
 
   const settings = query.data?.data?.settings;
@@ -82,7 +80,7 @@ export function useRecapConfig(guildId: string, enabled = true) {
     isLoading: query.isLoading,
     loadError: query.error as Error | null,
     refetch: query.refetch,
-    save: mutation.mutate,
+    save: mutation.mutateAsync,
     isSaving: mutation.isPending,
     saveError: mutation.error as Error | null,
   };

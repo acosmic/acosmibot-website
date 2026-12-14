@@ -28,9 +28,9 @@ test('X Alerts has a dedicated dashboard route and navigation item', () => {
 
 test('X Alerts preserves downgrade priority and filters noisy post types', () => {
   assert.match(page, /Move the accounts that should keep delivering to the top/);
-  assert.match(page, /the rest stay saved but suspended/);
+  assert.match(page, /the rest stay saved but suspended/i);
   assert.match(page, /Replies and reposts are skipped/);
-  assert.match(page, /original and quote posts/);
+  assert.match(page, /original and quote posts/i);
   assert.match(page, /priority: index/);
   assert.match(page, /form\.enabled && form\.channel_id/);
   assert.match(page, /'ready'/);

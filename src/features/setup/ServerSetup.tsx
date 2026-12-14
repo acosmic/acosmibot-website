@@ -7,7 +7,7 @@ import { reactionRolesApi, type ReactionRole } from '@/api/reactionRoles';
 import { activityMonitorApi } from '@/api/activityMonitor';
 import { api } from '@/api/client';
 import type { CustomCommand } from '@/features/custom-commands/useCustomCommands';
-import type { Task } from './tasks';
+import { setupUrl, type Task } from './tasks';
 
 interface Row {
   name: string;
@@ -89,18 +89,21 @@ export function ServerSetup({guildId, shortcuts}: {guildId: string; shortcuts: R
   if (rules.length) {
     const broken = rules.some(r => unavailable([r.trigger_role_id,r.assigned_role_id].filter(Boolean)));
     rows.push({name:'Activity roles', detail: broken ? 'Role unavailable' : rules.length + ' rules · ' + (activity.data?.enabled ? 'On' : 'Paused'),
-      action: broken ? 'Fix roles' : 'Manage', to: root + 'activity-monitor', priority: broken ? 0 : 3});
+      action: broken ? 'Fix roles' : 'Manage', to: setupUrl(guildId, 'activity-monitor'), priority: broken ? 0 : 3});
   }
   for (const [key, task, name] of tracked) {
     const section = settings[key];
     if (!section || !stored.has(key)) continue;
     const channel = section.mod_log_channel_id ?? section.announcement_channel_id ?? section.channel_id ?? section.daily_results_channel_id;
-    const milestones = Object.keys(section.role_mappings ?? {});
+    // XP and reward mappings are saved together in one editor.
+    if (key === 'roles' && stored.has('leveling') && settings.leveling) continue;
+    const rewards = key === 'leveling' && stored.has('roles') ? settings.roles : section;
+    const milestones = Object.keys(rewards?.role_mappings ?? {});
     const badRole = milestones.some(level => {
-      const entry = section.role_mappings[level];
+      const entry = rewards.role_mappings[level];
       return unavailable(Array.isArray(entry) ? entry : entry?.role_ids ?? []);
     });
-    const enabled = key === 'event_horizon' ? section.daily_results_enabled : section.enabled;
+    const enabled = key === 'event_horizon' ? section.daily_results_enabled : key === 'spotify' ? section.scrobble_enabled : section.enabled;
     const needsChannel = ['moderation','recap','twitch','kick','youtube','x_alerts'].includes(key);
     const broken = badRole || missing(channel) || (enabled && needsChannel && !channel);
     const state = enabled === false ? 'Paused' : enabled === true ? 'On' : 'Saved';
@@ -108,11 +111,13 @@ export function ServerSetup({guildId, shortcuts}: {guildId: string; shortcuts: R
       : milestones.length ? 'Levels ' + milestones.join(', ')
       : key === 'ai' ? (!section.channel_mode || section.channel_mode === 'all') ? 'All channels' : 'Restricted channels'
       : Array.isArray(section.tracked_streamers) ? section.tracked_streamers.map((c:{username:string}) => c.username).join(', ') : '';
-    rows.push({name, detail: [state + target(channel), info, badRole && 'Role unavailable',
+    const rewardStatus = key === 'leveling' && stored.has('roles')
+      ? (rewards?.enabled ? milestones.length + ' role rewards' : 'Rewards paused') : '';
+    rows.push({name, detail: [state + target(channel), info, rewardStatus, badRole && 'Role unavailable',
       broken && !channel && !badRole && 'Choose a channel'].filter(Boolean).join(' · '),
       action: broken ? 'Fix settings' : enabled === false ? 'Review and enable' : 'Manage',
       priority: broken ? 0 : enabled === false ? 2 : 3,
-      to: root + task + (key === 'event_horizon' ? '?setup=1&section=event-horizon' : '') });
+      to: setupUrl(guildId, key === 'event_horizon' ? 'event-horizon' : task) });
   }
   const pending = sources.some(q => q.isPending);
   const failed = sources.some(q => q.isError);
