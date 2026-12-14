@@ -79,11 +79,6 @@ export const GiveawayPage: React.FC = () => {
     return `${m}m`;
   };
 
-  const roleColor = (id: string) => {
-    const role = availableRoles?.find((r) => r.id === id);
-    return role?.color ? `#${role.color.toString(16).padStart(6, '0')}` : '#99AAB5';
-  };
-
   const roleName = (id: string) => availableRoles?.find((r) => r.id === id)?.name ?? `Role ${id}`;
 
   return (
@@ -277,15 +272,6 @@ export const GiveawayPage: React.FC = () => {
                       className="d-flex align-items-center gap-3 mb-2 p-2 rounded"
                       style={{ background: 'var(--bg-tertiary)' }}
                     >
-                      <span
-                        style={{
-                          width: 10,
-                          height: 10,
-                          borderRadius: '50%',
-                          background: roleColor(id),
-                          flexShrink: 0,
-                        }}
-                      />
                       <span className="discord-role-name" style={roleStyle(availableRoles?.find(r => r.id === id))}>{roleName(id)}</span>
                       <span className="text-primary fw-bold">{mult}× entries</span>
                       <button

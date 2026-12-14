@@ -63,7 +63,7 @@ export const BetterEmbedsPage: React.FC = () => {
                   })
                 }
                 label="Instagram"
-                description="Use InstagramFix with KKInstagram fallback for posts, reels, stories, and Instagram TV links."
+                description="Preview posts, reels, stories and IGTV videos."
                 credits={[
                   { label: 'InstagramFix', href: 'https://instagramfix.com' },
                   { label: 'KKInstagram', href: 'https://kkinstagram.com' },
@@ -78,7 +78,7 @@ export const BetterEmbedsPage: React.FC = () => {
                   })
                 }
                 label="X (Twitter)"
-                description="Use FixupX or FxTwitter for X and Twitter status links."
+                description="Preview posts from X and Twitter links."
                 credits={[
                   { label: 'FixupX', href: 'https://fixupx.com' },
                   { label: 'FxTwitter', href: 'https://fxtwitter.com' },
@@ -93,7 +93,7 @@ export const BetterEmbedsPage: React.FC = () => {
                   })
                 }
                 label="Bluesky"
-                description="Use FxBluesky for Bluesky post links."
+                description="Preview Bluesky posts."
                 credits={[{ label: 'FxBluesky', href: 'https://fxbsky.app' }]}
               />
 
@@ -105,7 +105,7 @@ export const BetterEmbedsPage: React.FC = () => {
                   })
                 }
                 label="TikTok"
-                description="Use fxTikTok for playable videos, photos, captions, hashtags, and short links."
+                description="Play videos and show photos, captions and hashtags."
                 credits={[{ label: 'fxTikTok', href: 'https://tnktok.com' }]}
               />
 
@@ -117,7 +117,7 @@ export const BetterEmbedsPage: React.FC = () => {
                   })
                 }
                 label="Reddit"
-                description="Use vxreddit for improved Reddit post, gallery, and video embeds."
+                description="Preview posts, galleries and videos."
                 credits={[{ label: 'vxreddit', href: 'https://vxreddit.com' }]}
               />
             </div>,

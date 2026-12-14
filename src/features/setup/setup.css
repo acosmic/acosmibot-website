@@ -123,8 +123,8 @@ body:has(.setup-guide[open]) { overflow: hidden; }
 .guide-actions .setup-cta { margin-left: auto; }
 .guide-actions button:not(.setup-cta):hover, .guide-jump:hover { text-decoration: underline; text-underline-offset: 4px; }
 .setup-guide button:disabled,.setup-entry button:disabled { opacity: .56; cursor: default; }
-.setup-guide .guide-answer { width: 100%; margin-top: 8px; justify-content: space-between; }
-.guide-answer > span { min-width: 0; overflow-wrap: anywhere; }
+.setup-guide .guide-content .guide-answer { width: 100%; margin-top: 8px; justify-content: space-between; gap: 14px; }
+.guide-answer > span { flex: 1; min-width: 0; text-align: left; overflow-wrap: anywhere; }
 .guide-answer strong { display: block; font-weight: 500; color: #b7d6e6; white-space: pre-wrap; }
 .guide-answer small { color: #ffb2ba; display: block; }
 .guide-preview { border-radius: 10px; background: #242936; color: #f4f7ff; padding: 16px; white-space: pre-wrap; margin: 16px 0; }
@@ -143,6 +143,9 @@ body:has(.setup-guide[open]) { overflow: hidden; }
 .setup-guide .guide-content .guide-field .input-group > input.form-control { width: 1%; flex: 1; min-width: 0; }
 .setup-guide .guide-content .guide-field .input-group > .input-group-text { flex: none; display: inline-flex; align-items: center; white-space: nowrap; }
 .setup-guide .guide-field .feature-toggle { display: block; background: transparent; border: 0; border-radius: 0; margin: 0; padding: 14px 0; box-shadow: none; }
+.setup-guide .guide-field .feature-toggle-ledger { margin-bottom: 0; }
+.setup-guide .guide-field .feature-toggle-ledger > .feature-toggle { padding: 16px clamp(14px, 3vw, 20px); }
+.setup-guide .feature-toggle-ledger .feature-toggle__credits { font-size: 12px; line-height: 1.6; }
 .setup-guide .guide-field .feature-toggle + .feature-toggle { border-top: 1px solid var(--guide-line); }
 .setup-guide .feature-toggle .feature-toggle__signal, .setup-guide .feature-toggle .feature-toggle__state { display: none; }
 .setup-guide .feature-toggle .feature-toggle__content { display: flex; align-items: center; flex-direction: row; padding: 0; gap: 16px; justify-content: space-between; width: 100%; }
