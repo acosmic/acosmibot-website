@@ -53,7 +53,7 @@ export const AiPage: React.FC = () => {
   const voice = form.personalities.find((p) => p.id === form.active_personality_id)?.name ?? 'Default';
   const personality = step(
     'Which voice fits your server?',
-    'Compare sample replies and choose a default personality.',
+    'Preview a voice, then choose which one Acosmibot uses.',
     locked ? 'Pro or Max' : voice,
     <PersonalityTab form={form} setForm={setForm} saved={data} locked={locked} guildId={guildId!} />,
   );

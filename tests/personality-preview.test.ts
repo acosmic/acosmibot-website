@@ -6,6 +6,20 @@ import { PREVIEW_SAMPLES, previewErrorMessage, previewRequest, sampleQuestion } 
 const read = (path: string) => readFile(new URL(`../${path}`, import.meta.url), 'utf8');
 const profile = { role: 'A draft', origin: '', motivation: '', flaw: '', facets: {}, catchphrases: [], motifs: [], terms_of_address: [] } as any;
 
+test('the compact picker offers the six current voices with five strengths for each alternate voice', async () => {
+  const catalog = JSON.parse(await read('src/features/ai/personaCatalog.json'));
+  assert.deepEqual(catalog.map((item: { id: string }) => item.id), ['cowboy', 'shakespearean', 'caveman', 'legalese', 'gangster']);
+  for (const item of catalog) {
+    const replies = [item.samples.subtle, ...item.middle, item.samples.full];
+    assert.equal(replies.length, 5);
+    assert.equal(new Set(replies).size, 5);
+  }
+  const tab = await read('src/features/ai/PersonalityTab.tsx');
+  assert.doesNotMatch(tab, /personality-voice-block|nothing to restyle/);
+  assert.match(tab, /aria-pressed=\{previewed.id === item.id\}/);
+  assert.match(tab, /if \(item.id === form.active_personality_id\) return null;/);
+});
+
 test('the three samples match the contract and the match question', () => {
   assert.deepEqual(PREVIEW_SAMPLES.map(sample => sample.id), ['match', 'howto', 'greeting']);
   assert.equal(sampleQuestion('match'), 'Why did we lose that match?');
@@ -37,7 +51,7 @@ test('the preview endpoint follows the contract and never fires on its own', asy
   assert.doesNotMatch(tryIt, /useEffect/);
   assert.match(tryIt, /disabled=\{preview\.isPending \|\| nameMissing\}/);
   const tab = await read('src/features/ai/PersonalityTab.tsx');
-  assert.match(tab, /\{!locked && \(item\.id === DEFAULT_PERSONALITY_ID \? \([\s\S]*?nothing to restyle[\s\S]*?<PersonalityTryIt/);
+  assert.match(tab, /\{!locked && item\.id !== DEFAULT_PERSONALITY_ID && \([\s\S]*?<details[\s\S]*?<PersonalityTryIt/);
   assert.match(tab, /<button type="button" className="btn primary" onClick=\{\(\) => choose\(item\.id\)\}>/);
-  assert.match(tab, /A member’s takeover is running\. Your choice goes live when it ends, or end it early above\./);
+  assert.match(tab, /A member’s takeover is running\. Your choice goes live when it ends\./);
 });

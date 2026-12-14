@@ -259,8 +259,10 @@ function normalizeAiConfig(raw?: Partial<AiConfig>, tier = 'free'): AiConfig {
     personality_takeover_enabled: normalizeTakeoverEnabled(merged.personality_takeover_enabled),
     takeover_price_acosmicoins: normalizeTakeoverPrice(merged.takeover_price_acosmicoins),
     takeover_duration_minutes: normalizeTakeoverDuration(merged.takeover_duration_minutes),
-    takeover_excluded_personality_ids: normalizeTakeoverExcluded(merged.takeover_excluded_personality_ids),
-    active_personality_effect: merged.active_personality_effect || null,
+    takeover_excluded_personality_ids: normalizeTakeoverExcluded(merged.takeover_excluded_personality_ids)
+      .filter(id => personalities.some(p => p.id === id)),
+    active_personality_effect: personalities.some(p => p.id === merged.active_personality_effect?.personality_id)
+      ? merged.active_personality_effect : null,
     active_trait_effects: Array.isArray(merged.active_trait_effects) ? merged.active_trait_effects : [],
     channel_mode: merged.channel_mode === 'include' ? 'specific' : merged.channel_mode,
     active_personality_id: active.id,
