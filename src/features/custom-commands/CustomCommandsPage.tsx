@@ -1,11 +1,14 @@
+import { TemplateField } from '@/features/setup/TemplateField';
 import { useSnapshotDirty } from '@/hooks/useSnapshotDirty';
-import { Guide, step, choice } from '@/features/setup/Guide';
+import { Guide, step, choice, RoleNames } from '@/features/setup/Guide';
 import { SavedFeaturePlan, SavedFeatureToggle } from '@/components/ui/SavedFeaturePlan';
 import React, { useState, useRef } from 'react';
 import { useParams, useSearchParams } from 'react-router-dom';
 import { useCustomCommands, CustomCommand, CommandPayload, EmbedConfig } from './useCustomCommands';
 import { LoadingSpinner, RoleMultiSelect } from '@/components/ui';
-import { useGuildRoles } from '@/hooks/useGuildRoles';
+// The bot ignores slash-prefixed messages. Preserve older custom prefixes on edit.
+const prefixes = Array.from({ length: 94 }, (_, index) => String.fromCharCode(33 + index))
+  .filter(symbol => !/[a-z0-9/]/i.test(symbol));
 
 // ── helpers ──────────────────────────────────────────────────────────────────
 
@@ -125,7 +128,6 @@ export const CustomCommandsPage: React.FC = () => {
     isUpdating,
     deleteCommand,
   } = useCustomCommands(guildId!);
-  const { data: guildRoles = [] } = useGuildRoles(guildId!);
 
   const [form, setForm] = useState<FormState>(emptyForm());
   const [editingId, setEditingId] = useState<string | null>(null); // null = create mode
@@ -168,7 +170,7 @@ export const CustomCommandsPage: React.FC = () => {
 
   const accessLabel = (roleIds: string[] | undefined) => {
     if (!roleIds?.length) return 'Everyone';
-    return roleIds.map((id) => `@${guildRoles.find((role) => role.id === id)?.name || 'Unknown role'}`).join(', ');
+    return <RoleNames ids={roleIds} />;
   };
 
   const insertVariable = (variable: string) => {
@@ -267,30 +269,23 @@ export const CustomCommandsPage: React.FC = () => {
           steps={[
             step(
               'What will members type?',
-              'Pick a short name and describe what it does.',
+              'Use letters, numbers, hyphens or underscores in the command name.',
               form.prefix + form.command,
               <>
                 {' '}
-                <div className="d-flex gap-3 mb-3">
-                  <div style={{ width: '80px', flexShrink: 0 }}>
-                    <label className="form-label mb-2 d-block">Prefix</label>
-                    <input
-                      type="text"
-                      className="form-control"
-                      value={form.prefix}
-                      onChange={(e) => set('prefix', e.target.value)}
-                    />
-                  </div>
-                  <div className="flex-grow-1">
-                    <label className="form-label mb-2 d-block">Command Name</label>
-                    <input
-                      type="text"
-                      className="form-control"
-                      value={form.command}
-                      onChange={(e) => set('command', e.target.value)}
-                      placeholder="e.g. rules"
-                    />
-                  </div>
+                <div className="command-trigger">
+                  <label>Prefix
+                    <select value={form.prefix} onChange={(e) => set('prefix', e.target.value)}>
+                      <option value="">None</option>
+                      {form.prefix && !prefixes.includes(form.prefix) && <option>{form.prefix}</option>}
+                      {prefixes.map(prefix => <option key={prefix} value={prefix}>{prefix}</option>)}
+                    </select>
+                  </label>
+                  <label><span className="required-label">Command name</span>
+                    <input required type="text" value={form.command}
+                      data-problem={!/^[a-zA-Z0-9_-]+$/.test(form.command.trim())}
+                      onChange={(e) => set('command', e.target.value)} placeholder="rules" />
+                  </label>
                 </div>
                 {/* Live preview */}
                 <div className="mb-3" style={{ fontSize: '13px', color: 'var(--text-secondary)' }}>
@@ -306,6 +301,7 @@ export const CustomCommandsPage: React.FC = () => {
                     type="text"
                     className="form-control"
                     maxLength={100}
+                    aria-label="Description" required data-problem={!form.description.trim()}
                     value={form.description}
                     onChange={(e) => set('description', e.target.value)}
                     placeholder="What this command does (shown in /customcommands)"
@@ -316,12 +312,12 @@ export const CustomCommandsPage: React.FC = () => {
                 </div>
               </>,
               !/^[a-zA-Z0-9_-]+$/.test(form.command.trim()) || !form.description.trim()
-                ? 'Use letters, numbers, hyphens or underscores in the name and add a description.'
+                ? 'Enter a valid name and a description.'
                 : undefined,
             ),
             step(
               'How should the bot answer?',
-              'Keep a quick reply short. Use an embed for a longer message.',
+              'Choose plain text or a Discord embed.',
               form.response_type,
               <>
                 {choice(form.response_type, (v) => set('response_type', v), [
@@ -331,25 +327,20 @@ export const CustomCommandsPage: React.FC = () => {
                 {/* ── Text section ─────────────────────────────────── */}
                 {form.response_type === 'text' && (
                   <div className="mb-4">
-                    <label className="form-label mb-2 d-block">Response Text</label>
+                    <label htmlFor="command-response" className="form-label required-label mb-2 d-block">Response text</label>
                     <div className="d-flex flex-wrap gap-1 mb-2">
                       {VARIABLES.map((v) => (
                         <button
                           key={v}
-                          className="btn btn-sm"
-                          style={{
-                            fontSize: '12px',
-                            padding: '2px 8px',
-                            background: 'var(--bg-overlay)',
-                            color: 'var(--text-secondary)',
-                          }}
+                          type="button" className="guide-token"
                           onClick={() => insertVariable(v)}
                         >
                           {v}
                         </button>
                       ))}
                     </div>
-                    <textarea
+                    <TemplateField variables={VARIABLES}
+                      id="command-response" required data-problem={!form.response_text.trim()}
                       ref={textareaRef}
                       className="form-control"
                       rows={4}
@@ -375,11 +366,12 @@ export const CustomCommandsPage: React.FC = () => {
                       />
 
                       <div className="mb-3">
+                        <span className="required-label">Add a title or description</span>
                         <label className="form-label mb-2 d-block">Title</label>
                         <input
                           type="text"
                           className="form-control"
-                          value={form.embed_title}
+                          aria-label="Embed title" data-problem={!form.embed_title.trim() && !form.embed_description.trim()} value={form.embed_title}
                           onChange={(e) => set('embed_title', e.target.value)}
                           placeholder="Embed title..."
                         />
@@ -387,10 +379,10 @@ export const CustomCommandsPage: React.FC = () => {
 
                       <div className="mb-3">
                         <label className="form-label mb-2 d-block">Description</label>
-                        <textarea
+                        <TemplateField variables={VARIABLES}
                           className="form-control"
                           rows={3}
-                          value={form.embed_description}
+                          aria-label="Embed description" data-problem={!form.embed_title.trim() && !form.embed_description.trim()} value={form.embed_description}
                           onChange={(e) => set('embed_description', e.target.value)}
                           placeholder="Embed description..."
                         />
@@ -475,7 +467,7 @@ export const CustomCommandsPage: React.FC = () => {
                   ? !form.response_text.trim()
                   : !form.embed_title.trim() && !form.embed_description.trim()
               )
-                ? 'Write a reply.'
+                ? (form.response_type === 'text' ? 'Write a reply.' : 'Add a title or description.')
                 : undefined,
             ),
             step(
@@ -501,51 +493,21 @@ export const CustomCommandsPage: React.FC = () => {
             ),
             step(
               'When should messages disappear?',
-              'Choose separate timers for the command and response.',
-              form.auto_delete_input_seconds + 's input · ' + form.auto_delete_output_seconds + 's response',
-              <>
-                {' '}
-                <div className="mb-4">
-                  <label className="form-label mb-2 d-block">Auto Delete</label>
-                  <div className="nested-control-group p-3">
-                    <div className="d-flex flex-wrap gap-3">
-                      <div style={{ minWidth: '220px', flex: '1 1 220px' }}>
-                        <label className="form-label mb-2 d-block">Input message</label>
-                        <div className="d-flex align-items-center gap-2">
-                          <input
-                            type="number"
-                            className="form-control"
-                            min={0}
-                            max={MAX_AUTO_DELETE_SECONDS}
-                            step={1}
-                            value={form.auto_delete_input_seconds}
-                            onChange={(e) => set('auto_delete_input_seconds', e.target.value)}
-                          />
-                          <span style={{ color: 'var(--text-secondary)', whiteSpace: 'nowrap' }}>seconds</span>
-                        </div>
-                      </div>
-                      <div style={{ minWidth: '220px', flex: '1 1 220px' }}>
-                        <label className="form-label mb-2 d-block">Output message</label>
-                        <div className="d-flex align-items-center gap-2">
-                          <input
-                            type="number"
-                            className="form-control"
-                            min={0}
-                            max={MAX_AUTO_DELETE_SECONDS}
-                            step={1}
-                            value={form.auto_delete_output_seconds}
-                            onChange={(e) => set('auto_delete_output_seconds', e.target.value)}
-                          />
-                          <span style={{ color: 'var(--text-secondary)', whiteSpace: 'nowrap' }}>seconds</span>
-                        </div>
-                      </div>
-                    </div>
-                    <div className="mt-2" style={{ fontSize: '13px', color: 'var(--text-secondary)' }}>
-                      Use 0 to leave a message visible. Max 5 minutes (300 seconds).
-                    </div>
-                  </div>
-                </div>
-              </>,
+              'Set each timer in seconds, up to 300. Use 0 to keep a message.',
+              form.auto_delete_input_seconds + 's input · ' + form.auto_delete_output_seconds + 's reply',
+              <div className="guide-timers">
+                {(['input', 'output'] as const).map((kind) => {
+                  const key = `auto_delete_${kind}_seconds` as const;
+                  return <label key={kind}>
+                    <span className="required-label">{kind === 'input' ? 'Member command' : 'Bot reply'}</span>
+                    <input type="number" required min={0} max={MAX_AUTO_DELETE_SECONDS} step={1}
+                      value={form[key]} onChange={(e) => set(key, e.target.value)} />
+                  </label>;
+                })}
+              </div>,
+              [form.auto_delete_input_seconds, form.auto_delete_output_seconds].some(v =>
+                !/^\d+$/.test(v) || Number(v) > MAX_AUTO_DELETE_SECONDS)
+                ? 'Enter whole seconds from 0 to 300.' : undefined,
             ),
           ]}
         />

@@ -42,13 +42,13 @@ export interface AiConfig {
   ambient_cooldown_seconds: number;
   /** Max ambient replies per server per day (tier-capped). */
   ambient_daily_limit: number;
-  /** Opt-in: ambient replies may occasionally generate a meme/image. */
+  /** Opt-in: ambient replies may occasionally generate an image. */
   ambient_images_enabled: boolean;
   /** Share (0.01–0.25) of ambient replies that may include a generated image. */
   ambient_image_chance: number;
-  /** Per-channel quiet period after an ambient meme image, in seconds. */
+  /** Per-channel quiet period after an unprompted image, in seconds. */
   ambient_image_cooldown_seconds: number;
-  /** Max ambient meme images per server per day (tier-capped). */
+  /** Max unprompted images per server per day (tier-capped). */
   ambient_image_daily_limit: number;
   /** Guild default IANA timezone for the AI's date/time awareness. */
   timezone: string;

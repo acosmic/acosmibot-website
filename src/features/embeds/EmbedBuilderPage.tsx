@@ -368,8 +368,8 @@ export const EmbedBuilderPage: React.FC = () => {
             'Pick a private name so you can find and reuse it later.',
             name,
             <label>
-              Private name
-              <input value={name} placeholder="Weekly welcome" onChange={(e) => setName(e.target.value)} />
+              <span className="required-label">Private name</span>
+              <input required data-problem={!name.trim()} value={name} placeholder="Weekly welcome" onChange={(e) => setName(e.target.value)} />
             </label>,
             !name.trim() ? 'Enter a name.' : undefined,
           ),
@@ -390,13 +390,14 @@ export const EmbedBuilderPage: React.FC = () => {
                   onChange={(e) => setMessageText(e.target.value)}
                 />
               </div>
-              <TextRow label="Title" value={title} onChange={setTitle} maxLength={256} />
+              <span className="required-label">Add a title or description</span>
+              <TextRow invalid={!title.trim() && !description.trim()} label="Title" value={title} onChange={setTitle} maxLength={256} />
               <div className="mb-3">
                 <label className="form-label mb-2 d-block">Description</label>
                 <textarea
                   className="form-control"
                   rows={4}
-                  value={description}
+                  data-problem={!title.trim() && !description.trim()} aria-label="Description" value={description}
                   maxLength={4096}
                   onChange={(e) => setDescription(e.target.value)}
                 />
@@ -496,21 +497,25 @@ export const EmbedBuilderPage: React.FC = () => {
                       <X size={16} aria-hidden="true" />
                     </button>
                   </div>
+                  <label className="required-label" htmlFor={"embed-f.name-" + i}>Field name</label>
                   <input
                     className="form-control mb-2"
                     type="text"
                     placeholder="Field name"
                     maxLength={256}
+                    id={"embed-f.name-" + i} required data-problem={!f.name.trim()}
                     value={f.name}
                     onChange={(e) =>
                       setFields(fields.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)))
                     }
                   />
+                  <label className="required-label" htmlFor={"embed-f.value-" + i}>Field value</label>
                   <textarea
                     className="form-control"
                     rows={2}
                     placeholder="Field value"
                     maxLength={1024}
+                    id={"embed-f.value-" + i} required data-problem={!f.value.trim()}
                     value={f.value}
                     onChange={(e) =>
                       setFields(fields.map((x, j) => (j === i ? { ...x, value: e.target.value } : x)))
@@ -532,6 +537,7 @@ export const EmbedBuilderPage: React.FC = () => {
                 <Plus size={14} style={{ verticalAlign: '-0.125em' }} /> Add Field
               </button>
             </>,
+            fields.some(f => !f.name.trim() || !f.value.trim()) ? 'Fill in both parts of each field or remove it.' : undefined,
           ),
           step(
             'Include a footer?',
@@ -589,20 +595,24 @@ export const EmbedBuilderPage: React.FC = () => {
                       <X size={16} aria-hidden="true" />
                     </button>
                   </div>
+                  <label className="required-label" htmlFor={"embed-b.label-" + i}>Link text</label>
                   <input
                     className="form-control mb-2"
                     type="text"
                     placeholder="Click here!"
                     maxLength={80}
+                    id={"embed-b.label-" + i} required data-problem={!b.label.trim()}
                     value={b.label}
                     onChange={(e) =>
                       setButtons(buttons.map((x, j) => (j === i ? { ...x, label: e.target.value } : x)))
                     }
                   />
+                  <label className="required-label" htmlFor={"embed-b.url-" + i}>Link URL</label>
                   <input
                     className="form-control mb-2"
                     type="url"
                     placeholder="https://example.com (HTTPS required)"
+                    id={"embed-b.url-" + i} required data-problem={!b.url.trim()}
                     value={b.url}
                     onChange={(e) =>
                       setButtons(buttons.map((x, j) => (j === i ? { ...x, url: e.target.value } : x)))
@@ -665,13 +675,16 @@ const TextRow: React.FC<{
   value: string;
   onChange: (v: string) => void;
   placeholder?: string;
+  invalid?: boolean;
   maxLength?: number;
-}> = ({ label, value, onChange, placeholder, maxLength }) => (
+}> = ({ label, value, onChange, placeholder, maxLength, invalid }) => (
   <div className="mb-3">
     <label className="form-label mb-2 d-block">{label}</label>
     <input
       className="form-control"
       type="text"
+      aria-label={label}
+      data-problem={invalid}
       value={value}
       placeholder={placeholder}
       maxLength={maxLength}

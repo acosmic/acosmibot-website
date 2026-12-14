@@ -65,7 +65,7 @@ export const TimezoneSelect: React.FC<TimezoneSelectProps> = ({
       value={value || ''}
       onChange={(e) => onChange(e.target.value)}
       disabled={disabled}
-      style={{ maxWidth: '420px' }}
+      style={{ maxWidth: 'min(100%, 420px)' }}
     >
       {allowEmpty && <option value="">{emptyLabel}</option>}
       {options.map((tz) => (

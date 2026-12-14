@@ -43,8 +43,8 @@ export const PolymorphPage: React.FC = () => {
         state={form.enabled ? 'On' : 'Off'}
         steps={[
           toggle(
-            'Allow nickname changes?',
-            'Members spend Acosmicoins when a rename succeeds. The bot needs permission to edit the target nickname.',
+            'Allow nickname changes (Polymorph)?',
+            'Only successful changes cost coins. Acosmibot needs Manage Nicknames.',
             form.enabled,
             (enabled) => setForm({ enabled }),
           ),
@@ -55,7 +55,7 @@ export const PolymorphPage: React.FC = () => {
             <NumberInput value={form.cost} min={0} onValueChange={(v) => updateNumber('cost', v)} />,
           ),
           step(
-            'When should names return?',
+            'When should names be changed back?',
             'Choose the duration in minutes.',
             form.duration_minutes + ' min',
             <NumberInput
@@ -66,7 +66,7 @@ export const PolymorphPage: React.FC = () => {
           ),
           toggle(
             'Allow AI-generated names?',
-            'AI suggestions can use recent channel context when the member leaves the name blank.',
+            'If the name is blank, AI can suggest one using recent chat.',
             form.allow_ai_random_names,
             (allow_ai_random_names) => setForm({ allow_ai_random_names }),
             'Allow AI',

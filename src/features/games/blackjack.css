@@ -1,0 +1,36 @@
+.blackjack-decks {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  max-width: 484px;
+}
+.setup-guide .guide-field .blackjack-decks button {
+  display: grid;
+  justify-items: center;
+  min-width: 0;
+  padding: 16px 6px 12px;
+  background: #1a293c;
+  border-radius: 12px;
+  text-align: center;
+}
+.setup-guide .blackjack-decks button:is(:hover,[aria-pressed=true]) {
+  border-color: #67ecff;
+}
+.setup-guide .guide-field .blackjack-decks button[aria-pressed=true] {
+  color: #87eff9;
+  background: #123343;
+}
+.deck-hand { position: relative; width: min(100%, 156px); aspect-ratio: 1.35; }
+.deck-hand img {
+  position: absolute;
+  top: 4%;
+  left: 29%;
+  width: 42%;
+  height: 86%;
+  object-fit: cover;
+  transform-origin: 50% 105%;
+  filter: drop-shadow(0 3px 5px #0007);
+}
+.deck-hand img:first-child { transform: translateX(-17%) rotate(-21deg); }
+.deck-hand img:nth-child(2) { transform: translateY(-7%); }
+.deck-hand img:last-child { transform: translateX(17%) rotate(21deg); }

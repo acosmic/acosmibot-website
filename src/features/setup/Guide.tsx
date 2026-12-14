@@ -1,9 +1,10 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { useLocation, useParams } from 'react-router-dom';
-import { ArrowRight, Check, Pencil, Undo2, X } from 'lucide-react';
+import { ArrowRight, Check, Pencil, ArrowLeft, X } from 'lucide-react';
 import { useGuildStore } from '@/store/guild';
 import { useGuildChannels } from '@/hooks/useGuildChannels';
 import { useGuildRoles } from '@/hooks/useGuildRoles';
+import { RoleName } from '@/components/ui/RoleName';
 import { ChannelSelect } from '@/components/ui/ChannelSelect';
 import type { Review } from '@/hooks/formChanges';
 import { Changes } from './Changes';
@@ -58,7 +59,7 @@ export function useDestination(guildId: string, enabled = true) {
     title = 'Where should it post?',
     empty = 'Choose a channel',
     required = true,
-    hint = 'Check that Acosmibot can read this channel, send messages and embed links.',
+    hint = 'Allow Acosmibot to read, send and embed links here.',
   ) {
     const channel = query.data?.find((c) => c.id === value);
     return step(
@@ -67,6 +68,8 @@ export function useDestination(guildId: string, enabled = true) {
       channel ? '#' + channel.name : empty,
       <>
         <ChannelSelect
+          required={enabled && required}
+          invalid={!!channelIssue(value, required)}
           guildId={guildId}
           value={value}
           onChange={change}
@@ -98,12 +101,12 @@ export function postingChannel(
   const selected = channels.find((c) => c.id === value);
   return step(
     'Where should it go?',
-    'Choose a text channel where Acosmibot can read and send messages and embed links.' +
-      (required ? '' : ' Leave it blank to save a draft.'),
+    'Allow Acosmibot to read, send and embed links here.' +
+      (required ? '' : ' Leave blank for a draft.'),
     selected ? '#' + selected.name : 'Draft only',
     <label>
-      Text channel
-      <select value={value} onChange={(e) => change(e.target.value)}>
+      <span className={required ? 'required-label' : 'field-caption'}>Text channel</span>
+      <select required={required} data-problem={!!((required || value) && !selected)} value={value} onChange={(e) => change(e.target.value)}>
         <option value="">Choose a channel</option>
         {channels.map((c) => (
           <option value={c.id} key={c.id}>
@@ -118,7 +121,9 @@ export function postingChannel(
 export function RoleNames({ ids }: { ids: string[] }) {
   const { guildId = '' } = useParams();
   const { data = [] } = useGuildRoles(guildId);
-  return <>{ids.map((id) => '@' + (data.find((r) => r.id === id)?.name ?? 'unavailable')).join(', ') || 'None'}</>;
+  return ids.length ? <>{ids.map((id, index) => (
+    <span key={id}>{index > 0 && ', '}<RoleName role={data.find((r) => r.id === id)} /></span>
+  ))}</> : <>None</>;
 }
 
 type Submit = () => unknown;
@@ -186,6 +191,8 @@ export function Guide({
   const [returnToReview, setReturnToReview] = useState(false);
   const [reviewing, setReviewing] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [attempted, setAttempted] = useState(false);
+  const [fieldError, setFieldError] = useState('');
   const [failure, setFailure] = useState('');
   const [saved, setSaved] = useState(false);
   const pending = submitting || busy;
@@ -213,10 +220,33 @@ export function Guide({
   }, [open, position, reviewing]);
 
   function go(next: number, editing = false) {
+    setAttempted(false);
+    setFieldError('');
     setIndex(next);
     setReviewing(next >= steps.length);
     setReturnToReview(editing);
     setFailure('');
+  }
+
+  function advance() {
+    const area = dialog.current?.querySelector<HTMLElement>('.guide-field');
+    const problem = area?.querySelector<HTMLElement>(
+      '[data-problem="true"], [aria-invalid="true"]:not(:disabled), input:invalid, textarea:invalid, select:invalid',
+    );
+    // Form controls live in a dialog, so a native form submit never runs.
+    if (item.issue || problem) {
+      setAttempted(true);
+      setFieldError(problem && 'validationMessage' in problem ? String(problem.validationMessage) : '');
+      const target = problem ?? area?.querySelector<HTMLElement>('[required], [aria-required="true"]');
+      const control = target?.matches('input, textarea, select, button')
+        ? target
+        : target?.querySelector<HTMLElement>('input:not(:disabled), select, textarea, button:not(:disabled)');
+      control?.focus({ preventScroll: true });
+      (control ?? target ?? area?.querySelector('.guide-requirement'))?.scrollIntoView({ block: 'nearest' });
+      return;
+    }
+    if (library && position === steps.length - 1) void submit(onApply);
+    else go(returnToReview ? steps.length : position + 1);
   }
 
   function close(reset = false) {
@@ -296,31 +326,30 @@ export function Guide({
           <>
             {accessory}
             <div className="guide-top">
-              <span>
-                {guild?.name && guild.name + ' / '}
-                {name}
+              <span className="guide-context" title={guild?.name}>
+                <span>{item ? 'Step ' + (position + 1) + ' of ' + steps.length : 'Review'}</span>
+                <span>{name}</span>
               </span>
-              <button type="button" aria-label="Close and keep edits" disabled={pending} onClick={() => close()}>
-                <X size={20} />
-              </button>
-            </div>
-            <div className="guide-meter">
-              <span>{item ? 'Step ' + (position + 1) + ' of ' + steps.length : 'Review'}</span>
-              <progress aria-label="Setup progress" max={steps.length + (library ? 0 : 1)} value={position + 1} />
               {item && !library && (
-                <button type="button" disabled={pending} onClick={() => go(steps.length)}>
+                <button className="guide-jump" type="button" disabled={pending} onClick={() => go(steps.length)}>
                   All steps
                 </button>
               )}
+              <button className="guide-close" type="button" aria-label="Close and keep edits" disabled={pending} onClick={() => close()}>
+                <X size={24} />
+              </button>
             </div>
 
+            <div className="guide-meter">
+              <progress aria-label="Setup progress" max={steps.length} value={item ? position : steps.length} />
+            </div>
             <div className="guide-content">
               <h2 id={label} tabIndex={-1} ref={heading}>
                 {item?.title ?? 'Review your changes'}
               </h2>
               {item ? (
-                <div key={item.title} className="guide-field">
-                  <p>{item.hint}</p>
+                <div key={item.title} className="guide-field" data-attempted={attempted} onChange={() => setFieldError('')}>
+                  {item.hint && <p className="guide-hint">{item.hint}</p>}
                   {item.field}
                   {livePreview && preview && (
                     <details className="guide-preview">
@@ -328,9 +357,9 @@ export function Guide({
                       {preview}
                     </details>
                   )}
-                  {item.issue && (
-                    <p className="guide-requirement" role="status">
-                      {item.issue}
+                  {(item.issue || fieldError) && (
+                    <p className="guide-requirement" role={attempted ? 'alert' : 'status'}>
+                      {item.issue || fieldError}
                     </p>
                   )}
                 </div>
@@ -338,7 +367,7 @@ export function Guide({
                 <>
                   {steps.map((s, i) => (
                     <button
-                      className="guide-answer"
+                      className="guide-answer" data-problem={!!s.issue}
                       key={s.title}
                       type="button"
                       disabled={pending}
@@ -385,7 +414,7 @@ export function Guide({
             <div className="guide-actions">
               {position > 0 && (
                 <button type="button" disabled={pending} onClick={() => go(position - 1)}>
-                  <Undo2 size={16} aria-hidden /> Back
+                  <ArrowLeft size={16} aria-hidden /> Back
                 </button>
               )}
               {onDiscard && (dirty || startOpen) && (
@@ -397,11 +426,8 @@ export function Guide({
                 <button
                   type="button"
                   className="setup-cta"
-                  disabled={!!item.issue || pending}
-                  onClick={() => {
-                    if (library && position === steps.length - 1) void submit(onApply);
-                    else go(returnToReview ? steps.length : position + 1);
-                  }}
+                  disabled={pending}
+                  onClick={advance}
                 >
                   {returnToReview || position === steps.length - 1 ? (library ? finish : 'Review') : 'Continue'}{' '}
                   <ArrowRight size={16} aria-hidden />

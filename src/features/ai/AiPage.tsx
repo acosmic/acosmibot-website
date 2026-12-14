@@ -59,7 +59,7 @@ export const AiPage: React.FC = () => {
   );
   const memory = step(
     'Remember what members share?',
-    'Exclude private channels from learning. Memory management actions have their own confirmation.',
+    'Exclude private channels. Memory changes need confirmation.',
     locked ? 'Pro or Max' : form.memory_enabled ? 'On' : 'Off',
     <MemoryTab form={form} setForm={setForm} textChannels={textChannels} locked={locked} guildId={guildId!} />,
   );
@@ -92,17 +92,16 @@ export const AiPage: React.FC = () => {
           ...(tab === 'memory' ? [memory] : tab === 'personality' ? [personality] : []),
           toggle(
             'Should Acosmibot reply?',
-            'Let members mention Acosmibot to ask a question. Replies use your server’s AI allowance.',
+            'Replies to mentions use your server’s AI allowance.',
             form.enabled,
             (enabled) => setForm({ enabled }),
           ),
           step(
             'Where should it reply?',
-            'Try Include Only to start with one channel. Members can keep other conversations separate.',
+            'Acosmibot can only reply in channels it can access.',
             summary,
             <>
               <AiChannelScopeSection
-                expanded
                 form={form}
                 setForm={(updates) => {
                   setScopeChosen(true);
@@ -111,7 +110,7 @@ export const AiPage: React.FC = () => {
                 textChannels={textChannels}
               />
               {!configured && !scopeChosen && form.enabled && (
-                <button type="button" onClick={() => setScopeChosen(true)}>
+                <button type="button" data-problem onClick={() => setScopeChosen(true)}><span className="required-star">*</span>
                   Confirm {summary}
                 </button>
               )}
@@ -157,7 +156,7 @@ export const AiPage: React.FC = () => {
           ...(!locked
             ? [
                 step(
-                  'Allow temporary takeovers?',
+                  'Allow members to change the bot’s personality?',
                   'Members can spend Acosmicoins to change the voice temporarily.',
                   form.personality_takeover_enabled
                     ? form.takeover_price_acosmicoins + ' coins · ' + form.takeover_duration_minutes + ' minutes'

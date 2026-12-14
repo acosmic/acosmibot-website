@@ -252,12 +252,12 @@ function StatusBand({ data }: { data: AIStatusCardData }) {
         }}
       >
         <span style={{ color: COLORS.muted, fontSize: 25, fontWeight: 700, letterSpacing: 1.2 }}>
-          AMBIENT CHAT
+          UNPROMPTED
         </span>
         {data.ambientAvailable ? (
           <div style={{ display: 'flex', flexDirection: 'column', marginTop: 8 }}>
             <ToggleReadout label="Replies" enabled={data.ambientRepliesEnabled} />
-            <ToggleReadout label="Memes" enabled={data.ambientImagesEnabled} />
+            <ToggleReadout label="Images" enabled={data.ambientImagesEnabled} />
           </div>
         ) : (
           <div style={{ display: 'flex', flexDirection: 'column', marginTop: 15 }}>

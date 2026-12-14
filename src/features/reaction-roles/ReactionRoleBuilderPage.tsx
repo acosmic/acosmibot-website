@@ -1,3 +1,4 @@
+import { roleStyle } from '@/components/ui/RoleName';
 import { Guide, step, toggle, choice, RoleNames } from '@/features/setup/Guide';
 import { postingChannel } from '@/features/setup/Guide';
 import React, { useEffect, useRef, useState } from 'react';
@@ -504,11 +505,11 @@ export const ReactionRoleBuilderPage: React.FC = () => {
             <>
               {' '}
               <div className="mb-3">
-                <label className="form-label mb-2 d-block">Name *</label>
+                <label className="form-label mb-2 d-block">Name</label>
                 <input
                   className="form-control"
                   type="text"
-                  value={name}
+                  aria-label="Name" required data-problem={!name.trim()} value={name}
                   placeholder="Internal name (not shown in Discord)"
                   onChange={(e) => setName(e.target.value)}
                 />
@@ -540,7 +541,7 @@ export const ReactionRoleBuilderPage: React.FC = () => {
                   >
                     <option value="">Insert @role mention…</option>
                     {guildRoles.map((r) => (
-                      <option key={r.id} value={r.id}>
+                      <option key={r.id} value={r.id} style={roleStyle(r)}>
                         @{r.name}
                       </option>
                     ))}
@@ -561,16 +562,17 @@ export const ReactionRoleBuilderPage: React.FC = () => {
           ),
           step(
             'Include an embed?',
-            'Add an embed on its own or below your message.',
+            messageText.trim() ? 'Add an optional embed below your message.' : 'Add an embed or go back and write a message.',
             embedTitle || embedDescription || (hasEmbedContent ? 'Embed' : 'Text only'),
             <>
               {' '}
+              {!messageText.trim() && <span className="required-label">Embed content</span>}
               <div className="mb-3">
                 <label className="form-label mb-2 d-block">Title</label>
                 <input
                   className="form-control"
                   type="text"
-                  value={embedTitle}
+                  aria-label="Title" data-problem={!messageText.trim() && !hasEmbedContent} value={embedTitle}
                   maxLength={256}
                   onChange={(e) => setEmbedTitle(e.target.value)}
                 />
@@ -631,7 +633,7 @@ export const ReactionRoleBuilderPage: React.FC = () => {
             ? [
                 step(
                   'How will they choose?',
-                  'A button works well for a single interest. A dropdown keeps longer lists compact.',
+                  'Use buttons for a few roles or a dropdown for a longer list.',
                   interactionType,
                   choice<RRInteractionType>(
                     interactionType,
@@ -653,7 +655,7 @@ export const ReactionRoleBuilderPage: React.FC = () => {
             : []),
           step(
             'Which roles can members get?',
-            'Use interest roles below Acosmibot’s highest role. Avoid staff permissions. Acosmibot needs Manage Roles.',
+            'Give Acosmibot Manage Roles. Pick non-staff roles below its top role.',
             mappings.map((m, i) => (
               <span className="d-block" key={m.key}>
                 {labels[i]} → <RoleNames ids={m.roleIds} />
@@ -682,8 +684,8 @@ export const ReactionRoleBuilderPage: React.FC = () => {
                             onRemove={() => setEmojiMappings(emojiMappings.filter((_, j) => j !== i))}
                           />
                           <div className="mb-2">
-                            <label className="form-label mb-2 d-block">Emoji</label>
-                            <EmojiPickerField
+                            <label className="required-label">Emoji</label>
+                            <div data-problem={!m.emoji.trim()}><EmojiPickerField
                               value={m.emoji}
                               onPick={() =>
                                 setEmojiTarget(
@@ -696,10 +698,9 @@ export const ReactionRoleBuilderPage: React.FC = () => {
                               onClear={() =>
                                 setEmojiMappings(emojiMappings.map((x, j) => (j === i ? { ...x, emoji: '' } : x)))
                               }
-                            />
+                            /></div>
                           </div>
-                          <RoleMultiSelect
-                            assignableOnly
+                          <RoleMultiSelect assignableOnly required
                             guildId={guildId!}
                             label="Roles"
                             value={m.roleIds}
@@ -737,7 +738,7 @@ export const ReactionRoleBuilderPage: React.FC = () => {
                               className="form-control"
                               type="text"
                               placeholder="Click me!"
-                              value={b.label}
+                              required aria-label="Label" data-problem={!b.label.trim()} value={b.label}
                               onChange={(e) =>
                                 setButtons(buttons.map((x, j) => (j === i ? { ...x, label: e.target.value } : x)))
                               }
@@ -776,8 +777,7 @@ export const ReactionRoleBuilderPage: React.FC = () => {
                               }
                             />
                           </div>
-                          <RoleMultiSelect
-                            assignableOnly
+                          <RoleMultiSelect assignableOnly required
                             guildId={guildId!}
                             label="Roles"
                             value={b.roleIds}
@@ -822,7 +822,7 @@ export const ReactionRoleBuilderPage: React.FC = () => {
                               className="form-control"
                               type="text"
                               placeholder="Option Label"
-                              value={o.label}
+                              required aria-label="Label" data-problem={!o.label.trim()} value={o.label}
                               onChange={(e) =>
                                 setDropdownOptions(
                                   dropdownOptions.map((x, j) => (j === i ? { ...x, label: e.target.value } : x)),
@@ -865,8 +865,7 @@ export const ReactionRoleBuilderPage: React.FC = () => {
                               }
                             />
                           </div>
-                          <RoleMultiSelect
-                            assignableOnly
+                          <RoleMultiSelect assignableOnly required
                             guildId={guildId!}
                             label="Roles"
                             value={o.roleIds}

@@ -60,7 +60,7 @@ export const BannedUsersPage: React.FC = () => {
           ),
           step(
             'Who should be restricted?',
-            'This blocks access to the bot in this server. Members keep their Discord access.',
+            'Blocked members keep server access but can’t use Acosmibot.',
             form.users.map(displayName).join(', ') || 'No members',
             <>
               {' '}

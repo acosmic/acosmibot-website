@@ -1,0 +1,12 @@
+.role-picker { border: 0; margin: 0 0 16px; padding: 0; min-width: 0; }
+.role-picker > legend { float: none; margin: 0; font-size: 14px; font-weight: 500; }
+.role-picker__selected { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 6px 0 10px; }
+.role-picker__selected small { color: var(--text-secondary); font-size: 14px; }
+.role-picker__remove { display: inline-flex; gap: 8px; align-items: center; padding: 6px 10px; min-height: 44px; border: 1px solid #455d76; border-radius: 9px; color: #eef6ff; background: #091522; }
+.role-picker__list { max-height: 224px; overflow-y: auto; background: #091522; border: 1px solid #455d76; border-radius: 9px; }
+.role-picker__list label { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 6px 12px; cursor: pointer; }
+.role-picker__list label + label { border-top: 1px solid #28394c; }
+.role-picker__list label:has(:checked) { background: #143343; }
+.role-picker__list label:hover { background: #1a293c; }
+.role-picker__list input { accent-color: #67ecff; width: 17px; height: 17px; flex: none; }
+.discord-role-name { overflow-wrap: anywhere; border-radius: 5px; padding: 1px 4px; font-weight: 500; }

@@ -33,14 +33,25 @@ test('streaming role picker hides the default role while other role pickers reta
   const source = await readFile(new URL('../src/components/ui/RoleMultiSelect.tsx', import.meta.url), 'utf8');
   const compiled = ts.transpileModule(source, { compilerOptions: { jsx: ts.JsxEmit.ReactJSX, module: ts.ModuleKind.CommonJS } }).outputText;
   const exports: Record<string, any> = {};
+  const roleNames = {};
+  const roleSource = await readFile(new URL('../src/components/ui/RoleName.tsx', import.meta.url), 'utf8');
+  const roleCode = ts.transpileModule(roleSource, { compilerOptions: { jsx: ts.JsxEmit.ReactJSX, module: ts.ModuleKind.CommonJS } }).outputText;
+  new Function('require', 'exports', roleCode)(require, roleNames);
   const mockRequire = (name: string) => name === '@/hooks/useGuildRoles'
-    ? { useGuildRoles: () => ({ data: [{ id: guild, name: '@everyone', color: 0 }, { id: '456', name: 'Members', color: 0 }], isLoading: false }) }
-    : require(name);
+    ? { useGuildRoles: () => ({ data: [{ id: guild, name: '@everyone', color: 0 }, { id: '456', name: 'Members', color: 0x0099ee }], isLoading: false }) }
+    : name === './RoleName' ? roleNames : name === './role-picker.css' ? {} : require(name);
   new Function('require', 'exports', compiled)(mockRequire, exports);
   const props = { guildId: guild, value: [], onChange: () => {} };
   const streaming = renderToStaticMarkup(React.createElement(exports.RoleMultiSelect, { ...props, excludeEveryone: true }));
   assert.doesNotMatch(streaming, /everyone/);
   assert.match(streaming, /@Members/);
   const generic = renderToStaticMarkup(React.createElement(exports.RoleMultiSelect, props));
-  assert.match(generic, /everyone/);
+  assert.match(generic, /@everyone/);
+  assert.doesNotMatch(generic, /@@everyone/);
+  assert.match(streaming, /color:#0099ee/);
+  const selected = renderToStaticMarkup(React.createElement(exports.RoleMultiSelect, { ...props, value: ['456'] }));
+  assert.equal(selected.match(/color:#0099ee/g)?.length, 2);
+  const empty = renderToStaticMarkup(React.createElement(exports.RoleMultiSelect, { ...props, required: true, label: 'Roles' }));
+  assert.match(empty, /data-problem="true"/);
+  assert.match(empty, /required-label/);
 });

@@ -1,3 +1,4 @@
+import { TemplateField } from '@/features/setup/TemplateField';
 import { Guide, step, toggle, RoleNames, useDestination } from '@/features/setup/Guide';
 import React, { useRef, useState } from 'react';
 import { useQueries, useQueryClient } from '@tanstack/react-query';
@@ -409,7 +410,7 @@ export const StreamPlatformFeature: React.FC<StreamPlatformFeatureProps> = ({ pl
         steps={[
           toggle(
             'Deliver stream alerts?',
-            'Pausing keeps your creators and destination. Saving sends no test notification.',
+            'Pausing keeps your settings. Saving sends no alerts.',
             form.enabled,
             (enabled) => setForm({ enabled }),
             'Enable delivery',
@@ -417,7 +418,7 @@ export const StreamPlatformFeature: React.FC<StreamPlatformFeatureProps> = ({ pl
           ),
           step(
             'Who should we announce?',
-            'Verify the creator first. Turning off the last creator pauses delivery. Your plan supports ' +
+            'Alerts pause if all creators are off. Your plan allows ' +
               maxStreamers +
               ' active.',
             streamers.map((s) => s.username + (s.enabled ? ' · active' : ' · paused')).join(', ') || 'None',
@@ -446,7 +447,8 @@ export const StreamPlatformFeature: React.FC<StreamPlatformFeatureProps> = ({ pl
                       <input
                         id={`${platform}-alert-identifier`}
                         className="form-control"
-                        value={identifier}
+                        value={identifier} required={form.enabled && !streamers.length}
+                        data-problem={!!identifier.trim() || (form.enabled && !streamers.length)}
                         onChange={(event) => {
                           setIdentifier(event.target.value);
                           setAddError(null);
@@ -545,7 +547,7 @@ export const StreamPlatformFeature: React.FC<StreamPlatformFeatureProps> = ({ pl
           ),
           step(
             'What should the announcement say?',
-            'Use the same format for every creator, or customize individual messages in the following steps.',
+            'Set a default message. You can customize it for each creator next.',
             form.announcement_message || 'Default message',
             <>
               {' '}
@@ -553,7 +555,7 @@ export const StreamPlatformFeature: React.FC<StreamPlatformFeatureProps> = ({ pl
                 <label className="form-label mb-2 d-block" htmlFor={`${platform}-default-message`}>
                   Default message
                 </label>
-                <textarea
+                <TemplateField variables={['{username}', '{link}', '{title}']}
                   id={`${platform}-default-message`}
                   className="form-control"
                   rows={3}
@@ -562,7 +564,7 @@ export const StreamPlatformFeature: React.FC<StreamPlatformFeatureProps> = ({ pl
                   placeholder="{username} is live!"
                 />
                 <p className="social-alerts-panel__hint mx-0 mb-0">
-                  Use {'{username}'}, {'{link}'}, and {'{title}'} as placeholders.
+                  Use <code className="guide-token">{'{username}'}</code>, <code className="guide-token">{'{link}'}</code>, and <code className="guide-token">{'{title}'}</code> as placeholders.
                 </p>
               </div>
             </>,
@@ -587,7 +589,7 @@ export const StreamPlatformFeature: React.FC<StreamPlatformFeatureProps> = ({ pl
                       id={`${platform}-edit-identifier`}
                       type="text"
                       className="form-control"
-                      value={selectedStreamer.username}
+                      value={selectedStreamer.username} required={form.enabled} data-problem={form.enabled && !selectedStreamer.isValid}
                       onChange={(event) => handleUsernameChange(selectedStreamerIndex, event.target.value)}
                       onBlur={() => void validateStreamer(selectedStreamerIndex)}
                       placeholder={meta.placeholder}
@@ -659,7 +661,7 @@ export const StreamPlatformFeature: React.FC<StreamPlatformFeatureProps> = ({ pl
                     <label className="form-label mb-2 d-block" htmlFor={`${platform}-custom-message`}>
                       Custom message (optional)
                     </label>
-                    <textarea
+                    <TemplateField variables={['{username}', '{link}', '{title}']}
                       id={`${platform}-custom-message`}
                       className="form-control"
                       rows={3}
@@ -749,7 +751,7 @@ export const StreamPlatformFeature: React.FC<StreamPlatformFeatureProps> = ({ pl
                       disabled={!form.vod_settings.enabled}
                     />
                     <p className="social-alerts-panel__hint mx-0 mb-0">
-                      Use {'{vod_url}'} as the VOD URL placeholder.
+                      Use <code className="guide-token">{'{vod_url}'}</code> as the VOD URL placeholder.
                     </p>
                   </div>
                 )}

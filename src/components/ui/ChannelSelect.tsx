@@ -8,6 +8,8 @@ interface ChannelSelectProps {
   label?: string;
   placeholder?: string;
   channelTypes?: number[];
+  required?: boolean;
+  invalid?: boolean;
 }
 
 export const ChannelSelect: React.FC<ChannelSelectProps> = ({
@@ -16,6 +18,8 @@ export const ChannelSelect: React.FC<ChannelSelectProps> = ({
   onChange,
   label,
   placeholder = 'Select a channel...',
+  required,
+  invalid,
   channelTypes = [0, 5],
 }) => {
   const selectId = useId();
@@ -27,6 +31,8 @@ export const ChannelSelect: React.FC<ChannelSelectProps> = ({
       {label && <label className="form-label mb-2 d-block" htmlFor={selectId}>{label}</label>}
       <select
         id={selectId}
+        required={required}
+        data-problem={invalid}
         className="form-control"
         aria-label={label ? undefined : placeholder}
         value={value || ''}

@@ -1,3 +1,4 @@
+import { TemplateField } from '@/features/setup/TemplateField';
 import { combineReviews } from '@/hooks/formChanges';
 import { Guide, step, toggle, RoleNames, useDestination } from '@/features/setup/Guide';
 import React, { useRef } from 'react';
@@ -304,7 +305,7 @@ export const LevelingPage: React.FC = () => {
               </div>
               <ChannelSelect
                 guildId={guildId!}
-                value={levelForm.announcement_channel_id}
+                invalid={!!channelError} value={levelForm.announcement_channel_id}
                 onChange={(v) => setLevelForm({ announcement_channel_id: v })}
                 label="Announcement Channel"
                 placeholder="Send to current channel if none selected"
@@ -318,8 +319,7 @@ export const LevelingPage: React.FC = () => {
                     Ping member above embed
                   </label>
                   <p className="text-muted small mb-0">
-                    Send a real notification above the level-up embed. A {'{mention}'} in a template only appears
-                    in the embed description and does not notify the member.
+                    Turn this on to notify the member. <code className="guide-token">{'{mention}'}</code> alone won’t ping them.
                   </p>
                 </div>
                 <div className="form-check form-switch mb-0 ms-3">
@@ -335,7 +335,7 @@ export const LevelingPage: React.FC = () => {
               </div>
               <div className="mb-3">
                 <label className="form-label mb-2 d-block">Level-Up Message</label>
-                <textarea
+                <TemplateField variables={['{username}', '{mention}', '{level}', '{credits}']}
                   className="form-control"
                   rows={3}
                   value={levelForm.level_up_message}
@@ -343,12 +343,12 @@ export const LevelingPage: React.FC = () => {
                   placeholder="{username}, you have reached level {level}!"
                 />
                 <p className="text-muted small mt-1">
-                  Variables: {'{username}'}, {'{mention}'}, {'{level}'}, {'{credits}'}
+                  Variables <code className="guide-token">{'{username}'}</code>, <code className="guide-token">{'{mention}'}</code>, <code className="guide-token">{'{level}'}</code>, <code className="guide-token">{'{credits}'}</code>
                 </p>
               </div>
               <div className="mb-3">
                 <label className="form-label mb-2 d-block">Level-Up Message (With Streak)</label>
-                <textarea
+                <TemplateField variables={['{username}', '{mention}', '{level}', '{credits}', '{base_credits}', '{streak_bonus}', '{streak}']}
                   className="form-control"
                   rows={3}
                   value={levelForm.level_up_message_with_streak}
@@ -356,8 +356,8 @@ export const LevelingPage: React.FC = () => {
                   placeholder="{mention} reached level {level}! +{credits} Acosmicoins!"
                 />
                 <p className="text-muted small mt-1">
-                  Variables: {'{username}'}, {'{mention}'}, {'{level}'}, {'{credits}'}, {'{base_credits}'},{' '}
-                  {'{streak_bonus}'}, {'{streak}'}
+                  Variables <code className="guide-token">{'{username}'}</code>, <code className="guide-token">{'{mention}'}</code>, <code className="guide-token">{'{level}'}</code>, <code className="guide-token">{'{credits}'}</code>, <code className="guide-token">{'{base_credits}'}</code>,{' '}
+                  <code className="guide-token">{'{streak_bonus}'}</code>, <code className="guide-token">{'{streak}'}</code>
                 </p>
               </div>
             </>,
@@ -393,6 +393,7 @@ export const LevelingPage: React.FC = () => {
               </div>
               <ChannelSelect
                 guildId={guildId!}
+                invalid={!!(levelForm.enabled && levelForm.daily_announcements_enabled && channelIssue(levelForm.daily_announcement_channel_id, false))}
                 value={levelForm.daily_announcement_channel_id}
                 onChange={(v) => setLevelForm({ daily_announcement_channel_id: v })}
                 label="Daily Rewards Channel"
@@ -407,8 +408,7 @@ export const LevelingPage: React.FC = () => {
                     Ping member above embed
                   </label>
                   <p className="text-muted small mb-0">
-                    Send a real notification above the reward embed. A {'{mention}'} in a template only appears in
-                    the embed description and does not notify the member.
+                    Turn this on to notify the member. <code className="guide-token">{'{mention}'}</code> alone won’t ping them.
                   </p>
                 </div>
                 <div className="form-check form-switch mb-0 ms-3">
@@ -424,7 +424,7 @@ export const LevelingPage: React.FC = () => {
               </div>
               <div className="mb-3">
                 <label className="form-label mb-2 d-block">Daily Reward Message</label>
-                <textarea
+                <TemplateField variables={['{username}', '{mention}', '{credits}', '{base_credits}']}
                   className="form-control"
                   rows={3}
                   value={levelForm.daily_announcement_message}
@@ -434,7 +434,7 @@ export const LevelingPage: React.FC = () => {
               </div>
               <div className="mb-3">
                 <label className="form-label mb-2 d-block">Daily Reward Message (With Streak)</label>
-                <textarea
+                <TemplateField variables={['{username}', '{mention}', '{credits}', '{base_credits}', '{streak_bonus}', '{streak}']}
                   className="form-control"
                   rows={3}
                   value={levelForm.daily_announcement_message_with_streak}
@@ -442,8 +442,8 @@ export const LevelingPage: React.FC = () => {
                   placeholder="{mention} claimed their daily reward! +{credits} Acosmicoins!"
                 />
                 <p className="text-muted small mt-1">
-                  Variables: {'{username}'}, {'{mention}'}, {'{credits}'}, {'{base_credits}'}, {'{streak_bonus}'},{' '}
-                  {'{streak}'}
+                  Variables <code className="guide-token">{'{username}'}</code>, <code className="guide-token">{'{mention}'}</code>, <code className="guide-token">{'{credits}'}</code>, <code className="guide-token">{'{base_credits}'}</code>, <code className="guide-token">{'{streak_bonus}'}</code>,{' '}
+                  <code className="guide-token">{'{streak}'}</code>
                 </p>
               </div>
             </>,
@@ -501,6 +501,7 @@ export const LevelingPage: React.FC = () => {
                 )}
                 {sortedLevels.map((level) => (
                   <LevelMappingRow
+                    required={roleForm.enabled}
                     key={rowKeyFor(level)}
                     level={level}
                     roleIds={roleForm.role_mappings[level].role_ids ?? []}
@@ -510,7 +511,7 @@ export const LevelingPage: React.FC = () => {
                     onRemove={() => removeMapping(level)}
                   />
                 ))}
-                <button className="btn primary mt-2" onClick={addMapping}>
+                <button className="btn primary mt-2" data-problem={roleForm.enabled && !sortedLevels.length} onClick={addMapping}>
                   + Add Level Mapping
                 </button>
               </div>
@@ -547,6 +548,7 @@ export const LevelingPage: React.FC = () => {
               </div>
               <ChannelSelect
                 guildId={guildId!}
+                invalid={!!(roleForm.enabled && roleForm.role_announcement && channelIssue(roleForm.announcement_channel_id, false))}
                 value={roleForm.announcement_channel_id}
                 onChange={(v) => setRoleForm({ announcement_channel_id: v })}
                 label="Role Announcement Channel"

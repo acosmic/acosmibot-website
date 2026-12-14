@@ -1,3 +1,5 @@
+import { Fragment, type ReactNode } from 'react';
+import { RoleName } from '@/components/ui/RoleName';
 import { useParams } from 'react-router-dom';
 import { useGuildChannels } from '@/hooks/useGuildChannels';
 import { useGuildRoles } from '@/hooks/useGuildRoles';
@@ -13,16 +15,16 @@ export function Changes({ changes }: {changes: Change[]}) {
   const {guildId = ''} = useParams();
   const {data: roles} = useGuildRoles(guildId);
   const {data: channels} = useGuildChannels(guildId);
-  function display(value: unknown, path: string): string {
+  function display(value: unknown, path: string): ReactNode {
     if (value == null || value === '') return 'None';
     if (typeof value === 'boolean') return value ? 'On' : 'Off';
-    if (Array.isArray(value)) return value.map(v => display(v, path)).join(', ') || 'None';
+    if (Array.isArray(value)) return value.length ? value.map((v,i) => <Fragment key={i}>{i > 0 && ', '}{display(v, path)}</Fragment>) : 'None';
     if (typeof value === 'object') {
-      return Object.entries(value).map(([k,v]) => label(k) + ' ' + display(v,k)).join(' · ') || 'None';
+      return Object.keys(value).length ? Object.entries(value).map(([k,v],i) => <Fragment key={k}>{i > 0 && ' · '}{label(k)} {display(v,k)}</Fragment>) : 'None';
     }
     if (/role_ids?$/.test(path)) {
       const role = roles?.find(r => r.id === String(value));
-      if (role) return '@' + role.name;
+      if (role) return <RoleName role={role} />;
     }
     if (/channel(s|_ids?)?$/.test(path)) {
       const channel = channels?.find(c => c.id === String(value));

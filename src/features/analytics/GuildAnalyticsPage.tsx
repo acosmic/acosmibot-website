@@ -447,8 +447,8 @@ export const GuildAnalyticsPage: React.FC = () => {
                         </select>
                       </label>
                       <label>
-                        Local time
-                        <input
+                        <span className="required-label">Local time</span>
+                        <input required
                           type="time"
                           value={recapForm.post_time}
                           onChange={(e) => setRecapForm({ post_time: e.target.value })}
@@ -481,7 +481,7 @@ export const GuildAnalyticsPage: React.FC = () => {
                   ),
                   step(
                     'What should it include?',
-                    'Pick the details members should see in that channel.',
+                    'Pick at least one section. Empty sections stay hidden.',
                     RECAP_SECTIONS.filter((s) => recapForm.sections[s.key])
                       .map((s) => s.label)
                       .join(', '),
@@ -498,31 +498,14 @@ export const GuildAnalyticsPage: React.FC = () => {
                           Use my sample selections
                         </button>
                       )}{' '}
-                      <fieldset className="analytics-recap__sections">
-                        <legend>Include in recap</legend>
-                        <p>Sections with no activity that week stay out automatically.</p>
-                        <div className="analytics-recap__section-grid">
+                      <fieldset className="guide-options" data-problem={!selectedRecapSections}>
+                        <legend className="required-label">Recap sections</legend>
+                        <div className="guide-choices">
                           {RECAP_SECTIONS.map(({ key, label, description, Icon }) => (
-                            <label
-                              key={key}
-                              className={`analytics-recap-option${recapForm.sections[key] ? ' is-selected' : ''}`}
-                            >
-                              <input
-                                type="checkbox"
-                                checked={recapForm.sections[key]}
-                                onChange={(event) => setRecapSection(key, event.target.checked)}
-                              />
-                              <span className="analytics-recap-option__icon" aria-hidden="true">
-                                <Icon />
-                              </span>
-                              <span>
-                                <strong>{label}</strong>
-                                <small>{description}</small>
-                              </span>
-                              <span className="analytics-recap-option__state" aria-hidden="true">
-                                {recapForm.sections[key] ? 'Included' : 'Off'}
-                              </span>
-                            </label>
+                            <button type="button" key={key} title={description} aria-pressed={recapForm.sections[key]}
+                              onClick={() => setRecapSection(key, !recapForm.sections[key])}>
+                              <Icon size={17} aria-hidden />{label}
+                            </button>
                           ))}
                         </div>
                       </fieldset>

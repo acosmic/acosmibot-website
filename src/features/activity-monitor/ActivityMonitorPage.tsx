@@ -1,3 +1,4 @@
+import { RoleName, roleStyle } from '@/components/ui/RoleName';
 import { useDirtyState } from '@/hooks/useDirtyState';
 import { Guide, step, choice, toggle } from '@/features/setup/Guide';
 import React, { useState } from 'react';
@@ -98,13 +99,13 @@ export const ActivityMonitorPage: React.FC = () => {
     return step(
       title,
       hint,
-      selected?.name,
+      <RoleName role={selected} />,
       <label>
-        Role
-        <select value={draft[key]} onChange={(e) => setDraft({ ...draft, [key]: e.target.value })}>
+        <span className="required-label">Role</span>
+        <select required style={roleStyle(selected)} data-problem={!selected} value={draft[key]} onChange={(e) => setDraft({ ...draft, [key]: e.target.value })}>
           <option value="">Choose role</option>
           {options.map((r) => (
-            <option value={r.id} key={r.id}>
+            <option style={roleStyle(r)} value={r.id} key={r.id}>
               {r.name}
             </option>
           ))}
@@ -148,7 +149,7 @@ export const ActivityMonitorPage: React.FC = () => {
             'Which rule needs attention?',
             ruleChanged
               ? 'Save or reset these edits before choosing a different rule.'
-              : 'Choose a rule to edit it or add a new rule. Leave this blank to change monitoring only.',
+              : 'Pick a rule or add one. Skip this to change monitoring only.',
             draft?.name || (draft ? 'New rule' : 'Monitoring only'),
             <div className="guide-choices">
               {form.rules.map((rule) => (
@@ -188,8 +189,8 @@ export const ActivityMonitorPage: React.FC = () => {
                   draft.name + ' · ' + ACTIVITY_TYPES.find((t) => t.value === draft.activity_type)?.label,
                   <>
                     <label>
-                      Rule name
-                      <input value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} />
+                      <span className="required-label">Rule name</span>
+                      <input required data-problem={!draft.name.trim()} value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} />
                     </label>
                     {choice(
                       draft.activity_type,
@@ -209,7 +210,7 @@ export const ActivityMonitorPage: React.FC = () => {
                   draft,
                   'assigned_role_id',
                   'Which role should they get?',
-                  'Choose a different role below Acosmibot’s highest role. Check that Acosmibot has Manage Roles.',
+                  'Give Acosmibot Manage Roles and pick a lower role.',
                 ),
 
                 toggle(

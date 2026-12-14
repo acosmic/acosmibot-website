@@ -1,3 +1,4 @@
+import { roleStyle } from '@/components/ui/RoleName';
 import { Guide, step, toggle, RoleNames, useDestination } from '@/features/setup/Guide';
 import React, { useState } from 'react';
 import { useParams } from 'react-router-dom';
@@ -116,32 +117,31 @@ export const GiveawayPage: React.FC = () => {
           ),
           step(
             'How should giveaways work?',
-            'Set an entry emoji, a lockout for recent winners and winner notifications.',
+            'Skip winners from the last few giveaways. Use 0 to let everyone try again.',
             form.defaultEmoji + (form.dmWinner ? ' · DM winners' : ' · No DM'),
             <>
               {' '}
-              <div className="row">
-                <div className="col-md-4 mb-3">
-                  <label className="form-label mb-2 d-block">Default Emoji</label>
+              <div className="guide-timers">
+                <div>
+                  <label htmlFor="entry-emoji" className="form-label mb-2 d-block">Entry emoji</label>
                   <input
                     type="text"
                     className="form-control"
-                    value={form.defaultEmoji}
+                    id="entry-emoji" value={form.defaultEmoji}
                     onChange={(e) => setForm({ defaultEmoji: e.target.value || '🎉' })}
                     maxLength={8}
                   />
                 </div>
-                <div className="col-md-4 mb-3">
-                  <label className="form-label mb-2 d-block">Recent Winner Lockout</label>
+                <div>
+                  <label htmlFor="entry-lockout" className="form-label mb-2 d-block">Giveaways to skip</label>
                   <NumberInput
                     className="form-control"
-                    value={form.recentWinnerLockoutCount}
+                    id="entry-lockout" value={form.recentWinnerLockoutCount}
                     min={0}
                     onValueChange={(value) => setForm({ recentWinnerLockoutCount: Math.trunc(value) })}
                   />
-                  <div className="small text-muted mt-1">How many past giveaways to lock out winners from</div>
                 </div>
-                <div className="col-md-4 mb-3 d-flex align-items-end pb-3">
+                <div className="d-flex align-items-end">
                   <div className="form-check form-switch">
                     <input
                       className="form-check-input"
@@ -152,7 +152,7 @@ export const GiveawayPage: React.FC = () => {
                       onChange={(e) => setForm({ dmWinner: e.target.checked })}
                     />
                     <label className="form-check-label" htmlFor="dmWinner">
-                      DM Winners
+                      DM winners
                     </label>
                   </div>
                 </div>
@@ -266,7 +266,6 @@ export const GiveawayPage: React.FC = () => {
             Object.keys(form.roleMultipliers).length + ' bonuses',
             <>
               {' '}
-              <div className="small text-muted mb-3">Give specific roles extra entries per giveaway.</div>
               {/* Existing multipliers */}
               {Object.keys(form.roleMultipliers).length === 0 ? (
                 <p className="text-muted small mb-3">No role multipliers configured.</p>
@@ -287,7 +286,7 @@ export const GiveawayPage: React.FC = () => {
                           flexShrink: 0,
                         }}
                       />
-                      <span className="flex-grow-1">{roleName(id)}</span>
+                      <span className="discord-role-name" style={roleStyle(availableRoles?.find(r => r.id === id))}>{roleName(id)}</span>
                       <span className="text-primary fw-bold">{mult}× entries</span>
                       <button
                         className="btn btn-sm p-1"
@@ -306,14 +305,14 @@ export const GiveawayPage: React.FC = () => {
                   <label className="form-label mb-1 d-block small">Role</label>
                   <select
                     className="form-control"
-                    value={roleMulRoleId}
+                    style={roleStyle(availableRoles?.find(r => r.id === roleMulRoleId))} value={roleMulRoleId}
                     onChange={(e) => setRoleMulRoleId(e.target.value)}
                   >
                     <option value="">Select a role...</option>
                     {availableRoles
                       ?.filter((r) => !r.managed && r.name !== '@everyone')
                       .map((r) => (
-                        <option key={r.id} value={r.id}>
+                        <option key={r.id} value={r.id} style={roleStyle(r)}>
                           {r.name}
                         </option>
                       ))}

@@ -51,7 +51,7 @@ export const EventHorizonSection: React.FC<EventHorizonSectionProps> = ({ guildI
         label="Post Daily Challenge results"
         enabled={value.daily_results_enabled}
         onChange={(daily_results_enabled) => onChange({ daily_results_enabled })}
-        description="When the day's prizes are paid, post a top 10 results card with each pilot's score and the prizes paid. Pilots are named without being pinged."
+        description="Show the top 10 scores and prizes without pinging pilots."
       />
 
       <div className="dashboard-workflow-section">
@@ -60,10 +60,10 @@ export const EventHorizonSection: React.FC<EventHorizonSectionProps> = ({ guildI
           value={value.daily_results_channel_id}
           onChange={(daily_results_channel_id) => onChange({ daily_results_channel_id })}
           label="Results channel"
-          placeholder="Where most of the day's pilots launched (default)"
+          placeholder="Automatic"
         />
         <p className="text-muted small mt-2 mb-0" style={{ maxWidth: '70ch' }}>
-          Leave this empty to post in the channel most of that day&apos;s Daily pilots launched Event Horizon from.
+          Automatic uses the channel with the most launches that day.
         </p>
       </div>
     </>

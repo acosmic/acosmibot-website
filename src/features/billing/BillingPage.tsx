@@ -1,5 +1,5 @@
 import { useDirtyState } from '@/hooks/useDirtyState';
-import { Guide, step, toggle } from '@/features/setup/Guide';
+import { Guide, step, toggle, choice } from '@/features/setup/Guide';
 import React from 'react';
 import { createPortal } from 'react-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -487,7 +487,7 @@ const GuildAICreditsPanel: React.FC<{ guildId: string; guildName: string }> = ({
           steps={[
             toggle(
               'Use the server balance?',
-              'After the included AI allowance runs out, eligible requests can use purchased server credits.',
+              'Eligible requests can use credits after your plan allowance runs out.',
               policyDraft.server_pool_enabled,
               (server_pool_enabled) => setPolicyDraft({ ...policyDraft, server_pool_enabled }),
               'Allow server credits',
@@ -521,28 +521,20 @@ const GuildAICreditsPanel: React.FC<{ guildId: string; guildName: string }> = ({
             ),
             step(
               'What can credits pay for?',
-              'Turn off any operation you want to exclude.',
+              'Select the features that can use server credits.',
               Object.values(policyDraft.allowed_operations).filter(Boolean).length + ' enabled',
-              <>
-                {' '}
-                <div className="billing-ai-credits__operations" aria-label="AI features credits can pay for">
-                  {Object.entries(policyDraft.allowed_operations).map(([operation, enabled]) => (
-                    <label key={operation}>
-                      <input
-                        type="checkbox"
-                        checked={enabled}
-                        onChange={(event) =>
-                          setPolicyDraft((draft) => ({
-                            ...draft,
-                            allowed_operations: { ...draft.allowed_operations, [operation]: event.target.checked },
-                          }))
-                        }
-                      />
-                      <span>{operationLabels[operation] ?? operation}</span>
-                    </label>
-                  ))}
-                </div>
-              </>,
+              <div className="guide-choices" role="group" aria-label="AI features credits can pay for">
+                {Object.entries(policyDraft.allowed_operations).map(([operation, enabled]) => (
+                  <button type="button" key={operation} aria-pressed={enabled} onClick={() =>
+                    setPolicyDraft((draft) => ({
+                      ...draft,
+                      allowed_operations: { ...draft.allowed_operations, [operation]: !enabled },
+                    }))
+                  }>
+                    {operationLabels[operation] ?? operation}
+                  </button>
+                ))}
+              </div>,
             ),
             step(
               'What spending limits apply?',
@@ -606,30 +598,14 @@ const GuildAICreditsPanel: React.FC<{ guildId: string; guildName: string }> = ({
             ),
             step(
               'Where can members spend credits?',
-              'Set role and channel restrictions.',
+              'Limit spending by role or AI channel.',
               'Roles · ' + policyDraft.role_mode + ' / Channels · ' + policyDraft.channel_mode,
               <>
-                {' '}
-                <div className="billing-ai-credits__scope-grid">
-                  <div>
-                    <label className="billing-ai-credits__field-label" htmlFor="credit-role-mode">
-                      Role access
-                    </label>
-                    <select
-                      id="credit-role-mode"
-                      className="form-control"
-                      value={policyDraft.role_mode}
-                      onChange={(event) =>
-                        setPolicyDraft((draft) => ({
-                          ...draft,
-                          role_mode: event.target.value as CreditGuildPolicy['role_mode'],
-                        }))
-                      }
-                    >
-                      <option value="all">All roles</option>
-                      <option value="allow">Only selected roles</option>
-                      <option value="deny">All except selected roles</option>
-                    </select>
+                <fieldset className="guide-options">
+                  <legend>Role access</legend>
+                  {choice(policyDraft.role_mode, (role_mode) => setPolicyDraft((draft) => ({ ...draft, role_mode })), [
+                    ['all', 'All roles'], ['allow', 'Only selected'], ['deny', 'Except selected'],
+                  ])}
                     {policyDraft.role_mode !== 'all' && (
                       <RoleMultiSelect
                         guildId={guildId}
@@ -638,26 +614,12 @@ const GuildAICreditsPanel: React.FC<{ guildId: string; guildName: string }> = ({
                         onChange={(role_ids) => setPolicyDraft((draft) => ({ ...draft, role_ids }))}
                       />
                     )}
-                  </div>
-                  <div>
-                    <label className="billing-ai-credits__field-label" htmlFor="credit-channel-mode">
-                      Channel access
-                    </label>
-                    <select
-                      id="credit-channel-mode"
-                      className="form-control"
-                      value={policyDraft.channel_mode}
-                      onChange={(event) =>
-                        setPolicyDraft((draft) => ({
-                          ...draft,
-                          channel_mode: event.target.value as CreditGuildPolicy['channel_mode'],
-                        }))
-                      }
-                    >
-                      <option value="all">All allowed AI channels</option>
-                      <option value="allow">Only selected channels</option>
-                      <option value="deny">All except selected channels</option>
-                    </select>
+                </fieldset>
+                <fieldset className="guide-options">
+                  <legend>Channel access</legend>
+                  {choice(policyDraft.channel_mode, (channel_mode) => setPolicyDraft((draft) => ({ ...draft, channel_mode })), [
+                    ['all', 'All AI channels'], ['allow', 'Only selected'], ['deny', 'Except selected'],
+                  ])}
                     {policyDraft.channel_mode !== 'all' && (
                       <ChannelMultiSelect
                         guildId={guildId}
@@ -667,57 +629,39 @@ const GuildAICreditsPanel: React.FC<{ guildId: string; guildName: string }> = ({
                         maxSelections={100}
                       />
                     )}
-                  </div>
-                </div>
+                </fieldset>
               </>,
             ),
             step(
               'Send low-balance alerts?',
-              'Choose the balance threshold and destination.',
+              'Tell admins when server credits run low.',
               policyDraft.notifications_enabled ? 'Below ' + policyDraft.low_balance_threshold : 'Off',
-              <>
-                {' '}
-                <div className="billing-ai-credits__notifications">
-                  <label>
-                    <input
-                      className="form-check-input"
-                      type="checkbox"
-                      role="switch"
-                      checked={policyDraft.notifications_enabled}
-                      onChange={(event) =>
-                        setPolicyDraft((draft) => ({ ...draft, notifications_enabled: event.target.checked }))
-                      }
-                    />
-                    <span>Low-balance alerts</span>
-                  </label>
-                  <label>
-                    <span>Alert below</span>
-                    <input
-                      type="number"
-                      min="0"
-                      max="10000000"
-                      value={policyDraft.low_balance_threshold}
-                      onChange={(event) =>
-                        setPolicyDraft((draft) => ({
-                          ...draft,
-                          low_balance_threshold: Math.max(0, Number(event.target.value) || 0),
-                        }))
-                      }
-                    />
-                  </label>
-                  {policyDraft.notifications_enabled && (
-                    <ChannelSelect
-                      guildId={guildId}
-                      label="Notification channel"
+              <div className="credit-alerts">
+                <label className="credit-switch">
+                  Low-balance alerts
+                  <input className="form-check-input" type="checkbox" role="switch"
+                    checked={policyDraft.notifications_enabled}
+                    onChange={(event) => setPolicyDraft((draft) => ({ ...draft, notifications_enabled: event.target.checked }))}
+                  />
+                </label>
+                {policyDraft.notifications_enabled && (
+                  <div className="credit-destination">
+                    <label>
+                      <span className="form-label">Alert below</span>
+                      <input type="number" min="0" max="10000000" value={policyDraft.low_balance_threshold}
+                        onChange={(event) => setPolicyDraft((draft) => ({
+                          ...draft, low_balance_threshold: Math.max(0, Number(event.target.value) || 0),
+                        }))}
+                      />
+                    </label>
+                    <ChannelSelect guildId={guildId} label="Notification channel"
                       value={policyDraft.notification_channel_id}
-                      onChange={(notification_channel_id) =>
-                        setPolicyDraft((draft) => ({ ...draft, notification_channel_id }))
-                      }
-                      placeholder="Choose an alert channel"
+                      onChange={(notification_channel_id) => setPolicyDraft((draft) => ({ ...draft, notification_channel_id }))}
+                      placeholder="Choose a channel"
                     />
-                  )}
-                </div>
-              </>,
+                  </div>
+                )}
+              </div>,
             ),
           ]}
         />

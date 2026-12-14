@@ -80,7 +80,7 @@ export const GamesPage: React.FC = () => {
           ...(resultsRequested ? [results] : []),
           toggle(
             'Make selected games available?',
-            'Turning this off preserves your choices. Event Horizon results and prizes are independent.',
+            'Pausing keeps your settings. Event Horizon prizes are separate.',
             form.enabled,
             (enabled) => setForm({ enabled }),
           ),
@@ -131,7 +131,7 @@ export const GamesPage: React.FC = () => {
           ),
           step(
             'Allow Blackjack?',
-            'Choose the house rules.',
+            'Pick the deck members see when they play.',
             form.blackjack.enabled ? 'On' : 'Off',
             <>
               {' '}
@@ -150,31 +150,31 @@ export const GamesPage: React.FC = () => {
             <>
               {' '}
               <SimpleGameSection
-                command="/games coinflip"
+                label="Coin Flip"
                 description="Flip a coin for a chance to win Acosmicoins."
                 enabled={form.coinflip.enabled}
                 onChange={(v) => setForm({ coinflip: { enabled: v } })}
               />
               <SimpleGameSection
-                command="/games rockpaperscissors"
+                label="Rock Paper Scissors"
                 description="Challenge another member to a best-of-three duel."
                 enabled={form.rps.enabled}
                 onChange={(v) => setForm({ rps: { enabled: v } })}
               />
               <SimpleGameSection
-                command="/games deathroll"
+                label="Deathroll"
                 description="Take turns rolling down — first to hit 1 loses the pot."
                 enabled={form.deathroll.enabled}
                 onChange={(v) => setForm({ deathroll: { enabled: v } })}
               />
               <SimpleGameSection
-                command="/games mines"
+                label="Mines"
                 description="Reveal safe tiles and cash out before hitting a mine."
                 enabled={form.mines.enabled}
                 onChange={(v) => setForm({ mines: { enabled: v } })}
               />
               <SimpleGameSection
-                command="/games keno"
+                label="Keno"
                 description="Pick your lucky numbers and match the draw to win big."
                 enabled={form.keno.enabled}
                 onChange={(v) => setForm({ keno: { enabled: v } })}

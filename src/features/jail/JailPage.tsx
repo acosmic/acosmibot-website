@@ -204,7 +204,7 @@ export const JailPage: React.FC = () => {
             'What would you like to manage?',
             isDirty || resourceEdits
               ? 'Save or discard the current changes before switching tasks.'
-              : 'Review voting settings or prepare the Discord resources needed for confinement.',
+              : 'Set voting rules or create a jail channel and role.',
             resources ? 'Channel and role' : 'Voting safeguards',
             <fieldset disabled={isDirty || resourceEdits}>
               {choice(resources ? 'resources' : 'votes', (v) => setMode(v), [
@@ -221,16 +221,16 @@ export const JailPage: React.FC = () => {
                   '#' + setupChannelName + ' · @' + setupRoleName,
                   <>
                     <label>
-                      Channel name
-                      <input
+                      <span className="required-label">Channel name</span>
+                      <input required data-problem={!setupChannelName.trim()}
                         maxLength={100}
                         value={setupChannelName}
                         onChange={(e) => setSetupChannelName(e.target.value)}
                       />
                     </label>
                     <label>
-                      Role name
-                      <input
+                      <span className="required-label">Role name</span>
+                      <input required data-problem={!setupRoleName.trim()}
                         maxLength={100}
                         value={setupRoleName}
                         onChange={(e) => setSetupRoleName(e.target.value)}
@@ -278,24 +278,22 @@ export const JailPage: React.FC = () => {
                       value={form.channel_id}
                       onChange={(channel_id) => setForm({ channel_id })}
                       channelTypes={[0]}
-                      label="Jail channel"
+                      required={form.enabled} label="Jail channel"
                       placeholder="Choose an ordinary text channel"
                     />
                   </>,
+                  form.enabled && !form.channel_id ? 'Choose a text channel for Jail.' : undefined,
                 ),
                 step(
                   'Which reaction opens a ballot?',
-                  'Members vote by reacting to a message.',
+                  'Choose a standard emoji or one from your server.',
                   form.trigger_emoji,
                   <>
                     {' '}
                     <div className="jail-form-group">
-                      <span className="form-label d-block" id="jail-emoji-label">
-                        Trigger reaction
-                      </span>
                       <button
                         type="button"
-                        className="jail-emoji-trigger"
+                        className="jail-emoji-trigger" data-problem={form.enabled && !form.trigger_emoji}
                         aria-haspopup="dialog"
                         aria-label={`Choose Jail trigger reaction, currently ${form.trigger_emoji || 'not selected'}`}
                         onClick={() => setEmojiPickerOpen(true)}
@@ -305,17 +303,8 @@ export const JailPage: React.FC = () => {
                         ) : (
                           <span className="jail-emoji-character">{form.trigger_emoji || '—'}</span>
                         )}
-                        <span>
-                          {selectedCustomEmoji
-                            ? `:${selectedCustomEmoji.name}:`
-                            : form.trigger_emoji || 'Select a reaction'}
-                        </span>
-                        <span className="jail-emoji-trigger__hint">Change</span>
+                        <span>{form.trigger_emoji ? 'Change emoji' : 'Choose emoji'}{form.enabled && <span className="required-star"> *</span>}</span>
                       </button>
-                      <small className="jail-help">
-                        Standard Unicode and this server’s custom emoji are supported. Matching custom emoji uses
-                        its ID.
-                      </small>
                     </div>
                     <EmojiPicker
                       open={emojiPickerOpen}

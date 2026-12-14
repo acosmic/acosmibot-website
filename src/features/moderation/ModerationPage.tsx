@@ -88,7 +88,7 @@ export const ModerationPage: React.FC = () => {
         steps={[
           toggle(
             'Turn on logging?',
-            'This applies to all selected events, including existing message monitoring rules.',
+            'This covers selected events and existing message rules.',
             form.enabled,
             (enabled) => setForm({ enabled }),
           ),
@@ -98,7 +98,7 @@ export const ModerationPage: React.FC = () => {
             'Which staff channel should hold logs?',
             'Choose a private channel',
             form.enabled,
-            'These events can expose private information. Verify staff-only access in Discord first.',
+            'These logs can contain private details. Choose a staff-only channel.',
           ),
 
           destination(

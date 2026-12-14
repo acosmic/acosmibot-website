@@ -196,6 +196,6 @@ test('page text says takeover and personality, not shop, listing, trait, permane
     assert.doesNotMatch(visible(source), /\b(shop|listings?|traits?|permanent|effects?|personas?)\b/i, file);
   }
   const card = await read('src/features/ai/TakeoverCard.tsx');
-  assert.match(card, /On for this server: any member can run <code>\/ai personality<\/code> in Discord and pay/);
-  assert.match(card, /then \{chosenName\} comes back \(one at a time\)\. Turn it off with the\s+switch above, or end one early from the strip at the top of the page, with no refund\./);
+  assert.match(card, /Members pay \{coins\(form.takeover_price_acosmicoins\)\} Acosmicoins with <code>\/ai personality<\/code>/);
+  assert.match(card, /After \{form.takeover_duration_minutes\} minutes, \{chosenName\} returns\. Ending early gives no refund\./);
 });

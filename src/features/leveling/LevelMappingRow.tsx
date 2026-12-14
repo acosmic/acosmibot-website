@@ -6,6 +6,7 @@ export interface LevelMappingRowProps {
   level: string;
   guildId: string;
   roleIds: string[];
+  required: boolean;
   /** Returns an error message when the level cannot be used, otherwise null. */
   onCommitLevel: (nextLevel: string) => string | null;
   onRoleChange: (roleIds: string[]) => void;
@@ -19,7 +20,7 @@ export interface LevelMappingRowProps {
  * the member is typing.
  */
 export const LevelMappingRow: React.FC<LevelMappingRowProps> = ({
-  level, guildId, roleIds, onCommitLevel, onRoleChange, onRemove,
+  level, guildId, roleIds, required, onCommitLevel, onRoleChange, onRemove,
 }) => {
   const [draft, setDraft] = useState(level);
   const [error, setError] = useState<string | null>(null);
@@ -69,7 +70,7 @@ export const LevelMappingRow: React.FC<LevelMappingRowProps> = ({
           placeholder="Level"
         />
         <div style={{minWidth: 0, flex: 1}}>
-          <RoleMultiSelect guildId={guildId} assignableOnly label={`Level ${level} roles`}
+          <RoleMultiSelect required={required} guildId={guildId} assignableOnly label={`Level ${level} roles`}
             value={roleIds} onChange={onRoleChange}/>
         </div>
         <button

@@ -214,17 +214,17 @@ export const SlotsSection: React.FC<SlotsSectionProps> = ({ value, onChange, ava
 
   return (
     <div className="slots-workspace">
-      <FeatureToggle
+      <FeatureToggle label="Slots"
         enabled={value.enabled}
         onChange={(enabled) => onChange({ enabled })}
-        description="Enable the slots game in this server. Symbol sets remain saved while the game is off."
+        description="Your symbols stay saved while Slots is off."
       />
 
       <section className="slot-set-library" aria-labelledby="slot-set-library-title">
         <div className="slot-set-library__heading">
           <div>
             <h3 id="slot-set-library-title">Symbol sets</h3>
-            <p>Choose the reel identity now, or keep multiple sets ready for future events.</p>
+            <p>Pick a set for the reels or save one for later.</p>
           </div>
           <button
             type="button"

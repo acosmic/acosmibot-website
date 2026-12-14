@@ -54,8 +54,8 @@ export const ServerBrandingPage: React.FC = () => {
         summary={images.length + ' saved images · ' + packCount + ' emoji packs · Plus and higher'}
         steps={[
           step(
-            'What should change?',
-            'Use an icon for the server list, a banner for the server header or an invite background for new arrivals.',
+            'What do you want to change?',
+            'Choose the artwork members see in Discord.',
             types.find(([id]) => id === draft)?.[1],
             choice(draft, setDraft, types),
           ),
@@ -63,7 +63,7 @@ export const ServerBrandingPage: React.FC = () => {
             types.find(([id]) => id === draft)?.[1] ?? 'Library',
             draft === 'emoji'
               ? 'Check the server’s available emoji slots and the bot’s expression permissions.'
-              : 'Check that Acosmibot has Manage Server. Discord decides whether your server supports banners and invite backgrounds.',
+              : 'Requires Manage Server. Banner and invite options depend on Discord.',
             draft === 'emoji'
               ? packCount + ' packs'
               : images.filter((img) => img.kind === draft).length + ' saved images',

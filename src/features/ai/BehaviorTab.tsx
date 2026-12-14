@@ -2,8 +2,9 @@ import React from 'react';
 import { Link } from 'react-router-dom';
 import { Lock } from 'lucide-react';
 import { AiConfig, AiToolName, AI_TOOL_CATALOG } from './useAiConfig';
-import { CollapsibleSection, FeatureToggle, NumberInput, TimezoneSelect } from '@/components/ui';
+import { FeatureToggle, NumberInput, TimezoneSelect } from '@/components/ui';
 import { detectBrowserTimezone } from '@/components/ui/TimezoneSelect';
+import { choice } from '@/features/setup/Guide';
 import { groupTools } from './toolGroups';
 import { upgradePath } from '@/lib/plans';
 
@@ -80,131 +81,42 @@ export const AiToolSwitches: React.FC<{
   );
 };
 
-type ChannelScopeForm = Pick<AiConfig, 'channel_mode' | 'allowed_channels' | 'excluded_channels'>;
+type ChannelScopeForm = Pick<AiConfig, 'enabled' | 'channel_mode' | 'allowed_channels' | 'excluded_channels'>;
 
-/** Where AI chat replies. Available on every plan (2026-11-11). */
 export const AiChannelScopeSection: React.FC<{
-  expanded?: boolean;
   form: ChannelScopeForm;
   setForm: (changes: Partial<AiConfig>) => void;
   textChannels: { id: string; name: string }[];
-}> = ({ form, setForm, textChannels, expanded = false }) => {
-  const toggleChannel = (channelId: string, listKey: 'excluded_channels' | 'allowed_channels') => {
-    const current = form[listKey] || [];
-    const next = current.includes(channelId) ? current.filter((id) => id !== channelId) : [...current, channelId];
-    setForm({ [listKey]: next });
-  };
-
+}> = ({ form, setForm, textChannels }) => {
+  const include = form.channel_mode === 'specific';
+  const key = include ? 'allowed_channels' : 'excluded_channels';
+  const selected = form[key] ?? [];
+  const required = include && form.enabled;
   return (
-    <CollapsibleSection title="Channel Restrictions" defaultOpen={expanded}>
-      <label className="form-label mb-2 d-block">Channel Mode</label>
-      <div className="d-flex flex-wrap gap-3 mb-3">
-        {(['all', 'exclude', 'specific'] as const).map((mode) => (
-          <label key={mode} style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer' }}>
-            <input
-              type="radio"
-              name={expanded ? 'guide_channel_mode' : 'channel_mode'}
-              checked={form.channel_mode === mode}
-              onChange={() => setForm({ channel_mode: mode })}
-              style={{ accentColor: 'var(--primary-color)' }}
-            />
-            <span style={{ color: 'var(--text-primary)', fontSize: '14px', textTransform: 'capitalize' }}>
-              {mode === 'all' ? 'All Channels' : mode === 'exclude' ? 'Exclude Specific' : 'Include Only'}
-            </span>
-          </label>
-        ))}
-      </div>
-
-      {form.channel_mode === 'exclude' && (
-        <div>
-          <p className="text-muted small mb-3">
-            The AI will respond in all channels <strong>except</strong> the ones selected below.
-          </p>
-          <div
-            style={{
-              maxHeight: '240px',
-              overflowY: 'auto',
-              borderRadius: '8px',
-              border: '1px solid var(--border-light)',
-              padding: '8px',
-            }}
-          >
-            {textChannels.map((ch) => (
-              <label
-                key={ch.id}
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '10px',
-                  padding: '8px 12px',
-                  cursor: 'pointer',
-                  borderRadius: '6px',
-                  transition: 'background 0.15s',
-                }}
-                onMouseEnter={(e) => (e.currentTarget.style.background = 'var(--bg-overlay)')}
-                onMouseLeave={(e) => (e.currentTarget.style.background = 'transparent')}
-              >
-                <input
-                  type="checkbox"
-                  checked={(form.excluded_channels || []).includes(ch.id)}
-                  onChange={() => toggleChannel(ch.id, 'excluded_channels')}
-                  style={{ accentColor: 'var(--primary-color)', width: '16px', height: '16px' }}
-                />
-                <span style={{ color: 'var(--text-primary)', fontSize: '14px' }}># {ch.name}</span>
-              </label>
-            ))}
-            {textChannels.length === 0 && <p className="text-muted small p-2 mb-0">No channels available.</p>}
+    <>
+      {choice(form.channel_mode, channel_mode => setForm({ channel_mode }), [
+        ['all', 'All channels'], ['exclude', 'Except selected'], ['specific', 'Only selected'],
+      ])}
+      {form.channel_mode !== 'all' && (
+        <fieldset className="guide-options" data-problem={required && !selected.length}>
+          <legend className={required ? 'required-label' : undefined}>
+            {include ? 'Allowed channels' : 'Excluded channels'}
+          </legend>
+          <div className="guide-choices channel-choices">
+            {textChannels.map(({ id, name }) => {
+              const active = selected.includes(id);
+              return (
+                <button key={id} type="button" aria-pressed={active}
+                  onClick={() => setForm({ [key]: active ? selected.filter(v => v !== id) : [...selected, id] })}>
+                  #{name}
+                </button>
+              );
+            })}
+            {!textChannels.length && <p>No channels available.</p>}
           </div>
-        </div>
+        </fieldset>
       )}
-
-      {form.channel_mode === 'specific' && (
-        <div>
-          <p className="text-muted small mb-3">
-            The AI will <strong>only</strong> respond in the channels selected below.
-          </p>
-          <div
-            style={{
-              maxHeight: '240px',
-              overflowY: 'auto',
-              borderRadius: '8px',
-              border: '1px solid var(--border-light)',
-              padding: '8px',
-            }}
-          >
-            {textChannels.map((ch) => (
-              <label
-                key={ch.id}
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '10px',
-                  padding: '8px 12px',
-                  cursor: 'pointer',
-                  borderRadius: '6px',
-                  transition: 'background 0.15s',
-                }}
-                onMouseEnter={(e) => (e.currentTarget.style.background = 'var(--bg-overlay)')}
-                onMouseLeave={(e) => (e.currentTarget.style.background = 'transparent')}
-              >
-                <input
-                  type="checkbox"
-                  checked={(form.allowed_channels || []).includes(ch.id)}
-                  onChange={() => toggleChannel(ch.id, 'allowed_channels')}
-                  style={{ accentColor: 'var(--primary-color)', width: '16px', height: '16px' }}
-                />
-                <span style={{ color: 'var(--text-primary)', fontSize: '14px' }}># {ch.name}</span>
-              </label>
-            ))}
-            {textChannels.length === 0 && <p className="text-muted small p-2 mb-0">No channels available.</p>}
-          </div>
-        </div>
-      )}
-
-      {form.channel_mode === 'all' && (
-        <p className="text-muted small mb-0">The AI will respond in all channels where it has access.</p>
-      )}
-    </CollapsibleSection>
+    </>
   );
 };
 
@@ -356,10 +268,10 @@ export const BehaviorTab: React.FC<BehaviorTabProps> = ({ form, setForm, locked,
       {form.ambient_enabled && (
         <div className="mt-4">
           <FeatureToggle
-            label="Meme images"
+            label="Unprompted images"
             enabled={form.ambient_images_enabled}
             onChange={(v) => setForm({ ambient_images_enabled: v })}
-            description="Let a share of ambient replies include an AI-generated meme or image riffing on the conversation (may use participants' avatars). Counts toward the monthly image generation limit."
+            description="Images may use member avatars and count toward your monthly image limit."
           />
 
           {form.ambient_images_enabled && (
@@ -434,7 +346,7 @@ export const BehaviorTab: React.FC<BehaviorTabProps> = ({ form, setForm, locked,
                   <span className="text-muted">minutes</span>
                 </div>
                 <p className="text-muted small mt-1 mb-0">
-                  Quiet period per channel after a meme image. Minimum 2 minutes.
+                  Wait at least 2 minutes between images in each channel.
                 </p>
               </div>
 
@@ -457,7 +369,7 @@ export const BehaviorTab: React.FC<BehaviorTabProps> = ({ form, setForm, locked,
                   style={{ maxWidth: '110px' }}
                 />
                 <p className="text-muted small mt-1 mb-0">
-                  Up to {AMBIENT_IMAGE_DAILY_MAX} ambient meme images per day.
+                  Up to {AMBIENT_IMAGE_DAILY_MAX} unprompted images per day.
                 </p>
               </div>
             </div>
@@ -489,7 +401,7 @@ export const ImageSafety: React.FC<Pick<BehaviorTabProps, 'form' | 'setForm'>> =
         <strong>Reduced filtering in age-restricted channels</strong>
         <small>
           Requests use OpenAI's less restrictive mode only in Discord channels marked age-restricted. Standard
-          filtering still applies everywhere else and to ambient images. OpenAI may still reject explicit content.
+          filtering still applies everywhere else and to unprompted images. OpenAI may still reject explicit content.
         </small>
       </span>
       <input
@@ -503,14 +415,13 @@ export const ImageSafety: React.FC<Pick<BehaviorTabProps, 'form' | 'setForm'>> =
   </fieldset>
 );
 export const AiTimezone: React.FC<Pick<BehaviorTabProps, 'form' | 'setForm'>> = ({ form, setForm }) => (
-  <>
-    {' '}
-    <label className="form-label mb-2 d-block">Server default timezone</label>
-    <TimezoneSelect value={form.timezone || 'UTC'} onChange={(tz) => setForm({ timezone: tz })} />
+  <div className="guide-timezone">
+    <label className="form-label mb-2 d-block" htmlFor="ai-timezone">Server timezone</label>
+    <TimezoneSelect id="ai-timezone" value={form.timezone || 'UTC'} onChange={(tz) => setForm({ timezone: tz })} />
     <div className="mt-2">
       <button type="button" className="btn btn-sm" onClick={() => setForm({ timezone: detectBrowserTimezone() })}>
         Use my current timezone ({detectBrowserTimezone().replace(/_/g, ' ')})
       </button>
     </div>
-  </>
+  </div>
 );

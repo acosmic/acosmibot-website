@@ -172,7 +172,7 @@
 .takeover-card__head .btn { display: inline-flex; align-items: center; min-height: 44px; flex: 0 0 auto; align-self: center; }
 .takeover-card__switch { display: inline-flex; align-items: center; gap: 10px; min-height: 44px; margin: 0; flex: 0 0 auto; color: var(--text-secondary); font-size: 13px; font-weight: 600; cursor: pointer; }
 .takeover-card .personality-locked-note { margin: 10px 0 0; }
-.takeover-card__fields { display: flex; gap: 12px; flex: 0 1 auto; }
+.takeover-card__fields { display: flex; flex-wrap: wrap; gap: 12px; flex: 0 1 auto; min-width: 0; }
 .takeover-card__fields label { display: block; width: 150px; margin: 0; }
 .takeover-card__fields label > span { display: block; margin-bottom: 4px; color: var(--text-secondary); font-size: 12px; font-weight: 600; white-space: nowrap; }
 .takeover-card__fields input { min-height: 44px; }
@@ -193,7 +193,7 @@
   .takeover-card__fields { order: 3; flex-basis: 100%; }
 }
 @media (max-width: 540px) {
-  .takeover-card__fields label { width: auto; flex: 1 1 0; min-width: 0; }
+  .takeover-card__fields label { width: auto; flex: 1 1 132px; min-width: 0; }
 }
 
 /* Try it: a live sample from the real model */

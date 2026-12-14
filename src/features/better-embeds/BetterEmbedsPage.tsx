@@ -50,7 +50,7 @@ export const BetterEmbedsPage: React.FC = () => {
         steps={[
           step(
             'Which links should get a better preview?',
-            'The original message stays in place. The bot needs Send Messages and Manage Messages to suppress and replace the preview.',
+            'Only the preview changes. Allow Send Messages and Manage Messages.',
             (['instagram', 'twitter', 'bluesky', 'tiktok', 'reddit'] as const)
               .filter((k) => form[k].enabled)
               .join(', ') || 'All off',

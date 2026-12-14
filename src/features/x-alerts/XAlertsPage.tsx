@@ -276,7 +276,8 @@ export const XAlertsPage: React.FC = () => {
                     <input
                       id="x-alert-username"
                       className="form-control"
-                      value={username}
+                      value={username} required={form.enabled && !form.accounts.length}
+                      data-problem={!!username.trim() || (form.enabled && !form.accounts.length)}
                       onChange={(event) => {
                         setUsername(event.target.value);
                         setValidationError(null);
