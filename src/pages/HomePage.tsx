@@ -10,7 +10,7 @@ FORM: Persuade-mode spatial observatory, adapted directly from the knowledge con
 The graph is the product demonstration, while conventional navigation and actions remain obvious.
 */
 import { guidedSetupEnabled } from '@/lib/runtimeConfig';
-import { Discovery } from '@/features/setup/Discovery';
+import { ServerDemo } from '@/components/home/ServerDemo';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
@@ -762,6 +762,7 @@ const FeatureMap: React.FC<FeatureMapProps> = ({ selectedId, onSelect, onShowRow
 };
 
 export const HomePage: React.FC = () => {
+  const showDemo = guidedSetupEnabled();
   const donationDialogRef = useRef<HTMLDivElement>(null);
   const bitcoinDialogRef = useRef<HTMLDivElement>(null);
   const modalRestoreRef = useRef<HTMLElement | null>(null);
@@ -916,7 +917,8 @@ export const HomePage: React.FC = () => {
                 <span>at your server’s command.</span>
               </h1>
               <p>
-                Give members roles, celebrate level-ups and share live streams in Discord. Try a sample below or choose a server to get started.
+                Give members roles, celebrate level-ups and share live streams in Discord.{' '}
+                {showDemo ? 'Try it in Starlight Lounge, then set it up in your own server.' : 'Choose a server to get started.'}
               </p>
               <div className="home-hero__actions">
                 <button className="home-button home-button--primary" onClick={() => inviteBot('hero')}>
@@ -932,7 +934,7 @@ export const HomePage: React.FC = () => {
                 <span>One dashboard</span>
               </div>
             </div>
-            {guidedSetupEnabled() ? <Discovery /> : <MiniConstellation onSelect={selectFeature} />}
+            {showDemo ? <ServerDemo /> : <MiniConstellation onSelect={selectFeature} />}
           </div>
           <a className="home-hero__scroll" href="#in-discord">
             <span>See it in action</span>

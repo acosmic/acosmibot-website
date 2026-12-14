@@ -6,27 +6,6 @@ import { ArrowRight, Bot, Radio, Trophy } from 'lucide-react';
 import { setupUrl, taskTitle, type Task } from './tasks';
 import './setup.css';
 
-const examples = [
-  {key:'reaction-roles', title:'Let members pick roles', channel:'roles', before:'Pick your interests. Get a reminder when game night starts.', action:'Join Game night', result:'You now have @Game night. You’ll get game night announcements.'},
-  {key:'twitch', title:'Announce streams', channel:'live', before:'Moonplays is offline. Start a sample stream to see the announcement.', action:'Go live', result:'Moonplays is live on Twitch! Weekend co-op with chat.'},
-  {key:'leveling', title:'Reward activity', channel:'level-ups', before:'Mira · Level 4 · 90 / 100 XP. One eligible message to go.', action:'Send a message', result:'Mira reached level 5 and earned @Regular!'},
-] as const;
-export function Discovery(){
-  const [selected,select]=useState(0);
-  const [tried,tryIt]=useState(false);
-  const sample=examples[selected];
-  return <section className="setup-box discovery" aria-label="Try Acosmibot">
-    <span className="setup-pill">Free interactive demo</span>
-    <h2>Try it before you invite</h2>
-    <div className="guide-choices">{examples.map((item,i)=><button key={item.key} type="button" aria-pressed={selected===i} onClick={()=>{select(i);tryIt(false)}}>{item.title}<ArrowRight size={16}/></button>)}</div>
-    <div className="guide-preview"><small>Sample server · #{sample.channel}</small>
-      <div aria-live="polite">{tried?sample.result:sample.before}</div>
-      <button className="mt-3" type="button" onClick={()=>tryIt(!tried)}>{tried?'Try again':sample.action}</button>
-    </div>
-    <Link className="setup-cta" to={`/servers?task=${sample.key}`}>{taskTitle(sample.key)} <ArrowRight size={16}/></Link>
-  </section>;
-}
-
 export function QuickStart({guildId}:{guildId:string}){
   const userId = useAuthStore(s=>s.user?.id);
   const key = `setup:${userId}:${guildId}:collapsed`;
