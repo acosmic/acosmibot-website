@@ -9,7 +9,7 @@ import { usePolymorphConfig } from './usePolymorphConfig';
 export const PolymorphPage: React.FC = () => {
   const { guildId } = useParams<{ guildId: string }>();
   const { data, isLoading, save, isSaving, saveError } = usePolymorphConfig(guildId!);
-  const { form, setForm, isDirty, resetForm } = useDirtyState<PolymorphConfig>(data);
+  const { form, setForm, isDirty, resetForm, review } = useDirtyState<PolymorphConfig>(data);
 
   if (isLoading) return <LoadingSpinner />;
   if (!form) return <LoadFailed title="Polymorph settings didn't load" />;
@@ -24,7 +24,7 @@ export const PolymorphPage: React.FC = () => {
         <p>Let members spend Acosmicoins to temporarily rename someone.</p>
       </div>
 
-      <Guide name="Temporary nicknames" action="Set up" finish="Save settings" busy={isSaving} unchanged={!isDirty}
+      <Guide review={review} name="Temporary nicknames" action="Set up" finish="Save settings" busy={isSaving} unchanged={!isDirty}
         onApply={() => save({...form, cost:Math.max(0,Math.floor(form.cost||0)), duration_minutes:Math.max(1,Math.floor(form.duration_minutes||1)), mode:form.allow_ai_random_names?'ai_random':'manual'})} state={form.enabled ? 'On' : 'Off'}
         steps={[
           toggle('Allow nickname changes?', 'Members spend Acosmicoins when a rename succeeds. The bot needs permission to edit the target nickname.', form.enabled,enabled=>setForm({enabled})),
@@ -88,7 +88,7 @@ export const PolymorphPage: React.FC = () => {
         </section>
       </div>
 
-      <SaveBar
+      <SaveBar review={review}
         isDirty={isDirty}
         onSave={() => save({
           ...form,

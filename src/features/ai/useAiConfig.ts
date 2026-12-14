@@ -347,7 +347,12 @@ export function useAiConfig(guildId: string) {
 
   const mutation = useMutation({
     mutationFn: (ai: Partial<AiConfig>) =>
-      configApi.upsertHybridSections(guildId, { ai }),
+      configApi.upsertHybridSections(guildId, { ai }, query.data?.data?.section_versions),
+    onError: (error) => {
+      if ('status' in error && error.status === 409) {
+        void queryClient.invalidateQueries({ queryKey: ['guild', guildId, 'config-hybrid'] });
+      }
+    },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['guild', guildId, 'config-hybrid'] });
     },
@@ -369,6 +374,7 @@ export function useAiConfig(guildId: string) {
   return {
     data,
     hasAccess,
+    configured: query.data?.data?.configured_sections?.includes('ai') ?? Object.hasOwn(query.data?.data?.settings ?? {}, 'ai'),
     tier,
     isLoading: query.isLoading,
     save: mutation.mutate,

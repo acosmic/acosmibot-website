@@ -2,7 +2,7 @@ import { Guide, step } from '@/features/setup/Guide';
 import { postingChannel } from '@/features/setup/Guide';
 import React, { useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Plus, Upload, X } from 'lucide-react';
 import { CollapsibleSection, EmojiPickerField, LoadingSpinner } from '@/components/ui';
 import {
@@ -39,6 +39,7 @@ export const EmbedBuilderPage: React.FC = () => {
     queryKey: ['guild', guildId, 'embeds', embedId],
     queryFn: () => embedsApi.get(guildId!, embedId!),
     enabled: isEditing,
+    refetchOnMount: 'always',
   });
 
   // Form state
@@ -61,16 +62,30 @@ export const EmbedBuilderPage: React.FC = () => {
   const [buttons, setButtons] = useState<ButtonDraft[]>([]);
   const [emojiTargetKey, setEmojiTargetKey] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
-  const [seeded, setSeeded] = useState(false);
+  const client = useQueryClient();
+  const [seeded, setSeeded] = useState('');
+  const revision = JSON.stringify(existingQuery.data) ?? '';
+  const invalidate = () => client.invalidateQueries({ queryKey: ['guild', guildId, 'embeds'] });
 
   // Image upload plumbing
   const uploadInputRef = useRef<HTMLInputElement>(null);
   const uploadTypeRef = useRef<UploadImageType | null>(null);
 
+
+
+  // Unsaved-change tracking: leaving with edits asks for confirmation.
+  const formSnapshot = JSON.stringify({
+    name, messageText, channelId, authorName, authorUrl, authorIcon, title, description, url,
+    color, thumbnailUrl, imageUrl, footerText, footerIcon, includeTimestamp,
+    fields: fields.map(({ key: _key, ...field }) => field),
+    buttons: buttons.map(({ key: _key, ...button }) => button),
+  });
+  const isDirty = useSnapshotDirty(formSnapshot, !isEditing || !!seeded, seeded);
+  const conflict = isEditing && isDirty && revision !== seeded;
   useEffect(() => {
     const embed = existingQuery.data;
-    if (!embed || seeded) return;
-    setSeeded(true);
+    if (!embed || isDirty || seeded === revision) return;
+    setSeeded(revision);
     setName(embed.name ?? '');
     setMessageText(embed.message_text ?? '');
     setChannelId(embed.channel_id ?? '');
@@ -89,19 +104,17 @@ export const EmbedBuilderPage: React.FC = () => {
     setFooterIcon(cfg.footer?.icon_url ?? '');
     setIncludeTimestamp(!!cfg.timestamp);
     setButtons((embed.buttons ?? []).map((b) => ({ ...b, key: crypto.randomUUID() })));
-  }, [existingQuery.data, seeded]);
+  }, [existingQuery.data, seeded, revision, isDirty]);
 
-  // Unsaved-change tracking: leaving with edits asks for confirmation.
-  const formSnapshot = JSON.stringify({
-    name, messageText, channelId, authorName, authorUrl, authorIcon, title, description, url,
-    color, thumbnailUrl, imageUrl, footerText, footerIcon, includeTimestamp,
-    fields: fields.map(({ key: _key, ...field }) => field),
-    buttons: buttons.map(({ key: _key, ...button }) => button),
-  });
-  const isDirty = useSnapshotDirty(formSnapshot, !isEditing || seeded);
+  const verifyCurrent = async () => {
+    const latest = await existingQuery.refetch({ throwOnError: true });
+    if (JSON.stringify(latest.data) !== seeded) {
+      throw new Error('This item changed. Reload the saved version before continuing.');
+    }
+  };
 
-  if (isEditing && existingQuery.isLoading) return <LoadingSpinner />;
-  if (isEditing && existingQuery.isError) {
+  if (isEditing && (existingQuery.isLoading || (!seeded && !existingQuery.isError))) return <LoadingSpinner />;
+  if (isEditing && existingQuery.isError && !existingQuery.data) {
     return (
       <div className="card p-4">
         Failed to load this embed.{' '}
@@ -163,12 +176,15 @@ export const EmbedBuilderPage: React.FC = () => {
     setSaving(true);
     try {
       if (isEditing) {
-        await embedsApi.update(guildId!, embedId!, buildPayload());
+        await verifyCurrent();
+        const saved = await embedsApi.update(guildId!, embedId!, buildPayload());
+        client.setQueryData(['guild', guildId, 'embeds', embedId], saved);
         showToast('Embed updated!', 'success');
       } else {
         await embedsApi.create(guildId!, buildPayload());
         showToast('Embed saved!', 'success');
       }
+      void invalidate();
       allowNextNavigation();
       navigate(`/server/${guildId}/embeds`);
     } catch (e) {
@@ -185,13 +201,16 @@ export const EmbedBuilderPage: React.FC = () => {
     try {
       let id: string | number | undefined = embedId;
       if (isEditing) {
-        await embedsApi.update(guildId!, embedId!, buildPayload());
+        await verifyCurrent();
+        const saved = await embedsApi.update(guildId!, embedId!, buildPayload());
+        client.setQueryData(['guild', guildId, 'embeds', embedId], saved);
       } else {
         const created = await embedsApi.create(guildId!, buildPayload());
         id = created.id;
         createdDraft = true;
         if (!created.is_enabled) {
           showToast('Saved but not sent: this server is at its active embed limit, so the embed was saved paused. Activate it from your saved list, then send it.', 'info');
+          void invalidate();
           allowNextNavigation();
           navigate(`/server/${guildId}/embeds`);
           return;
@@ -199,11 +218,13 @@ export const EmbedBuilderPage: React.FC = () => {
       }
       await embedsApi.send(guildId!, id!);
       showToast('Embed sent to Discord!', 'success');
+      void invalidate();
       allowNextNavigation();
       navigate(`/server/${guildId}/embeds`);
     } catch (e) {
       if (createdDraft) {
         showToast('Draft saved. Check Discord before retrying delivery from your saved list.', 'error');
+        void invalidate();
         allowNextNavigation();
         navigate(`/server/${guildId}/embeds`);
         return;
@@ -267,9 +288,13 @@ export const EmbedBuilderPage: React.FC = () => {
 
       <input ref={uploadInputRef} type="file" accept="image/*" style={{ display: 'none' }} onChange={handleUpload} />
 
+      {conflict && <div role="alert" className="setup-box">
+        Someone changed this item while you were editing. Your draft is still here.
+        <button type="button" className="btn" onClick={() => setSeeded('')}>Discard edits and load saved version</button>
+      </div>}
       <Guide name="Build a message" busy={saving} action="Guide me" preview={preview}
         finish={draftOnly?'Save draft':'Send to Discord'} onApply={draftOnly?saveDraft:sendEmbed}
-        onDraft={draftOnly?undefined:saveDraft} issue={validateEmbed(buildConfig())[0]}
+        onDraft={draftOnly?undefined:saveDraft} issue={conflict ? 'Close the guide to review the newer version.' : validateEmbed(buildConfig())[0]}
         note={draftOnly?'This saves your work without posting.':'Send publishes a new message if an active slot is available. Save draft to keep it private.'}
         steps={[
           step('What is this message for?', 'Pick a private name so you can find and reuse it later.',name,

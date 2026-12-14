@@ -1,4 +1,4 @@
-import { Guide, step, toggle, RoleNames, destination } from '@/features/setup/Guide';
+import { Guide, step, toggle, RoleNames, useDestination } from '@/features/setup/Guide';
 import React, { useMemo, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import {
@@ -48,8 +48,9 @@ const normalizePriorities = (settings: XAlertSettings): XAlertSettings => ({
 
 export const XAlertsPage: React.FC = () => {
   const { guildId = '' } = useParams<{ guildId: string }>();
+  const { destination, channelIssue } = useDestination(guildId!);
   const query = useXAlertsConfig(guildId);
-  const { form, setForm, isDirty, resetForm } = useDirtyState(query.data?.settings);
+  const { form, setForm, isDirty, resetForm, review } = useDirtyState(query.data?.settings);
   const formRef = useRef(form);
   formRef.current = form;
   const [username, setUsername] = useState('');
@@ -205,9 +206,7 @@ export const XAlertsPage: React.FC = () => {
 
   const validationMessage = isValidating
     ? 'Wait for the X account check to finish.'
-    : form.enabled && !form.channel_id
-      ? 'Choose a Discord channel before enabling alerts.'
-      : undefined;
+    : form.enabled ? channelIssue(form.channel_id) : undefined;
 
   return (
     <div className="feature-page social-alerts-page x-alerts-page">
@@ -217,16 +216,18 @@ export const XAlertsPage: React.FC = () => {
         <p>Route original posts and quote posts from X (formerly Twitter) into Discord.</p>
       </header>
 
-      <Guide name="X posts" action="Set up alerts" state={form.enabled?'On':'Off'} busy={query.isSaving||isValidating} unchanged={!isDirty}
+      <Guide review={review} name="X posts" action="Set up alerts" state={form.enabled?'On':'Off'} busy={query.isSaving||isValidating} unchanged={!isDirty}
         issue={validationMessage} finish="Save alerts" onApply={()=>query.save(normalizePriorities(form))}
         steps={[
+          toggle('Enable post delivery?', 'New posts may take a few minutes to appear.',form.enabled,enabled=>setForm({enabled})),
+          ...(form.enabled ? [
           step('Which accounts?', 'Original and quote posts only. Use the editor below to change account priority.', form.accounts.map(a=>'@'+a.username).join(', '),
             <><label>Username<input value={username} onChange={e=>setUsername(e.target.value)}/></label><button type="button" disabled={isValidating||!username.trim()} onClick={()=>void addAccount()}>Verify and add</button>
             {validationError&&<p role="alert">{validationError}</p>}{form.accounts.map(a=><p key={a.username}>@{a.username}</p>)}</>,
             username.trim()||!form.accounts.length?'Verify an account before continuing.':undefined),
-          destination(guildId,form.channel_id,channel_id=>setForm({channel_id})),
+          destination(form.channel_id,channel_id=>setForm({channel_id})),
           step('Notify a role?', 'Choose no role to keep notifications quiet.',<RoleNames ids={form.mention_role_id?[form.mention_role_id]:[]}/>,<RoleSelect guildId={guildId} value={form.mention_role_id} onChange={mention_role_id=>setForm({mention_role_id})} placeholder="No mention"/>),
-          toggle('Enable post delivery?', 'New posts may take a few minutes to appear.',form.enabled,enabled=>setForm({enabled})),
+          ] : []),
         ]}/>
       <FeatureToggle
         label="X post delivery"
@@ -379,7 +380,7 @@ export const XAlertsPage: React.FC = () => {
         </div>
       </div>
 
-      <SaveBar
+      <SaveBar review={review}
         isDirty={isDirty}
         onSave={() => query.save(normalizePriorities(form))}
         onDiscard={resetForm}

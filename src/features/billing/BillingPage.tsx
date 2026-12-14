@@ -1,3 +1,4 @@
+import { changesBetween } from '@/hooks/formChanges';
 import { Guide, toggle } from '@/features/setup/Guide';
 import React from 'react';
 import { createPortal } from 'react-dom';
@@ -472,7 +473,8 @@ const GuildAICreditsPanel: React.FC<{ guildId: string; guildName: string }> = ({
       </div>
       {!salesEnabled && <p className="billing-ai-credits__notice"><Info aria-hidden="true" /> Sales are paused until the Stripe catalog passes readiness checks.</p>}
 
-      <Guide name="AI credit policy" action="Review spending" auto={false} finish="Save credit settings"
+      <Guide review={{changes: changesBetween(creditPolicyDefaults(policy), policyDraft), conflicts: [], keepDraft: () => {}}}
+        name="AI credit policy" action="Review spending" auto={false} finish="Save credit settings"
         busy={policyMutation.isPending} onApply={()=>policyMutation.mutate()}
         unchanged={JSON.stringify(policyDraft)===JSON.stringify(creditPolicyDefaults(policy))}
         note="This saves all pending credit policy changes, including limits and access restrictions below. It does not purchase credits or change your subscription."

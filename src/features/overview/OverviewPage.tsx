@@ -73,7 +73,6 @@ export const OverviewPage: React.FC = () => {
 
   return (
     <div className="overview-page">
-      <QuickStart guildId={guildId!} />
 
       {currentGuild && (
         <section className="overview-server-summary" aria-label="Current server and subscription">
@@ -114,6 +113,8 @@ export const OverviewPage: React.FC = () => {
           </div>
         </section>
       )}
+
+      <QuickStart guildId={guildId!} />
 
       {statsError && (
         <div className="overview-inline-state is-error" role="alert">

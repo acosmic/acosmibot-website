@@ -23,6 +23,7 @@ export const ServerBrandingPage: React.FC = () => {
   const images = useServerImages(guildId).query.data?.images ?? [];
   const packCount = useEmojiPacks(guildId).query.data?.packs.length ?? 0;
 
+  React.useEffect(() => { setDraft(tab); }, [tab]);
   const select = (next: Tab) => setParams(next === 'icon' ? {} : { tab: next }, { replace: true });
 
   return (
@@ -36,7 +37,7 @@ export const ServerBrandingPage: React.FC = () => {
         </p>
       </header>
 
-      <Guide key={tab} name="Server appearance" action="Choose a starting point" finish="Open library" onApply={()=>select(draft)}
+      <Guide key={`guide-${tab}`} name="Server appearance" action="Choose a starting point" finish="Open library" onApply={()=>select(draft)}
         note="The library opens below. Applying a change requires a separate confirmation. Server branding requires Plus or higher."
         steps={[
           step('What should change?', 'Use an icon for the server list, a banner for the server header or an invite background for new arrivals.',

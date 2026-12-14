@@ -38,6 +38,6 @@ test('weekly recap supports local delivery and six independently selected sectio
 test('Better Social Embeds stays free while historical reporting is paid', () => {
   assert.match(embedsPage, /hasAnalytics \? \(/);
   assert.match(embedsPage, /<BetterEmbedsUsagePanel guildId=\{guildId!\} \/>/);
-  assert.match(embedsPage, /Better Social Embeds themselves remain available on Free/);
+  assert.match(embedsPage, /Social link previews themselves remain available on Free/);
   assert.match(embedsPage, /View Plus/);
 });

@@ -2,7 +2,6 @@ import React from 'react';
 import { tasks, type Task } from '@/features/setup/tasks';
 import {
   ArrowLeft,
-  Search,
   BarChart3,
   Bot,
   ChevronDown,
@@ -109,6 +108,53 @@ const NavSection: React.FC<{ title: string; children: React.ReactNode }> = ({ ti
   );
 };
 
+type Destination = Pick<NavItemProps, 'label' | 'icon' | 'assetIcon' | 'status'> & { id: string };
+const sections: { title: string; items: Destination[] }[] = [
+  { title: 'Start here', items: [
+    { id: 'overview', label: 'Overview', icon: LayoutDashboard },
+    { id: '', label: 'Member page', icon: Eye },
+    { id: 'billing', label: 'Plan & billing', icon: CreditCard },
+  ] },
+  { title: 'Conversation', items: [
+    { id: 'ai', label: 'AI chat', icon: Bot },
+    { id: 'custom-commands', label: 'Custom Commands', icon: Command },
+    { id: 'better-embeds', label: 'Social link previews', icon: MessageSquareHeart },
+  ] },
+  { title: 'Members & rewards', items: [
+    { id: 'leveling', label: 'Leveling', icon: Trophy },
+    { id: 'reaction-roles', label: 'Reaction Roles', icon: UsersRound },
+    { id: 'activity-monitor', label: 'Activity roles', icon: Radar },
+    { id: 'music', label: 'Music', icon: Music2 },
+    { id: 'giveaway', label: 'Giveaway', icon: Gift },
+  ] },
+  { title: 'Announcements', items: [
+    { id: 'embeds', label: 'Message builder', icon: PanelTop },
+    { id: 'twitch', label: 'Twitch', assetIcon: 'twitch' },
+    { id: 'youtube', label: 'YouTube', assetIcon: 'youtube' },
+    { id: 'kick', label: 'Kick', assetIcon: 'kick' },
+    { id: 'x-alerts', label: 'X Posts', assetIcon: 'x' },
+  ] },
+  { title: 'Safety & moderation', items: [
+    { id: 'moderation', label: 'Moderation', icon: Shield },
+    { id: 'banned-users', label: 'Bot restrictions', icon: UserRoundX },
+    { id: 'jail', label: 'Jail', icon: LockKeyhole },
+  ] },
+  { title: 'Games & fun', items: [
+    { id: 'games', label: 'Games', icon: Gamepad2 },
+    { id: 'polymorph', label: 'Polymorph', icon: Shuffle },
+  ] },
+  { title: 'Insights & identity', items: [
+    { id: 'analytics', label: 'Analytics', icon: BarChart3 },
+    { id: 'server-branding', label: 'Server Branding', icon: Palette },
+  ] },
+  { title: 'Coming soon', items: [
+    { id: 'lottery', label: 'Lottery', icon: Ticket, status: 'soon' },
+    { id: 'portals', label: 'Portals', icon: Orbit, status: 'soon' },
+  ] },
+];
+
+const normalize = (s: string) => s.toLowerCase().replace(/[-_&]+/g, ' ').replace(/\s+/g, ' ').trim();
+
 interface SidebarProps {
   isOpen?: boolean;
   onClose?: () => void;
@@ -118,15 +164,19 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
   const [search,setSearch] = React.useState('');
   const {pathname} = useLocation();
   React.useEffect(()=>setSearch(''),[pathname]);
-  const matches = (Object.keys(tasks) as Task[]).filter(id=>{
+  const matches = sections.flatMap(s => s.items).filter(({id, label}) => {
     const aliases:Partial<Record<Task,string>> = {leveling:'XP levels',games:'Event Horizon blackjack slots',ai:'chat personality memory',moderation:'audit logs','banned-users':'bans restrictions','better-embeds':'social links','reaction-roles':'button dropdown emoji',embeds:'announcement',analytics:'reports statistics'};
-    return (id+' '+tasks[id]+' '+(aliases[id]??'')).toLowerCase().replaceAll('-',' ').includes(search.trim().toLowerCase().replaceAll('-',' '));
+    return normalize([label,id,tasks[id as Task],aliases[id as Task]].join(' ')).includes(normalize(search));
   });
   const { guildId } = useParams<{ guildId: string }>();
   const { guilds, currentGuild, setSelectedGuildId } = useGuildStore();
   const navigate = useNavigate();
   const { canManage } = useGuildPermissions(guildId);
   const guildTier = getGuildTier(currentGuild ?? undefined);
+  const renderItem = ({id, ...item}: Destination) => (
+    <NavItem key={id} {...item} end={!id} plan={lockedPlanFor(id, guildTier)}
+      to={`/server/${guildId}` + (id ? '/' + id : '')} onClick={() => {setSearch(''); onClose?.();}}/>
+  );
   const manageableGuilds = guilds.filter(
     (guild) => guild.owner || guild.permissions?.includes('administrator'),
   );
@@ -213,55 +263,11 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
               onChange={e=>setSearch(e.target.value)} onKeyDown={e=>{if(e.key==='Escape')setSearch('')}} />
             {search.trim() ? <div className="nav-section-content">
               {!matches.length&&<p role="status">No matching features.</p>}
-              {matches.map(id=><NavItem key={id} to={`/server/${guildId}/${id}`} icon={Search} label={tasks[id]} onClick={()=>{setSearch('');onClose?.()}}/>)}
+              {matches.map(renderItem)}
             </div>:<>
-            <NavSection title="Start here">
-              <NavItem to={`/server/${guildId}/overview`} icon={LayoutDashboard} label="Overview" onClick={onClose} />
-              <NavItem to={`/server/${guildId}`} icon={Eye} label="Member page" end onClick={onClose} />
-              <NavItem to={`/server/${guildId}/billing`} icon={CreditCard} label="Plan &amp; billing" onClick={onClose} />
-            </NavSection>
-            <NavSection title="Conversation">
-              <NavItem to={`/server/${guildId}/ai`} icon={Bot} label="AI chat" plan={lockedPlanFor('ai', guildTier)} onClick={onClose} />
-              <NavItem to={`/server/${guildId}/custom-commands`} icon={Command} label="Custom Commands" onClick={onClose} />
-              <NavItem to={`/server/${guildId}/better-embeds`} icon={MessageSquareHeart} label="Social link previews" onClick={onClose} />
-            </NavSection>
-            <NavSection title="Members &amp; rewards">
-              <NavItem to={`/server/${guildId}/leveling`} icon={Trophy} label="Leveling" onClick={onClose} />
-              <NavItem to={`/server/${guildId}/reaction-roles`} icon={UsersRound} label="Reaction Roles" onClick={onClose} />
-              <NavItem to={`/server/${guildId}/activity-monitor`} icon={Radar} label="Activity roles" onClick={onClose} />
-              <NavItem to={`/server/${guildId}/music`} icon={Music2} label="Music" onClick={onClose} />
-              <NavItem to={`/server/${guildId}/giveaway`} icon={Gift} label="Giveaway" onClick={onClose} />
-            </NavSection>
-            <NavSection title="Announcements">
-              <NavItem to={`/server/${guildId}/embeds`} icon={PanelTop} label="Message builder" onClick={onClose} />
-              <NavItem to={`/server/${guildId}/twitch`} assetIcon="twitch" label="Twitch" onClick={onClose} />
-              <NavItem to={`/server/${guildId}/youtube`} assetIcon="youtube" label="YouTube" onClick={onClose} />
-              <NavItem to={`/server/${guildId}/kick`} assetIcon="kick" label="Kick" onClick={onClose} />
-              <NavItem to={`/server/${guildId}/x-alerts`} assetIcon="x" label="X Posts" plan={lockedPlanFor('x-alerts', guildTier)} onClick={onClose} />
-            </NavSection>
-            <NavSection title="Safety &amp; moderation">
-              <NavItem to={`/server/${guildId}/moderation`} icon={Shield} label="Moderation" onClick={onClose} />
-              <NavItem to={`/server/${guildId}/banned-users`} icon={UserRoundX} label="Bot restrictions" onClick={onClose} />
-              <NavItem to={`/server/${guildId}/jail`} icon={LockKeyhole} label="Jail" onClick={onClose} />
-            </NavSection>
-            <NavSection title="Games &amp; fun">
-              <NavItem to={`/server/${guildId}/games`} icon={Gamepad2} label="Games" onClick={onClose} />
-              <NavItem to={`/server/${guildId}/polymorph`} icon={Shuffle} label="Polymorph" onClick={onClose} />
-            </NavSection>
-            <NavSection title="Insights &amp; identity">
-              <NavItem to={`/server/${guildId}/analytics`} icon={BarChart3} label="Analytics" plan={lockedPlanFor('analytics', guildTier)} onClick={onClose} />
-              <NavItem
-                to={`/server/${guildId}/server-branding`}
-                icon={Palette}
-                label="Server Branding"
-                plan={lockedPlanFor('server-branding', guildTier)}
-                onClick={onClose}
-              />
-            </NavSection>
-            <NavSection title="Coming soon">
-              <NavItem to={`/server/${guildId}/lottery`} icon={Ticket} label="Lottery" status="soon" onClick={onClose} />
-              <NavItem to={`/server/${guildId}/portals`} icon={Orbit} label="Portals" status="soon" onClick={onClose} />
-            </NavSection>
+            {sections.map(section => <NavSection key={section.title} title={section.title}>
+              {section.items.map(renderItem)}
+            </NavSection>)}
             </>}
           </>}
         </nav>

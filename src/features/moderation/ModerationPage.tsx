@@ -1,4 +1,4 @@
-import { Guide, step, toggle, destination } from '@/features/setup/Guide';
+import { Guide, step, toggle, useDestination } from '@/features/setup/Guide';
 import React from 'react';
 import { useParams } from 'react-router-dom';
 import { useModerationConfig } from './useModerationConfig';
@@ -8,8 +8,9 @@ import { ModerationConfig } from '@/types/features';
 
 export const ModerationPage: React.FC = () => {
   const { guildId } = useParams<{ guildId: string }>();
+  const { destination, channelIssue } = useDestination(guildId!);
   const { data, isLoading, isFetching, error, refetch, save, isSaving, saveError } = useModerationConfig(guildId!);
-  const { form, setForm, isDirty, resetForm } = useDirtyState<ModerationConfig>(data);
+  const { form, setForm, isDirty, resetForm, review } = useDirtyState<ModerationConfig>(data);
 
   if (isLoading) return <LoadingSpinner />;
   if (!form) return (
@@ -28,6 +29,7 @@ export const ModerationPage: React.FC = () => {
     </div>
   );
 
+  const issue = form.enabled ? channelIssue(form.mod_log_channel_id) : undefined;
   const updateEvent = (category: string, eventName: string | null, updates: { enabled?: boolean; channel_id?: string | null; ignored_channel_ids?: string[] }) => {
     const newEvents = { ...form.events };
 
@@ -59,12 +61,14 @@ export const ModerationPage: React.FC = () => {
         <p>Monitor and manage your community effectively.</p>
       </div>
 
-      <Guide name="Moderation logs" action="Set up" finish="Save settings" busy={isSaving} unchanged={!isDirty}
+      <Guide issue={issue} review={review} name="Moderation logs" action={data?.mod_log_channel_id ? 'Review logging' : 'Set up'} finish="Save settings" busy={isSaving} unchanged={!isDirty}
         onApply={() => save(form)} state={form.enabled ? 'On' : 'Off'}
         steps={[
-          destination(guildId!,form.mod_log_channel_id,mod_log_channel_id=>setForm({mod_log_channel_id}),'Which staff channel should hold logs?','Choose a private channel',true,'These events can expose private information. Verify staff-only access in Discord first.'),
-          step('Which events should be logged?', 'Existing channel overrides and message monitoring settings stay in place.', ['ban','unban','kick','mute'].filter(k=>form.events.on_audit_log_entry?.[k]?.enabled).join(', ')||'None',<div className="guide-choices">{['ban','unban','kick','mute'].map(k=><button type="button" key={k} aria-pressed={!!form.events.on_audit_log_entry?.[k]?.enabled} onClick={()=>updateEvent('on_audit_log_entry',k,{enabled:!form.events.on_audit_log_entry?.[k]?.enabled})}>{k} · {form.events.on_audit_log_entry?.[k]?.enabled?'On':'Off'}</button>)}</div>),
           toggle('Turn on logging?', 'This applies to all selected events, including existing message monitoring rules.',form.enabled,enabled=>setForm({enabled})),
+          ...(form.enabled ? [
+          destination(form.mod_log_channel_id,mod_log_channel_id=>setForm({mod_log_channel_id}),'Which staff channel should hold logs?','Choose a private channel',true,'These events can expose private information. Verify staff-only access in Discord first.'),
+          step('Which events should be logged?', 'Existing channel overrides and message monitoring settings stay in place.', ['ban','unban','kick','mute'].filter(k=>form.events.on_audit_log_entry?.[k]?.enabled).join(', ')||'None',<div className="guide-choices">{['ban','unban','kick','mute'].map(k=><button type="button" key={k} aria-pressed={!!form.events.on_audit_log_entry?.[k]?.enabled} onClick={()=>updateEvent('on_audit_log_entry',k,{enabled:!form.events.on_audit_log_entry?.[k]?.enabled})}>{k} · {form.events.on_audit_log_entry?.[k]?.enabled?'On':'Off'}</button>)}</div>),
+          ] : []),
         ]}
       />
       <FeatureToggle
@@ -164,7 +168,7 @@ export const ModerationPage: React.FC = () => {
         </div>
       </CollapsibleSection>
 
-      <SaveBar
+      <SaveBar saveDisabled={!!issue} validationMessage={issue} review={review}
         isDirty={isDirty}
         onSave={() => save(form)}
         onDiscard={resetForm}

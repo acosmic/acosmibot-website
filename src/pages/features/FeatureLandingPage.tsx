@@ -53,7 +53,7 @@ export const FeatureLandingPage: React.FC<FeatureLandingPageProps> = ({ slug }) 
               <p className="feature-hero__lede">{feature.description}</p>
               <p className="feature-hero__promise">{feature.promise}</p>
               <div className="feature-hero__actions">
-                <TaskLink task={feature.theme === 'intelligence' ? 'ai' : feature.theme === 'economy' ? 'leveling' : feature.theme} />
+                <TaskLink label={feature.theme === 'economy' ? 'Set up XP rewards' : undefined} task={feature.theme === 'intelligence' ? 'ai' : feature.theme === 'economy' ? 'leveling' : feature.theme} />
                 <a
                   className="feature-action feature-action--primary"
                   href={runtimeInviteUrl() ?? '#'}

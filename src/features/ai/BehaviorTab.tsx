@@ -96,7 +96,7 @@ export const AiChannelScopeSection: React.FC<{
           <label key={mode} style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer' }}>
             <input
               type="radio"
-              name="channel_mode"
+              name={expanded ? 'guide_channel_mode' : 'channel_mode'}
               checked={form.channel_mode === mode}
               onChange={() => setForm({ channel_mode: mode })}
               style={{ accentColor: 'var(--primary-color)' }}

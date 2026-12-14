@@ -10,7 +10,7 @@ import { BannedUsersConfig, BannedUserEntry, MemberSearchResult } from '@/api/ba
 export const BannedUsersPage: React.FC = () => {
   const { guildId } = useParams<{ guildId: string }>();
   const { data, isLoading, save, isSaving, saveError } = useBannedUsersConfig(guildId!);
-  const { form, setForm, isDirty, resetForm } = useDirtyState<BannedUsersConfig>(data);
+  const { form, setForm, isDirty, resetForm, review } = useDirtyState<BannedUsersConfig>(data);
 
   if (isLoading) return <LoadingSpinner />;
   if (!form) return <LoadFailed title="Banned users didn't load" />;
@@ -40,7 +40,7 @@ export const BannedUsersPage: React.FC = () => {
         <p>Prevent specific members from using any acosmibot feature in this server.</p>
       </div>
 
-      <Guide name="Bot restrictions" action="Review access" finish="Save restrictions" busy={isSaving} unchanged={!isDirty}
+      <Guide review={review} name="Bot restrictions" action="Review access" finish="Save restrictions" busy={isSaving} unchanged={!isDirty}
         onApply={() => save(form)} state={form.enabled ? 'On' : 'Off'}
         steps={[
           step('Who should be restricted?', 'This blocks access to the bot in this server. Members keep their Discord access.',form.users.map(displayName).join(', ')||'No members',<><MemberSearchInput guildId={guildId!} onSelect={handleSelectMember} excludeUserIds={form.users.map(u=>u.user_id)}/>{form.users.map(u=><button type="button" key={u.user_id} onClick={()=>handleUnban(u.user_id)}>Remove {displayName(u)}</button>)}</>),
@@ -173,7 +173,7 @@ export const BannedUsersPage: React.FC = () => {
         )}
       </CollapsibleSection>
 
-      <SaveBar
+      <SaveBar review={review}
         isDirty={isDirty}
         onSave={() => save(form)}
         onDiscard={resetForm}

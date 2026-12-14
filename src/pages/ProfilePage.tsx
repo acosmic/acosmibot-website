@@ -6,6 +6,7 @@
  * FORM: Third-ranked member-dossier structure; established world; seed db474ee8.
  */
 import React from 'react';
+import { ApiError } from '@/api/client';
 import { useParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import {
@@ -60,6 +61,8 @@ export const ProfilePage: React.FC = () => {
   });
 
   const profile = profileQuery.data;
+  const status = profileQuery.error instanceof ApiError ? profileQuery.error.status : undefined;
+  const temporary = status !== 403 && status !== 404;
   const isOwner =
     !!profile && (profile.is_owner || (!!authUser && authUser.id === profile.id));
 
@@ -74,13 +77,14 @@ export const ProfilePage: React.FC = () => {
         )}
 
         {profileQuery.isError && (
-          <CenteredMessage
+          <div className="text-center" role="alert"><CenteredMessage
             icon={<Lock size={48} />}
             title="Profile unavailable"
-            subtitle={(profileQuery.error as Error)?.message?.includes('403')
-              ? 'This profile is private.'
-              : 'We couldn’t find a profile with that name.'}
+            subtitle={status === 403 ? 'This profile is private.' : status === 404
+              ? 'We couldn’t find a profile with that name.' : 'We couldn’t load this profile. Try again in a moment.'}
           />
+          {temporary && <button className="btn" disabled={profileQuery.isFetching} onClick={()=>void profileQuery.refetch()}>Retry</button>}
+          </div>
         )}
 
         {profile && (

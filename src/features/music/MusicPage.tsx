@@ -17,7 +17,7 @@ import { useMusicGuildConfig, type MusicGuildConfig } from './useMusicGuildConfi
 export const MusicPage: React.FC = () => {
   const { guildId } = useParams<{ guildId: string }>();
   const { data, isLoading, save, isSaving, saveError } = useMusicGuildConfig(guildId!);
-  const { form, setForm, isDirty, resetForm } = useDirtyState<MusicGuildConfig>(data);
+  const { form, setForm, isDirty, resetForm, review } = useDirtyState<MusicGuildConfig>(data);
 
   if (isLoading) return <LoadingSpinner />;
   if (!form) return <LoadFailed title="Music settings didn't load" />;
@@ -29,7 +29,7 @@ export const MusicPage: React.FC = () => {
         <p>Turn your server into a music leaderboard — track what members listen to and power WhoKnows.</p>
       </div>
 
-      <Guide name="Music tracking" action="Manage tracking" finish="Save tracking" busy={isSaving} unchanged={!isDirty}
+      <Guide review={review} name="Music tracking" action="Manage tracking" finish="Save tracking" busy={isSaving} unchanged={!isDirty}
         onApply={() => save(form)} state={form.scrobble_enabled ? 'On' : 'Off'}
         steps={[
           toggle('Record visible Spotify plays?', 'Members can opt out with /music privacy. Pausing keeps their listening history.', form.scrobble_enabled, scrobble_enabled=>setForm({scrobble_enabled}), 'Record plays','Pause tracking'),
@@ -114,7 +114,7 @@ export const MusicPage: React.FC = () => {
       </div>
       */}
 
-      <SaveBar
+      <SaveBar review={review}
         isDirty={isDirty}
         onSave={() => save(form)}
         onDiscard={resetForm}

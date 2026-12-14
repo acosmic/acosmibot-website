@@ -67,10 +67,11 @@ export const configApi = {
   upsertHybridSections: (
     guildId: string,
     partial: Record<string, unknown>,
+    versions?: Record<string, string>,
   ) =>
     api.fetch<any>(`/api/guilds/${guildId}/config-hybrid`, {
       method: 'POST',
-      body: JSON.stringify({ settings: partial }),
+      body: JSON.stringify({ settings: partial, section_versions: versions }),
     }),
 
   setupJail: (guildId: string, setup: {

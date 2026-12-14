@@ -2,7 +2,7 @@ import { Guide, step, toggle, choice, RoleNames } from '@/features/setup/Guide';
 import { postingChannel } from '@/features/setup/Guide';
 import React, { useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Plus, X } from 'lucide-react';
 import { CollapsibleSection, EmojiPickerField, LoadingSpinner, RoleMultiSelect } from '@/components/ui';
 import { EmojiPicker } from '@/features/slots/EmojiPicker';
@@ -50,6 +50,7 @@ export const ReactionRoleBuilderPage: React.FC = () => {
     queryKey: ['guild', guildId, 'reaction-roles', rrId],
     queryFn: () => reactionRolesApi.get(guildId!, rrId!),
     enabled: isEditing,
+    refetchOnMount: 'always',
   });
 
   // Form state
@@ -73,7 +74,10 @@ export const ReactionRoleBuilderPage: React.FC = () => {
   const [dropdownOptions, setDropdownOptions] = useState<DropdownOptionDraft[]>([]);
   const [isSent, setIsSent] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [seeded, setSeeded] = useState(false);
+  const client = useQueryClient();
+  const [seeded, setSeeded] = useState('');
+  const revision = JSON.stringify(existingQuery.data) ?? '';
+  const invalidate = () => client.invalidateQueries({ queryKey: ['guild', guildId, 'reaction-roles'] });
 
   // Emoji picker target: setter to receive the chosen emoji
   const [emojiTarget, setEmojiTarget] = useState<((emoji: string) => void) | null>(null);
@@ -99,24 +103,39 @@ export const ReactionRoleBuilderPage: React.FC = () => {
     });
   };
 
+
+
+  // Unsaved-change tracking: leaving with edits asks for confirmation.
+  const stripKey = <T extends { key: string }>({ key: _key, ...rest }: T) => rest;
+  const formSnapshot = JSON.stringify({
+    name, channelId, messageText, allowRemoval, suppressRolePings, embedTitle, embedDescription,
+    embedColor, thumbnailUrl, imageUrl, footerText, interactionType, dropdownPlaceholder,
+    emojiMappings: emojiMappings.map(stripKey),
+    buttons: buttons.map(stripKey),
+    dropdownOptions: dropdownOptions.map(stripKey),
+  });
+  const isDirty = useSnapshotDirty(formSnapshot, !isEditing || !!seeded, seeded);
+  const conflict = isEditing && isDirty && revision !== seeded;
   useEffect(() => {
     const rr = existingQuery.data;
-    if (!rr || seeded) return;
-    setSeeded(true);
+    if (!rr || isDirty || seeded === revision) return;
+    setSeeded(revision);
     setName(rr.name ?? '');
     setChannelId(rr.channel_id ?? '');
     setMessageText(rr.text_content ?? '');
     setAllowRemoval(rr.allow_removal ?? true);
-    setIsSent(!!rr.is_sent);
-    const cfg = rr.embed_config;
-    if (cfg) {
-      setEmbedTitle(cfg.title ?? '');
-      setEmbedDescription(cfg.description ?? '');
-      setEmbedColor(normalizeColor(cfg.color));
-      setThumbnailUrl(cfg.thumbnail ?? '');
-      setImageUrl(cfg.image ?? '');
-      setFooterText(cfg.footer ?? '');
-    }
+    setIsSent(!!rr.is_sent || !!rr.message_id);
+    const cfg = rr.embed_config ?? {};
+    setEmbedTitle(cfg.title ?? '');
+    setEmbedDescription(cfg.description ?? '');
+    setEmbedColor(normalizeColor(cfg.color));
+    setThumbnailUrl(cfg.thumbnail ?? '');
+    setImageUrl(cfg.image ?? '');
+    setFooterText(cfg.footer ?? '');
+    setButtons([]);
+    setDropdownOptions([]);
+    setDropdownPlaceholder('');
+    setEmojiMappings([]);
     setInteractionType(rr.interaction_type);
     if (rr.interaction_type === 'emoji' && rr.emoji_role_mappings) {
       const drafts = Object.entries(rr.emoji_role_mappings).map(([emoji, roleIds]) => ({
@@ -133,21 +152,17 @@ export const ReactionRoleBuilderPage: React.FC = () => {
         key: crypto.randomUUID(), label: o.label, description: o.description, emoji: o.emoji, roleIds: (o.role_ids ?? []).map(String),
       })));
     }
-  }, [existingQuery.data, seeded]);
+  }, [existingQuery.data, seeded, revision, isDirty]);
 
-  // Unsaved-change tracking: leaving with edits asks for confirmation.
-  const stripKey = <T extends { key: string }>({ key: _key, ...rest }: T) => rest;
-  const formSnapshot = JSON.stringify({
-    name, channelId, messageText, allowRemoval, suppressRolePings, embedTitle, embedDescription,
-    embedColor, thumbnailUrl, imageUrl, footerText, interactionType, dropdownPlaceholder,
-    emojiMappings: emojiMappings.map(stripKey),
-    buttons: buttons.map(stripKey),
-    dropdownOptions: dropdownOptions.map(stripKey),
-  });
-  const isDirty = useSnapshotDirty(formSnapshot, !isEditing || seeded);
+  const verifyCurrent = async () => {
+    const latest = await existingQuery.refetch({ throwOnError: true });
+    if (JSON.stringify(latest.data) !== seeded) {
+      throw new Error('This item changed. Reload the saved version before continuing.');
+    }
+  };
 
-  if (isEditing && existingQuery.isLoading) return <LoadingSpinner />;
-  if (isEditing && existingQuery.isError) {
+  if (isEditing && (existingQuery.isLoading || (!seeded && !existingQuery.isError))) return <LoadingSpinner />;
+  if (isEditing && existingQuery.isError && !existingQuery.data) {
     return (
       <div className="card p-4">
         Failed to load this reaction role.{' '}
@@ -188,6 +203,7 @@ export const ReactionRoleBuilderPage: React.FC = () => {
       allow_removal: allowRemoval,
       interaction_type: interactionType,
     };
+    payload.embed_config = null;
     if (hasEmbedContent) {
       // Match legacy save format: the color input's '#RRGGBB' string.
       payload.embed_config = {
@@ -199,6 +215,8 @@ export const ReactionRoleBuilderPage: React.FC = () => {
         footer: footerText,
       };
     }
+    // A published control's position and role mapping are immutable.
+    if (isSent) return payload;
     if (interactionType === 'emoji') payload.emoji_role_mappings = validEmojiMappings();
     if (interactionType === 'button') payload.button_configs = validButtons();
     if (interactionType === 'dropdown') {
@@ -236,7 +254,9 @@ export const ReactionRoleBuilderPage: React.FC = () => {
 
   const persist = async (): Promise<number | string | null> => {
     if (isEditing) {
-      await reactionRolesApi.update(guildId!, rrId!, buildPayload());
+      await verifyCurrent();
+      const result = await reactionRolesApi.update(guildId!, rrId!, buildPayload());
+      client.setQueryData(['guild', guildId, 'reaction-roles', rrId], result.data);
       return rrId!;
     }
     const created = await reactionRolesApi.create(guildId!, buildPayload());
@@ -249,6 +269,7 @@ export const ReactionRoleBuilderPage: React.FC = () => {
     try {
       await persist();
       showToast(isEditing ? 'Draft updated!' : 'Draft saved!', 'success');
+      void invalidate();
       allowNextNavigation();
       navigate(`/server/${guildId}/reaction-roles`);
     } catch (e) {
@@ -269,6 +290,7 @@ export const ReactionRoleBuilderPage: React.FC = () => {
       const saved = await reactionRolesApi.get(guildId!, id);
       if (!saved.enabled) {
         showToast('Saved but not sent: this server is at its active reaction role limit, so it was saved paused. Activate it from your saved list, then send it.', 'info');
+        void invalidate();
         allowNextNavigation();
         navigate(`/server/${guildId}/reaction-roles`);
         return;
@@ -276,11 +298,13 @@ export const ReactionRoleBuilderPage: React.FC = () => {
       const res = await reactionRolesApi.send(guildId!, id, suppressRolePings);
       if (!res.success) throw new Error(res.message || 'Failed to send to Discord');
       showToast('Sent to Discord successfully!', 'success');
+      void invalidate();
       allowNextNavigation();
       navigate(`/server/${guildId}/reaction-roles`);
     } catch (e) {
       if (createdDraft) {
         showToast('Draft saved. Check Discord before retrying delivery from your saved list.', 'error');
+        void invalidate();
         allowNextNavigation();
         navigate(`/server/${guildId}/reaction-roles`);
         return;
@@ -295,12 +319,15 @@ export const ReactionRoleBuilderPage: React.FC = () => {
     if (!validate()) return;
     setSaving(true);
     try {
+      await verifyCurrent();
       const res = await reactionRolesApi.update(guildId!, rrId!, { ...buildPayload(), suppress_role_pings: suppressRolePings });
+      client.setQueryData(['guild', guildId, 'reaction-roles', rrId], res.data);
       if (res.discord_message_updated === false) {
         showToast(res.message || 'Saved, but the Discord message could not be updated', 'error');
       } else {
         showToast('Message updated successfully!', 'success');
       }
+      void invalidate();
       allowNextNavigation();
       navigate(`/server/${guildId}/reaction-roles`);
     } catch (e) {
@@ -351,7 +378,23 @@ export const ReactionRoleBuilderPage: React.FC = () => {
         <p>Configure the message and role mappings — the live preview updates as you type.</p>
       </div>
 
-      <Guide name="Let members pick roles" action="Guide me" busy={saving} preview={preview}
+      {isSent && <div className="setup-entry"><div><strong>Published in {textChannels.find(c=>c.id===channelId)?.name ?? 'an unavailable channel'}</strong>
+        <small>To change roles or move the message, copy the saved post first. The original stays in place.</small></div>
+        <button className="btn" type="button" disabled={saving || isDirty} onClick={async () => {
+          setSaving(true);
+          try {
+            const copy = await reactionRolesApi.duplicate(guildId!, Number(rrId));
+            void invalidate();
+            navigate(`/server/${guildId}/reaction-roles/edit/${copy.data.id}?setup=1`);
+          } catch (error) {
+            showToast(error instanceof Error ? error.message : 'Could not make a copy.', 'error');
+          } finally { setSaving(false); }
+        }}>Duplicate as draft</button></div>}
+      {conflict && <div role="alert" className="setup-box">
+        Someone changed this item while you were editing. Your draft is still here.
+        <button type="button" className="btn" onClick={() => setSeeded('')}>Discard edits and load saved version</button>
+      </div>}
+      <Guide issue={conflict ? 'Close the guide and review the newer saved version.' : undefined} name="Let members pick roles" action="Guide me" busy={saving} preview={preview}
         finish={paused ? 'Save settings' : isSent ? 'Update Discord message' : 'Send to Discord'}
         onApply={paused ? saveDraft : isSent ? updateMessage : sendToDiscord}
         onDraft={paused || isSent ? undefined : saveDraft}
@@ -368,7 +411,7 @@ export const ReactionRoleBuilderPage: React.FC = () => {
             },[['button','Button'],['dropdown','Dropdown'],['emoji','Emoji reaction']]))] : []),
           step('Which roles can members get?', 'Use interest roles below Acosmibot’s highest role. Avoid staff permissions. Acosmibot needs Manage Roles.',
             mappings.map((m,i)=><span className="d-block" key={m.key}>{labels[i]} → <RoleNames ids={m.roleIds}/></span>),
-            <>{mappings.map((m,i)=><div key={m.key}>
+            isSent ? <p>Published options are locked. Duplicate as a draft to change them.</p> : <>{mappings.map((m,i)=><div key={m.key}>
               <label>{interactionType==='emoji'?'Emoji':'Label'} {i+1}<input maxLength={80} value={labels[i]} placeholder={interactionType==='emoji'?'🎲':'Game night'} onChange={e=>updateOption(i,e.target.value)}/></label>
               <RoleMultiSelect assignableOnly guildId={guildId!} label="Roles" value={m.roleIds} onChange={ids=>updateOption(i,undefined,ids)}/>
               <button type="button" onClick={()=>updateOption(i,undefined,undefined,true)}>Remove option</button>
@@ -376,7 +419,7 @@ export const ReactionRoleBuilderPage: React.FC = () => {
             incomplete ? 'Give each option a label or emoji and at least one role.' : invalidRole ? 'Choose available roles that Discord does not manage.' :
               new Set(labels).size!==labels.length ? 'Use a different label or emoji for each option.' : undefined),
           toggle('Can members change their minds?', 'Allow members to remove a role they chose.',allowRemoval,setAllowRemoval,'Allow removal','Keep assigned'),
-          postingChannel(textChannels,channelId,setChannelId),
+          ...(isSent ? [] : [postingChannel(textChannels,channelId,setChannelId)]),
           toggle('Silence role mentions?', 'A role mention in the message can notify everyone with that role.',suppressRolePings,setSuppressRolePings,'Keep quiet','Allow role pings'),
         ]}/>
       <div className="server-builder-grid">
@@ -391,7 +434,7 @@ export const ReactionRoleBuilderPage: React.FC = () => {
             </div>
             <div className="mb-3">
               <label className="form-label mb-2 d-block">Target Channel *</label>
-              <select className="form-control" value={channelId} onChange={(e) => setChannelId(e.target.value)}>
+              <select className="form-control" value={channelId} disabled={isSent} onChange={(e) => setChannelId(e.target.value)}>
                 <option value="">Select a channel...</option>
                 {textChannels.map((c) => <option key={c.id} value={c.id}># {c.name}</option>)}
               </select>
@@ -467,7 +510,7 @@ export const ReactionRoleBuilderPage: React.FC = () => {
                 background: 'rgba(255,184,0,0.08)', border: '1px solid rgba(255,184,0,0.3)',
                 borderRadius: 8, padding: '8px 12px',
               }}>
-                This message has been sent — the interaction type can't be changed anymore.
+                The channel and role options are locked so existing clicks keep their meaning.
               </p>
             )}
             <div style={{ display: 'flex', gap: 18, flexWrap: 'wrap' }}>
@@ -484,7 +527,10 @@ export const ReactionRoleBuilderPage: React.FC = () => {
             </div>
           </section>
 
-          {/* Mapping editors */}
+          {isSent ? <section className="dashboard-open-section">
+            <h3>Published options</h3>
+            {mappings.map((m,i)=><p key={m.key}>{labels[i]} → <RoleNames ids={m.roleIds}/></p>)}
+          </section> : <>
           {interactionType === 'emoji' && (
             <section className="dashboard-open-section">
               <h3 style={{ margin: '0 0 12px', fontSize: 16 }}>Emoji → Role Mappings</h3>
@@ -578,6 +624,7 @@ export const ReactionRoleBuilderPage: React.FC = () => {
             </section>
           )}
 
+          </>}
           <label className="d-flex align-items-center gap-2 mb-3" style={{ fontSize: 14, cursor: 'pointer' }}>
             <input type="checkbox" className="form-check-input m-0" checked={suppressRolePings}
               onChange={(e) => setSuppressRolePings(e.target.checked)} />

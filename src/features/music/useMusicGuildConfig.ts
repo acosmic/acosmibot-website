@@ -25,7 +25,12 @@ export function useMusicGuildConfig(guildId: string) {
     // Section-scoped save: merges only the `spotify` slice, leaving other
     // features' settings untouched.
     mutationFn: (spotify: Partial<MusicGuildConfig>) =>
-      configApi.upsertHybridSections(guildId, { spotify }),
+      configApi.upsertHybridSections(guildId, { spotify }, query.data?.data?.section_versions),
+    onError: (error) => {
+      if ('status' in error && error.status === 409) {
+        void queryClient.invalidateQueries({ queryKey: ['guild', guildId, 'config-hybrid'] });
+      }
+    },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['guild', guildId, 'config-hybrid'] });
     },

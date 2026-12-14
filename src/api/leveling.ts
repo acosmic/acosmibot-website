@@ -45,7 +45,7 @@ export const levelingApi = {
       ...(currentSettings.leveling ?? {}),
       ...toSettingsPartial(data),
     };
-    await configApi.upsertHybridSections(guildId, { leveling });
+    await configApi.upsertHybridSections(guildId, { leveling }, current.data?.section_versions);
     return fromSettings({ leveling });
   },
 };

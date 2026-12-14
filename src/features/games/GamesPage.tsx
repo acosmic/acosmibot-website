@@ -1,6 +1,6 @@
-import { Guide, step, toggle, destination } from '@/features/setup/Guide';
+import { Guide, step, toggle, useDestination } from '@/features/setup/Guide';
 import React from 'react';
-import { useParams } from 'react-router-dom';
+import { useParams, useSearchParams } from 'react-router-dom';
 import { TriangleAlert } from 'lucide-react';
 import { CollapsibleSection, FeatureToggle, LoadingSpinner, SaveBar } from '@/components/ui';
 import { useDirtyState } from '@/hooks/useDirtyState';
@@ -17,8 +17,11 @@ import '@/styles/games.css';
 
 export const GamesPage: React.FC = () => {
   const { guildId } = useParams<{ guildId: string }>();
+  const [params] = useSearchParams();
+  const resultsRequested = params.get('section') === 'event-horizon';
+  const { destination, channelIssue } = useDestination(guildId!);
   const { data, availableEmojis, isLoading, isError, save, isSaving, saveError } = useGamesConfig(guildId!);
-  const { form, setForm, isDirty, resetForm } = useDirtyState<GamesConfig>(data);
+  const { form, setForm, isDirty, resetForm, review } = useDirtyState<GamesConfig>(data);
 
   if (isLoading) return <LoadingSpinner />;
   // config-hybrid is admin-gated; a 403 means the viewer can't manage settings.
@@ -27,7 +30,8 @@ export const GamesPage: React.FC = () => {
   const masterOff = !form.enabled;
   const goodDeedsErrors = validateGoodDeeds(form.good_deeds);
   const slotErrors = validateSlotsConfig(form.slots);
-  const validationErrors = [...slotErrors, ...goodDeedsErrors, ...validateEventHorizon(form.event_horizon)];
+  const resultsIssue = form.event_horizon.daily_results_enabled ? channelIssue(form.event_horizon.daily_results_channel_id, false) : undefined;
+  const validationErrors = [...slotErrors, ...goodDeedsErrors, ...validateEventHorizon(form.event_horizon), ...(resultsIssue ? [resultsIssue] : [])];
 
   return (
     <div className="feature-page">
@@ -36,7 +40,7 @@ export const GamesPage: React.FC = () => {
         <p>Enable and configure every game and gambling feature for your server in one place.</p>
       </div>
 
-      <Guide name="Games" action="Choose games" finish="Save settings" busy={isSaving} unchanged={!isDirty}
+      <Guide review={review} name="Games" auto={!resultsRequested} action="Choose games" finish="Save settings" busy={isSaving} unchanged={!isDirty}
         onApply={() => save(form)} state={form.enabled ? 'On' : 'Off'} issue={validationErrors[0]}
         steps={[
           step('What can members play?', 'Choose games individually. Review payouts and limits in the full editor. Event Horizon runs separately.', (['slots','heist','good_deeds','blackjack','coinflip','rps','deathroll','mines','keno'] as const).filter(k=>form[k].enabled).join(', ')||'None',
@@ -48,7 +52,7 @@ export const GamesPage: React.FC = () => {
         label="Games Enabled"
         enabled={form.enabled}
         onChange={(v) => setForm({ enabled: v })}
-        description="Master switch for all games. When off, every game below is disabled regardless of its own toggle."
+        description="Controls games played with commands. Event Horizon results and prizes run separately."
       />
 
       {masterOff && (
@@ -57,7 +61,7 @@ export const GamesPage: React.FC = () => {
           style={{ color: 'var(--error-color)' }}
         >
           <TriangleAlert size={18} />
-          <span>Games are turned off for this server — the individual games below are inactive until you re-enable the master switch.</span>
+          <span>Game commands are paused. Event Horizon remains available.</span>
         </div>
       )}
 
@@ -142,10 +146,10 @@ export const GamesPage: React.FC = () => {
       </div>
 
       {/* Event Horizon is a Discord Activity, not a /games command, so the Games master switch does not gate it. */}
-      <Guide name="Event Horizon results" auto={false} action="Set results channel" finish="Save games" busy={isSaving} issue={validationErrors[0]} unchanged={!isDirty} onApply={()=>save(form)}
+      <Guide review={review} name="Event Horizon results" auto={resultsRequested} action="Set results channel" finish="Save games" busy={isSaving} issue={validationErrors[0]} unchanged={!isDirty} onApply={()=>save(form)}
         steps={[
           toggle('Post daily results?', 'Daily prizes always apply. The Games switch is separate.', form.event_horizon.daily_results_enabled,daily_results_enabled=>setForm({event_horizon:{...form.event_horizon,daily_results_enabled}})),
-          destination(guildId!,form.event_horizon.daily_results_channel_id,daily_results_channel_id=>setForm({event_horizon:{...form.event_horizon,daily_results_channel_id}}),'Where should results go?','Most used launch channel',false),
+          ...(form.event_horizon.daily_results_enabled ? [destination(form.event_horizon.daily_results_channel_id,daily_results_channel_id=>setForm({event_horizon:{...form.event_horizon,daily_results_channel_id}}),'Where should results go?','Most used launch channel',false)] : []),
         ]}/>
       <CollapsibleSection title="Event Horizon">
         <EventHorizonSection
@@ -155,7 +159,7 @@ export const GamesPage: React.FC = () => {
         />
       </CollapsibleSection>
 
-      <SaveBar
+      <SaveBar review={review}
         isDirty={isDirty}
         onSave={() => {
           if (validationErrors.length === 0) save(form);

@@ -78,7 +78,7 @@ export const ActivityMonitorPage: React.FC = () => {
         <p>Automatically assign roles based on member activities (playing, streaming, listening…).</p>
       </div>
 
-      <Guide name="Activity roles" action="Create rule" finish={config.enabled?'Add rule':'Enable monitoring and add rule'} busy={isSaving}
+      <Guide name="Activity roles" auto={!config.rules.length} action="Create rule" finish={config.enabled?'Add rule':'Enable monitoring and add rule'} busy={isSaving}
         note={config.enabled?'This starts a new rule. Role changes from this rule are excluded from moderation logs.':'This also starts any existing enabled rules. New rule changes are excluded from moderation logs.'}
         onApply={async()=>{
           const rule={...draft, name:draft.name.trim(), id:crypto.randomUUID(),enabled:true,exclude_from_moderation_log:true};

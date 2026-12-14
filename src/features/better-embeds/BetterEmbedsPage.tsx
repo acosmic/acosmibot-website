@@ -17,7 +17,7 @@ export const BetterEmbedsPage: React.FC = () => {
   const tier = getGuildTier(guild);
   const hasAnalytics = hasGuildAnalyticsAccess(tier);
   const { data, isLoading, save, isSaving, saveError } = useBetterEmbedsConfig(guildId!);
-  const { form, setForm, isDirty, resetForm } = useDirtyState<BetterEmbedsConfig>(data);
+  const { form, setForm, isDirty, resetForm, review } = useDirtyState<BetterEmbedsConfig>(data);
 
   if (isLoading || !guild || tier === null) return <LoadingSpinner />;
   if (!form) return <div className="feature-page"><p>Unable to load embed settings.</p></div>;
@@ -25,11 +25,11 @@ export const BetterEmbedsPage: React.FC = () => {
   return (
     <div className="feature-page">
       <div className="page-header text-start mt-0 mb-4">
-        <h1>Better Social Embeds</h1>
+        <h1>Social link previews</h1>
         <p>Automatically replace supported social links with versions that embed reliably in Discord.</p>
       </div>
 
-      <Guide name="Social link previews" action="Choose networks" finish="Save settings" busy={isSaving} unchanged={!isDirty}
+      <Guide review={review} name="Social link previews" action="Choose networks" finish="Save settings" busy={isSaving} unchanged={!isDirty}
         onApply={() => save(form)}
         steps={[
           step('Which links should get a better preview?', 'The original message stays in place. The bot needs Send Messages and Manage Messages to suppress and replace the preview.',
@@ -107,7 +107,7 @@ export const BetterEmbedsPage: React.FC = () => {
           <BarChart3 aria-hidden="true" />
           <div>
             <h2 id="better-embeds-reporting-title">Replacement reporting starts with Plus</h2>
-            <p>Unlock forward-only platform activity, delivery health, and weekly recap reporting. Better Social Embeds themselves remain available on Free.</p>
+            <p>Unlock forward-only platform activity, delivery health, and weekly recap reporting. Social link previews themselves remain available on Free.</p>
           </div>
           <Link to={upgradePath(guildId)} className="btn">
             View Plus <ArrowRight aria-hidden="true" />
@@ -115,7 +115,7 @@ export const BetterEmbedsPage: React.FC = () => {
         </section>
       )}
 
-      <SaveBar
+      <SaveBar review={review}
         isDirty={isDirty}
         onSave={() => save(form)}
         onDiscard={resetForm}

@@ -1,6 +1,7 @@
-import { Guide, step, toggle, choice, RoleNames, destination } from '@/features/setup/Guide';
+import { combineReviews } from '@/hooks/formChanges';
+import { Guide, step, toggle, choice, RoleNames, useDestination } from '@/features/setup/Guide';
 import { RoleMultiSelect } from '@/components/ui';
-import React, { useMemo, useRef } from 'react';
+import React, { useRef } from 'react';
 import { useParams } from 'react-router-dom';
 import { useLevelingConfig, LevelingConfig, RolesConfig, XP_RATE_BOUNDS } from './useLevelingConfig';
 import { ChannelSelect, FeatureToggle, SaveBar, CollapsibleSection, LoadingSpinner, NumberInput, LoadFailed } from '@/components/ui';
@@ -10,11 +11,13 @@ import { LevelMappingRow } from './LevelMappingRow';
 
 export const LevelingPage: React.FC = () => {
   const { guildId } = useParams<{ guildId: string }>();
+  const { destination, channelIssue } = useDestination(guildId!);
   const { leveling, roles, isLoading, save, isSaving, saveError } = useLevelingConfig(guildId!);
-  const { form: levelForm, setForm: setLevelForm, isDirty: levelDirty, resetForm: resetLevelForm } = useDirtyState<LevelingConfig>(leveling);
-  const { form: roleForm, setForm: setRoleForm, isDirty: roleDirty, resetForm: resetRoleForm } = useDirtyState<RolesConfig>(roles);
-  const { data: availableRoles } = useGuildRoles(guildId!);
+  const { form: levelForm, review: levelReview, setForm: setLevelForm, isDirty: levelDirty, resetForm: resetLevelForm } = useDirtyState<LevelingConfig>(leveling, 'Leveling');
+  const { form: roleForm, review: roleReview, setForm: setRoleForm, isDirty: roleDirty, resetForm: resetRoleForm } = useDirtyState<RolesConfig>(roles, 'Rewards');
+  const available = useGuildRoles(guildId!);
 
+  const review = combineReviews(levelReview, roleReview);
   const isDirty = levelDirty || roleDirty;
 
   // Stable React keys for mapping rows. Rows are stored by level, so keying by
@@ -30,16 +33,11 @@ export const LevelingPage: React.FC = () => {
     return key;
   };
 
-  const filteredRoles = useMemo(
-    () => (availableRoles ?? []).filter(r => r.name !== '@everyone' && !r.managed),
-    [availableRoles],
-  );
-
   if (isLoading) return <LoadingSpinner />;
   if (!levelForm || !roleForm) return <LoadFailed title="Leveling settings didn't load" />;
 
   const handleSave = () => {
-    save({ leveling: levelForm, roles: roleForm });
+    save({ ...(levelDirty && { leveling: levelForm }), ...(roleDirty && { roles: roleForm }) });
   };
 
   const handleDiscard = () => {
@@ -49,7 +47,7 @@ export const LevelingPage: React.FC = () => {
 
   const addMapping = () => {
     const mappings = { ...roleForm.role_mappings };
-    let level = 0;
+    let level = 5;
     while (mappings[String(level)]) level += 5;
     mappings[String(level)] = { role_ids: [] };
     setRoleForm({ role_mappings: mappings });
@@ -78,9 +76,9 @@ export const LevelingPage: React.FC = () => {
     return null;
   };
 
-  const updateMappingRole = (level: string, roleId: string) => {
+  const updateMappingRole = (level: string, roleIds: string[]) => {
     const mappings = { ...roleForm.role_mappings };
-    mappings[level] = { ...mappings[level], role_ids: roleId ? [roleId] : [] };
+    mappings[level] = { ...mappings[level], role_ids: roleIds };
     setRoleForm({ role_mappings: mappings });
   };
 
@@ -90,6 +88,17 @@ export const LevelingPage: React.FC = () => {
 
   const sortedLevels = Object.keys(roleForm.role_mappings).sort((a, b) => parseInt(a) - parseInt(b));
 
+  const channelError = levelForm.enabled && levelForm.level_up_announcements ? channelIssue(levelForm.announcement_channel_id, false) : undefined;
+  const mappingIssue = roleForm.enabled && !sortedLevels.length ? 'Add a reward or pause role rewards.'
+    : roleForm.enabled && sortedLevels.some(level => !roleForm.role_mappings[level].role_ids?.length)
+      ? 'Choose roles for each level or remove the empty milestone.'
+      : roleForm.enabled && roleDirty && sortedLevels.some(level => roleForm.role_mappings[level].role_ids.some(
+        id => !available.data?.some(r => r.id === id && !r.managed && r.id !== guildId)))
+        ? (available.isLoading ? 'Checking roles…' : 'Replace unavailable roles or pause role rewards.') : undefined;
+  const rewardIssue = channelError ?? mappingIssue;
+  const milestones = sortedLevels.map(level =>
+    <span className="d-block" key={level}>Level {level} · <RoleNames ids={roleForm.role_mappings[level].role_ids}/></span>);
+
   return (
     <div className="feature-page">
       <div className="page-header text-start mt-0 mb-4">
@@ -97,7 +106,7 @@ export const LevelingPage: React.FC = () => {
         <p>Reward your community for participation.</p>
       </div>
 
-      <Guide name="Leveling" action="Set up leveling" finish="Save leveling" state={levelForm.enabled?'On':'Off'}
+      <Guide review={review} name="Leveling" action={leveling?.enabled || sortedLevels.length ? 'Review leveling' : 'Set up leveling'} finish="Save leveling" state={levelForm.enabled?'On':'Off'}
         busy={isSaving} unchanged={!isDirty} onApply={handleSave}
         preview={levelForm.enabled && levelForm.level_up_announcements ? levelForm.level_up_message.replaceAll('{username}','Mira').replaceAll('{level}','5') : 'No level-up message'}
         steps={[
@@ -106,16 +115,18 @@ export const LevelingPage: React.FC = () => {
             <div className="guide-choices">{(['reaction_xp_enabled','command_xp_enabled'] as const).map(key=><button key={key} type="button" aria-pressed={levelForm[key]} onClick={()=>setLevelForm({[key]:!levelForm[key]})}>{key==='reaction_xp_enabled'?'Reactions':'Commands'} · {levelForm[key]?'On':'Off'}</button>)}</div>),
           step('Announce level-ups?', 'Daily rewards have separate controls. Keep pings off for quieter channels.',levelForm.level_up_announcements?(levelForm.level_up_announcement_ping_enabled?'With member ping':'Without member ping'):'No announcements',
             choice(!levelForm.level_up_announcements?'off':levelForm.level_up_announcement_ping_enabled?'ping':'quiet', v=>setLevelForm({level_up_announcements:v!=='off',level_up_announcement_ping_enabled:v==='ping'}),[['quiet','Post without a ping'],['ping','Post and ping member'],['off','No announcements']])),
-          destination(guildId!,levelForm.announcement_channel_id,announcement_channel_id=>setLevelForm({announcement_channel_id}),'Where should level-ups appear?','Current channel',false),
-          step('Add a level 5 reward?', 'Choose an assignable role below Acosmibot. Enabling rewards also activates every saved milestone. Use the editor below for other levels.',
-            roleForm.enabled ? <RoleNames ids={roleForm.role_mappings['5']?.role_ids??[]}/> : 'Role rewards off',
+          ...(levelForm.enabled && levelForm.level_up_announcements ? [destination(levelForm.announcement_channel_id,announcement_channel_id=>setLevelForm({announcement_channel_id}),'Where should level-ups appear?','Current channel',false)] : []),
+          step('Which levels earn roles?', 'Pausing keeps every milestone. You can change level numbers in the full editor.',
+            <>{roleForm.enabled ? 'Rewards on' : 'Rewards paused'}{milestones}</>,
             <>{choice(roleForm.enabled?'on':'off', v=>setRoleForm({enabled:v==='on'}),[['on','Enable role rewards'],['off','Pause all role rewards']])}
-              {roleForm.enabled&&<RoleMultiSelect guildId={guildId!} assignableOnly label="Level 5 roles" value={roleForm.role_mappings['5']?.role_ids??[]} onChange={role_ids=>{
-                const next={...roleForm.role_mappings};
-                if(role_ids.length) next['5']={...next['5'],role_ids}; else delete next['5'];
-                setRoleForm({role_mappings:next});
-              }}/>}{roleForm.mode==='replace'&&<p>Replacement mode removes previous reward roles.</p>}</>,
-              roleForm.enabled && !sortedLevels.length?'Select a role or leave rewards off.':undefined),
+              {roleForm.enabled ? <>
+                {(sortedLevels.length ? sortedLevels : ['5']).map(level =>
+                  <div key={level}><RoleMultiSelect guildId={guildId!} assignableOnly label={`Level ${level} roles`}
+                    value={roleForm.role_mappings[level]?.role_ids ?? []} onChange={ids=>updateMappingRole(level, ids)}/>
+                    {roleForm.role_mappings[level] && <button type="button" onClick={()=>removeMapping(level)}>Remove level {level} reward</button>}
+                  </div>)}
+                {sortedLevels.length > 0 && <button type="button" onClick={addMapping}>Add another milestone</button>}
+              </> : milestones}</>, mappingIssue),
         ]}/>
 
       <FeatureToggle
@@ -362,7 +373,10 @@ export const LevelingPage: React.FC = () => {
             onChange={(e) => setRoleForm({ mode: e.target.value })}
           >
             <option value="additive">Additive (keep all earned roles)</option>
-            <option value="replace">Replace (only latest role)</option>
+            <option value="progressive">Progressive (remove roles above the current level)</option>
+            <option value="selective">Selective</option>
+            {!['progressive','selective','additive'].includes(roleForm.mode) &&
+              <option value={roleForm.mode}>Saved mode · {roleForm.mode}</option>}
           </select>
         </div>
 
@@ -375,10 +389,10 @@ export const LevelingPage: React.FC = () => {
             <LevelMappingRow
               key={rowKeyFor(level)}
               level={level}
-              roleId={roleForm.role_mappings[level].role_ids?.[0] || ''}
-              roles={filteredRoles}
+              roleIds={roleForm.role_mappings[level].role_ids ?? []}
+              guildId={guildId!}
               onCommitLevel={(next) => updateMappingLevel(level, next)}
-              onRoleChange={(roleId) => updateMappingRole(level, roleId)}
+              onRoleChange={(ids) => updateMappingRole(level, ids)}
               onRemove={() => removeMapping(level)}
             />
           ))}
@@ -412,9 +426,11 @@ export const LevelingPage: React.FC = () => {
         />
       </CollapsibleSection>
 
-      <SaveBar
+      <SaveBar review={review}
         isDirty={isDirty}
         onSave={handleSave}
+        saveDisabled={!!rewardIssue}
+        validationMessage={rewardIssue}
         onDiscard={handleDiscard}
         isSaving={isSaving}
         saveError={saveError}

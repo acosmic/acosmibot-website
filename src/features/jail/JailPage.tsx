@@ -45,7 +45,7 @@ const getCustomEmojiId = (value: string): string | null => {
 export const JailPage: React.FC = () => {
   const { guildId } = useParams<{ guildId: string }>();
   const { data, emojis, isLoading, loadError, save, isSaving, saveError, setup, isSettingUp, setupError } = useJailConfig(guildId!);
-  const { form, setForm, isDirty, resetForm } = useDirtyState<JailConfig>(data);
+  const { form, setForm, isDirty, resetForm, review } = useDirtyState<JailConfig>(data);
   const [emojiPickerOpen, setEmojiPickerOpen] = useState(false);
   const [setupChannelName, setSetupChannelName] = useState('jail');
   const [setupRoleName, setSetupRoleName] = useState('Inmate');
@@ -103,7 +103,7 @@ export const JailPage: React.FC = () => {
       </header>
 
       {!form.channel_id || !form.inmate_role_id ?
-        <Guide name="Prepare Jail" action="Set up Jail" finish="Create with voting paused" busy={isSettingUp||isSaving}
+        <Guide review={review} name="Prepare Jail" action="Set up Jail" finish="Create with voting paused" busy={isSettingUp||isSaving}
           onApply={()=>handleSetup(false)} note="Creates or repairs Discord resources immediately. Other edits still need Save. Check access before enabling voting."
           steps={[
             step('Where will confinement happen?', 'Creates a private channel and status role. Discord administrators retain access.', '#'+setupChannelName+' · @'+setupRoleName,
@@ -112,7 +112,7 @@ export const JailPage: React.FC = () => {
               <RoleMultiSelect guildId={guildId!} excludeEveryone value={form.staff_role_ids} onChange={staff_role_ids=>setForm({staff_role_ids})}/>),
             step('Create with voting paused', 'Check the channel, protected roles and release permissions before enabling votes.', 'Voting off', <p>After setup, use Review voting to check the safeguards and decide when to start.</p>)
           ]}/> :
-        <Guide name="Jail safeguards" action="Review voting" finish="Save Jail" busy={isSaving||isSettingUp} issue={validationMessage} unchanged={!isDirty} onApply={()=>save(form)}
+        <Guide review={review} name="Jail safeguards" action="Review voting" finish="Save Jail" busy={isSaving||isSettingUp} issue={validationMessage} unchanged={!isDirty} onApply={()=>save(form)}
           steps={[
             step('Who should be protected?', 'Check that moderators and staff cannot be targeted.',<RoleNames ids={form.protected_role_ids}/>,<RoleMultiSelect excludeEveryone guildId={guildId!} value={form.protected_role_ids} onChange={protected_role_ids=>setForm({protected_role_ids})}/>),
             step('How many votes?', 'The ballot window is '+form.vote_window_seconds+' seconds. Check trigger and eligible channels below.',form.required_votes,<NumberInput min={2} max={25} value={form.required_votes} onValueChange={v=>updateNumber('required_votes',v)}/>),
@@ -276,7 +276,7 @@ export const JailPage: React.FC = () => {
         usedEmojis={[]}
       />
 
-      <SaveBar
+      <SaveBar review={review}
         isDirty={isDirty}
         onSave={() => save(form)}
         onDiscard={resetForm}

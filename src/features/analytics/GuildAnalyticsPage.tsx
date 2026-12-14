@@ -1,4 +1,4 @@
-import { Guide, step, toggle, destination } from '@/features/setup/Guide';
+import { Guide, step, toggle, useDestination } from '@/features/setup/Guide';
 /**
  * THESIS: Analytics is a weekly operating brief, not a wall of disconnected rankings.
  * OWN-WORLD: One graphite ledger, cyan range controls, ranked signal rows, and literal health states.
@@ -199,6 +199,7 @@ const AnalyticsUpgrade: React.FC<{ guildId: string; tier: string }> = ({ guildId
 
 export const GuildAnalyticsPage: React.FC = () => {
   const { guildId } = useParams<{ guildId: string }>();
+  const { destination, channelIssue } = useDestination(guildId!);
   const [params] = useSearchParams();
   const requested = recapSelection(params.get('sections'));
   const guild = useGuildStore((state) => state.guilds.find((item) => item.id === guildId));
@@ -247,7 +248,7 @@ export const GuildAnalyticsPage: React.FC = () => {
     saveError,
   } = useRecapConfig(guildId!, hasAnalyticsAccess);
   const {
-    form: recapForm,
+    form: recapForm, review,
     setForm: setRecapForm,
     isDirty: recapDirty,
     resetForm: resetRecapForm,
@@ -303,11 +304,9 @@ export const GuildAnalyticsPage: React.FC = () => {
   const selectedRecapSections = recapForm
     ? Object.values(recapForm.sections).filter(Boolean).length
     : 0;
-  const recapValidation = recapForm?.enabled && !recapForm.channel_id
-    ? 'Choose the Discord channel that should receive the recap.'
-    : recapForm?.enabled && selectedRecapSections === 0
-      ? 'Choose at least one section to include in the recap.'
-      : undefined;
+  const recapValidation = recapForm?.enabled ? channelIssue(recapForm.channel_id)
+    ?? (selectedRecapSections === 0 ? 'Choose at least one section to include in the recap.' : undefined)
+    : undefined;
 
   const setRecapSection = (key: keyof RecapConfig['sections'], enabled: boolean) => {
     if (!recapForm) return;
@@ -342,13 +341,13 @@ export const GuildAnalyticsPage: React.FC = () => {
         </div>
       </div>
 
-      {recapForm && <Guide name="Weekly recap" state={recapForm.enabled?'Scheduled':'Off'} busy={isSaving} unchanged={!recapDirty}
+      {recapForm && <Guide review={review} name="Weekly recap" state={recapForm.enabled?'Scheduled':'Off'} busy={isSaving} unchanged={!recapDirty}
         issue={recapValidation} finish={recapForm.enabled?'Schedule recap':'Pause recap'} onApply={()=>saveRecap(recapForm)}
         note="This saves your schedule. The bot posts at the next scheduled time when enabled."
         steps={[
           toggle('Share a weekly recap?', 'Summarize activity in one Discord post each week.',recapForm.enabled,enabled=>setRecapForm({enabled})),
           ...(recapForm.enabled?[
-            destination(guildId!,recapForm.channel_id,channel_id=>setRecapForm({channel_id})),
+            destination(recapForm.channel_id,channel_id=>setRecapForm({channel_id})),
             step('When should it arrive?', 'Use the local time of the timezone you choose.',WEEKDAYS[recapForm.weekday]+' · '+recapForm.post_time+' · '+recapForm.timezone,
               <><label>Day<select value={recapForm.weekday} onChange={e=>setRecapForm({weekday:Number(e.target.value)})}>{WEEKDAYS.map((day,i)=><option value={i} key={day}>{day}</option>)}</select></label>
               <label>Local time<input type="time" value={recapForm.post_time} onChange={e=>setRecapForm({post_time:e.target.value})}/></label>
@@ -615,7 +614,7 @@ export const GuildAnalyticsPage: React.FC = () => {
         </>
       )}
 
-      <SaveBar
+      <SaveBar review={review}
         isDirty={recapDirty}
         onSave={() => recapForm && saveRecap(recapForm)}
         onDiscard={resetRecapForm}

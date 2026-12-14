@@ -1,7 +1,10 @@
+import type { Review } from '@/hooks/formChanges';
+import { Changes } from '@/features/setup/Changes';
 import React, { useEffect, useRef, useState } from 'react';
 import { Check, TriangleAlert } from 'lucide-react';
 
 interface SaveBarProps {
+  review?: Review;
   isDirty: boolean;
   onSave: () => void;
   onDiscard: () => void;
@@ -16,6 +19,7 @@ interface SaveBarProps {
 }
 
 export const SaveBar: React.FC<SaveBarProps> = ({
+  review,
   isDirty,
   onSave,
   onDiscard,
@@ -55,7 +59,20 @@ export const SaveBar: React.FC<SaveBarProps> = ({
     if (!isDirty && !isSaving) setFailure(null);
   }, [isDirty, isSaving]);
 
-  if (showSuccess) {
+  if (review?.conflicts.length && !isSaving) {
+    return <div className="server-save-bar is-error" role="alert">
+      <div className="server-save-bar__message">
+        <span>These settings changed elsewhere. Compare saved values with your draft.</span>
+        <Changes changes={review.conflicts}/>
+      </div>
+      <div className="server-save-bar__actions">
+        <button className="btn" onClick={onDiscard}>Discard my changes</button>
+        <button className="btn primary" onClick={review.keepDraft}>Keep my edits</button>
+      </div>
+    </div>;
+  }
+
+  if (showSuccess && !isDirty) {
     return (
       <div
         className="server-save-bar is-success"

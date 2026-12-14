@@ -181,6 +181,10 @@ export const PricingPage: React.FC = () => {
   const preselectGuildId = context.get('guild');
   const task = taskFrom(context.get('task'));
   const sections = context.get('sections');
+  const capacity = Number(context.get('capacity'));
+  const returnToList = capacity > 0 && !!task;
+  const returnLabel = task === 'reaction-roles' ? 'Reaction Roles' : task === 'embeds' ? 'Message builder'
+    : task === 'custom-commands' ? 'Custom Commands' : task ? taskTitle(task) : 'server overview';
 
   const catalogQuery = useQuery({
     queryKey: ['subscription-catalog'],
@@ -272,8 +276,8 @@ export const PricingPage: React.FC = () => {
           <PricingOrbit interval={billingInterval} plans={displayTiers} />
         </section>
 
-        {preselectGuildId && <Link className="setup-cta mb-3" to={setupUrl(preselectGuildId,task)+(sections?'&sections='+sections:'')}>Return to {task ? taskTitle(task) : 'server overview'}</Link>}
-        <PlanFinder task={task} />
+        {preselectGuildId && <Link className="setup-cta mb-3" to={returnToList ? `/server/${preselectGuildId}/${task}` : setupUrl(preselectGuildId,task)+(sections?'&sections='+sections:'')}>Return to {returnLabel}</Link>}
+        <PlanFinder key={context.toString()} task={task} capacity={capacity} />
         <section className="pricing-control-deck" aria-label="Billing interval">
           <div>
             <span className="pricing-control-deck__label">Billing frequency</span>

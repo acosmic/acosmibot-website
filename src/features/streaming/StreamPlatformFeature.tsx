@@ -1,4 +1,4 @@
-import { Guide, step, toggle, RoleNames, destination } from '@/features/setup/Guide';
+import { Guide, step, toggle, RoleNames, useDestination } from '@/features/setup/Guide';
 import React, { useEffect, useRef, useState } from 'react';
 import { useQueries, useQueryClient } from '@tanstack/react-query';
 import { useParams } from 'react-router-dom';
@@ -109,9 +109,10 @@ const streamerProfileQueryKey = (platform: Platform, username: string) => (
 
 export const StreamPlatformFeature: React.FC<StreamPlatformFeatureProps> = ({ platform }) => {
   const { guildId = '' } = useParams<{ guildId: string }>();
+  const { destination, channelIssue } = useDestination(guildId!);
   const queryClient = useQueryClient();
   const query = useStreamPlatformConfig(guildId, platform);
-  const { form, setForm, isDirty, resetForm } = useDirtyState(query.data);
+  const { form, setForm, isDirty, resetForm, review } = useDirtyState(query.data);
   const formRef = useRef(form);
   formRef.current = form;
   const [identifier, setIdentifier] = useState('');
@@ -182,7 +183,7 @@ export const StreamPlatformFeature: React.FC<StreamPlatformFeatureProps> = ({ pl
     if (formRef.current) {
       formRef.current = { ...formRef.current, tracked_streamers };
     }
-    setForm({ tracked_streamers });
+    setForm({ tracked_streamers, ...(!tracked_streamers.some(s => s.enabled) && {enabled: false}) });
   };
 
   const updateStreamer = (index: number, updates: Partial<Streamer>) => {
@@ -380,14 +381,15 @@ export const StreamPlatformFeature: React.FC<StreamPlatformFeatureProps> = ({ pl
   const invalidStreamer = streamers.find((streamer) => !streamer.username.trim() || !streamer.isValid);
   const validationMessage = isAdding || validatingIndex !== null
     ? `Wait for the ${meta.item} check to finish.`
-    : form.enabled && !form.announcement_channel_id
-      ? 'Choose a Discord channel before enabling alerts.'
-      : invalidStreamer
+    : !form.enabled ? undefined
+    : !activeCount ? 'Choose a creator or pause delivery.'
+    : !form.announcement_channel_id ? 'Choose a Discord channel before enabling alerts.'
+    : channelIssue(form.announcement_channel_id) ?? (invalidStreamer
         ? `Verify every saved ${meta.item} before saving.`
-        : undefined;
+        : undefined);
 
   const saveForm = () => {
-    const { premium_tier, max_streamers, ...payload } = form;
+    const { premium_tier, max_streamers, sectionVersion: _version, ...payload } = form;
     query.save(payload);
   };
 
@@ -408,20 +410,22 @@ export const StreamPlatformFeature: React.FC<StreamPlatformFeatureProps> = ({ pl
         <p>Route new {meta.title} activity into Discord with per-account delivery controls.</p>
       </header>
 
-      <Guide name={meta.title+' alerts'} state={form.enabled&&activeCount&&form.announcement_channel_id&&!invalidStreamer?'On':form.enabled?'Needs setup':'Off'} action="Set up alerts"
+      <Guide review={review} name={meta.title+' alerts'} state={form.enabled&&activeCount&&form.announcement_channel_id&&!invalidStreamer?'On':form.enabled?'Needs setup':'Off'} action={query.data.tracked_streamers.length ? 'Manage alerts' : 'Set up alerts'}
         finish="Save alerts" busy={isAdding||query.isSaving||validatingIndex!==null} issue={validationMessage} unchanged={!isDirty} onApply={saveForm}
         preview={form.enabled?streamers.filter(s=>s.enabled).map(s=><div key={s.username}>{s.username} · {s.custom_message||form.announcement_message||'Going live on '+meta.title}</div>):'Delivery paused'}
         steps={[
-          step('Who should we announce?', 'Verify the creator first. Click a saved name to switch its active state. Your plan supports '+maxStreamers+' active.',streamers.map(s=>s.username+(s.enabled?' · active':' · paused')).join(', ')||'None',
+          toggle('Deliver stream alerts?', 'Pausing keeps your creators and destination. Saving sends no test notification.',form.enabled,enabled=>setForm({enabled}),'Enable delivery','Keep paused'),
+          ...(form.enabled ? [
+          step('Who should we announce?', 'Verify the creator first. Turning off the last creator pauses delivery. Your plan supports '+maxStreamers+' active.',streamers.map(s=>s.username+(s.enabled?' · active':' · paused')).join(', ')||'None',
             <><label>{meta.identifierLabel}<input value={identifier} disabled={isAdding} onChange={e=>setIdentifier(e.target.value)} placeholder={meta.placeholder}/></label>
               <button type="button" disabled={isAdding||atCapacity||!identifier.trim()} onClick={()=>void addStreamer()}>Verify and add</button>
               {addError&&<p role="alert">{addError}</p>}
               <div className="guide-choices">{streamers.map((s,i)=><button key={i} type="button" disabled={isAdding} aria-pressed={s.enabled} onClick={()=>updateStreamer(i,{enabled:!s.enabled})}>{s.username} · {s.enabled?'Active':'Paused'}</button>)}</div></>,
               identifier.trim()?'Verify the creator or clear the input.':invalidStreamer?'Close this guide and verify the saved creator in the editor.':!activeCount?'Select a creator to continue.':undefined),
-          destination(guildId,form.announcement_channel_id,announcement_channel_id=>setForm({announcement_channel_id})),
+          destination(form.announcement_channel_id,announcement_channel_id=>setForm({announcement_channel_id})),
           step('Who should be notified?', 'Mentions can notify an entire role. The full editor also supports @everyone and @here.', <>{streamers.filter(s=>s.enabled).map(s=><div key={s.username}>{s.username} · {s.mention_everyone?'@everyone ':''}{s.mention_here?'@here ':''}<RoleNames ids={s.mention_role_ids??[]}/></div>)}</>,
             <>{streamers.map((s,i)=>s.enabled&&<RoleMultiSelect key={i} guildId={guildId} excludeEveryone label={s.username} value={s.mention_role_ids??[]} onChange={mention_role_ids=>updateStreamer(i,{mention_role_ids})}/>)}</>),
-          toggle('Start posting future alerts?', 'Saving does not send a test notification. Check the next eligible stream.',form.enabled,enabled=>setForm({enabled}),'Enable delivery','Keep paused')
+          ] : []),
         ]}/>
       <FeatureToggle
         label={`${meta.title} delivery`}
@@ -441,7 +445,7 @@ export const StreamPlatformFeature: React.FC<StreamPlatformFeatureProps> = ({ pl
 
       {tier === 'free' && streamers.length > maxStreamers && (
         <p className="mb-4">
-          <UpgradeRestoreLink guildId={guildId} />
+          <UpgradeRestoreLink guildId={guildId} task={platform} count={streamers.length} />
           {' — '}Plus lets you activate all five saved {meta.items} together.
         </p>
       )}
@@ -736,7 +740,7 @@ export const StreamPlatformFeature: React.FC<StreamPlatformFeatureProps> = ({ pl
         </div>
       )}
 
-      <SaveBar
+      <SaveBar review={review}
         isDirty={isDirty}
         onSave={saveForm}
         onDiscard={discardForm}

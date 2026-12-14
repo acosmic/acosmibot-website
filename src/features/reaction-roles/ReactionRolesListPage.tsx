@@ -1,6 +1,6 @@
 import { SavedFeaturePlan, SavedFeatureToggle } from '@/components/ui/SavedFeaturePlan';
 import React, { useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { Navigate, useSearchParams, useNavigate, useParams } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Hash, List, MousePointerClick, Plus, Smile, Sparkles, Target } from 'lucide-react';
 import { LoadingSpinner, LoadFailed } from '@/components/ui';
@@ -21,6 +21,7 @@ const mappingsCount = (rr: ReactionRole): number => {
 export const ReactionRolesListPage: React.FC = () => {
   const { guildId } = useParams<{ guildId: string }>();
   const navigate = useNavigate();
+  const [params] = useSearchParams();
   const queryClient = useQueryClient();
   const { data: channels = [] } = useGuildChannels(guildId!);
   const [previewing, setPreviewing] = useState<ReactionRole | null>(null);
@@ -77,7 +78,11 @@ export const ReactionRolesListPage: React.FC = () => {
   }
 
   const items = listQuery.data ?? [];
+  if (params.get('setup') === '1' && !items.length && !listQuery.isFetching && !statsQuery.isFetching && (statsQuery.data?.saved_limit ?? 0) > 0) {
+    return <Navigate replace to={`/server/${guildId}/reaction-roles/new?setup=1`}/>;
+  }
   const stats = statsQuery.data;
+  const current = items.find(item => item.enabled);
   const busy = duplicateMutation.isPending || deleteMutation.isPending || activeMutation.isPending;
 
   return (
@@ -106,7 +111,8 @@ export const ReactionRolesListPage: React.FC = () => {
         </div>
       </div>
 
-      {stats && <SavedFeaturePlan guildId={guildId!} saved={stats.total} stats={stats} noun="reaction roles" />}
+      {statsQuery.isError && <p role="alert">Couldn’t check plan limits. <button className="btn" onClick={()=>void statsQuery.refetch()}>Retry</button></p>}
+      {stats && <SavedFeaturePlan task="reaction-roles" guildId={guildId!} saved={stats.total} stats={stats} noun="reaction roles" />}
 
       {items.length === 0 ? (
         <div className="dashboard-open-section text-center">
@@ -161,16 +167,20 @@ export const ReactionRolesListPage: React.FC = () => {
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
                   <SavedFeatureToggle name={rr.name} active={Boolean(rr.enabled)} busy={busy}
                     full={!stats || (stats.active_limit > 1 && stats.active_count >= stats.active_limit)}
-                    onChange={() => activeMutation.mutate(rr)} />
+                    onChange={() => {
+                      if (!rr.enabled && stats?.active_limit === 1 && current &&
+                        !window.confirm(`Activate ${rr.name}? This will pause ${current.name}.`)) return;
+                      activeMutation.mutate(rr);
+                    }} />
                   <button className="btn btn-sm" disabled={busy}
                     style={{ border: '1px solid var(--border-light)', color: 'var(--text-primary)', background: 'transparent' }}
                     onClick={() => navigate(`/server/${guildId}/reaction-roles/edit/${rr.id}`)}>
-                    Edit
+                    {rr.is_sent ? 'Edit' : 'Resume draft'}
                   </button>
                   <button className="btn btn-sm" disabled={busy}
                     style={{ border: '1px solid var(--border-light)', color: 'var(--text-primary)', background: 'transparent' }}
                     onClick={() => duplicateMutation.mutate(rr.id)}>
-                    Duplicate
+                    Duplicate as draft
                   </button>
                   <button className="btn btn-sm" disabled={busy}
                     style={{ border: '1px solid var(--error-color, #FF4444)', color: 'var(--error-color, #FF4444)', background: 'transparent' }}

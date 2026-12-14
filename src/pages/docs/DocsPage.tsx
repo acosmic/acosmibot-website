@@ -123,7 +123,7 @@ const makeSectionId = (label: string, index: number) => {
 
 export const DocsPage: React.FC = () => {
   const { page = 'introduction' } = useParams<{ page: string }>();
-  const task = taskFrom(['slots','mines','keno','blackjack','heist','deathroll','event-horizon','good-deeds','coinflip'].includes(page) ? 'games' : page);
+  const task = taskFrom(['slots','mines','keno','blackjack','heist','deathroll','good-deeds','coinflip'].includes(page) ? 'games' : page);
   const navigate = useNavigate();
 
   const [html, setHtml]           = useState('');

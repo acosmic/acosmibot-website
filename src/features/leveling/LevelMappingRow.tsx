@@ -1,13 +1,14 @@
+import { RoleMultiSelect } from '@/components/ui/RoleMultiSelect';
 import React, { useEffect, useId, useState } from 'react';
 import { X } from 'lucide-react';
 
 export interface LevelMappingRowProps {
   level: string;
-  roleId: string;
-  roles: { id: string; name: string }[];
+  guildId: string;
+  roleIds: string[];
   /** Returns an error message when the level cannot be used, otherwise null. */
   onCommitLevel: (nextLevel: string) => string | null;
-  onRoleChange: (roleId: string) => void;
+  onRoleChange: (roleIds: string[]) => void;
   onRemove: () => void;
 }
 
@@ -18,7 +19,7 @@ export interface LevelMappingRowProps {
  * the member is typing.
  */
 export const LevelMappingRow: React.FC<LevelMappingRowProps> = ({
-  level, roleId, roles, onCommitLevel, onRoleChange, onRemove,
+  level, guildId, roleIds, onCommitLevel, onRoleChange, onRemove,
 }) => {
   const [draft, setDraft] = useState(level);
   const [error, setError] = useState<string | null>(null);
@@ -67,17 +68,10 @@ export const LevelMappingRow: React.FC<LevelMappingRowProps> = ({
           }}
           placeholder="Level"
         />
-        <select
-          className="form-control"
-          aria-label={`Role for level ${level}`}
-          value={roleId}
-          onChange={(event) => onRoleChange(event.target.value)}
-        >
-          <option value="">Select Role...</option>
-          {roles.map(role => (
-            <option key={role.id} value={role.id}>{role.name}</option>
-          ))}
-        </select>
+        <div style={{minWidth: 0, flex: 1}}>
+          <RoleMultiSelect guildId={guildId} assignableOnly label={`Level ${level} roles`}
+            value={roleIds} onChange={onRoleChange}/>
+        </div>
         <button
           type="button"
           className="btn"

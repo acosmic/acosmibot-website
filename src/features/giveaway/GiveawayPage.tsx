@@ -1,4 +1,4 @@
-import { Guide, step, toggle, RoleNames, destination } from '@/features/setup/Guide';
+import { Guide, step, toggle, RoleNames, useDestination } from '@/features/setup/Guide';
 import React, { useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { Calendar, Clock, Ticket } from 'lucide-react';
@@ -13,8 +13,9 @@ import { useGuildRoles } from '@/hooks/useGuildRoles';
 
 export const GiveawayPage: React.FC = () => {
   const { guildId } = useParams<{ guildId: string }>();
+  const { destination, channelIssue } = useDestination(guildId!);
   const { data, isLoading, save, isSaving, saveError } = useGiveawayConfig(guildId!);
-  const { form, setForm, isDirty, resetForm } = useDirtyState(data);
+  const { form, setForm, isDirty, resetForm, review } = useDirtyState(data);
   const { data: availableRoles } = useGuildRoles(guildId!);
 
   // Role multiplier add state
@@ -91,13 +92,13 @@ export const GiveawayPage: React.FC = () => {
         <p>Configure how giveaways work in your server.</p>
       </div>
 
-      <Guide name="Giveaway defaults" action="Set up" finish="Save defaults" busy={isSaving} unchanged={!isDirty}
+      <Guide review={review} name="Giveaway defaults" action="Set up" finish="Save defaults" busy={isSaving} unchanged={!isDirty}
         onApply={() => save(form)} state={form.enabled ? 'On' : 'Off'}
         steps={[
           toggle('Allow giveaways?', 'These defaults apply to giveaways. Start each event separately in Discord.',form.enabled,enabled=>setForm({enabled})),
           step('Who can enter?', 'Members still have to meet existing age, exclusion and lockout rules.', form.requiredRoleIds.length?<RoleNames ids={form.requiredRoleIds}/>:'All eligible members',<RoleMultiSelect label="Required roles" guildId={guildId!} value={form.requiredRoleIds} onChange={requiredRoleIds=>setForm({requiredRoleIds})}/>),
           toggle('Message winners privately?', 'Winners who block DMs may miss the notification.', form.dmWinner,dmWinner=>setForm({dmWinner}),'Send a DM','No DM'),
-          destination(guildId!,form.winnerLogChannelId,winnerLogChannelId=>setForm({winnerLogChannelId}),'Where should winners be logged?','No winner log',false),
+          ...(form.enabled ? [destination(form.winnerLogChannelId,winnerLogChannelId=>setForm({winnerLogChannelId}),'Where should winners be logged?','No winner log',false)] : []),
         ]}
       />
       <FeatureToggle
@@ -378,7 +379,7 @@ export const GiveawayPage: React.FC = () => {
         <RecentGiveaways giveaways={recentGiveaways ?? []} />
       </CollapsibleSection>
 
-      <SaveBar
+      <SaveBar saveDisabled={form.enabled && !!channelIssue(form.winnerLogChannelId, false)} validationMessage={channelIssue(form.winnerLogChannelId, false)} review={review}
         isDirty={isDirty}
         onSave={() => save(form)}
         onDiscard={resetForm}

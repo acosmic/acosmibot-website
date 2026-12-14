@@ -68,6 +68,7 @@ export const streamingApi = {
     return {
       ...DEFAULT_CONFIG,
       ...platformSettings,
+      sectionVersion: res?.data?.section_versions?.[platform] ?? null,
       premium_tier: premiumTier,
       max_streamers: STREAMER_LIMITS[premiumTier] ?? STREAMER_LIMITS.free,
       tracked_streamers: normalizeStreamers(platformSettings.tracked_streamers, platform, guildId),
@@ -78,7 +79,7 @@ export const streamingApi = {
     };
   },
 
-  updateConfig: async (guildId: string, platform: Platform, data: UpdateStreamPlatformConfigRequest): Promise<StreamPlatformConfig> => {
+  updateConfig: async (guildId: string, platform: Platform, data: UpdateStreamPlatformConfigRequest, version?: string | null): Promise<StreamPlatformConfig> => {
     const current = await configApi.getHybridConfig(guildId);
     const currentPlatform = current?.data?.settings?.[platform] ?? {};
     const premiumTier = current?.data?.premium_tier ?? 'free';
@@ -91,7 +92,8 @@ export const streamingApi = {
         ...(data.vod_settings ?? {}),
       },
     };
-    await configApi.upsertHybridSections(guildId, { [platform]: nextPlatform });
+    await configApi.upsertHybridSections(guildId, { [platform]: nextPlatform },
+      version ? { [platform]: version } : {});
     return {
       ...DEFAULT_CONFIG,
       ...nextPlatform,

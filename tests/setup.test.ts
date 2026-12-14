@@ -2,10 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { pricingContext, recapSelection, setupUrl, suggestedPlan, taskFrom } from '../src/features/setup/tasks.ts';
 
-test('server handoff accepts known tasks and routes creation to the right builders',()=>{
+test('server handoff accepts known tasks and checks saved lists before starting creation',()=>{
   for(const value of ['https://example.org','../billing','__proto__','constructor',null])assert.equal(taskFrom(value),undefined);
-  assert.equal(setupUrl('42',taskFrom('reaction-roles')),'/server/42/reaction-roles/new?setup=1');
-  assert.equal(setupUrl('42',taskFrom('embeds')),'/server/42/embeds/new?setup=1');
+  assert.equal(setupUrl('42',taskFrom('reaction-roles')),'/server/42/reaction-roles?setup=1');
+  assert.equal(setupUrl('42',taskFrom('embeds')),'/server/42/embeds?setup=1');
   assert.equal(setupUrl('42',taskFrom('leveling')),'/server/42/leveling?setup=1');
   assert.equal(setupUrl('42'),'/server/42/overview');
 });

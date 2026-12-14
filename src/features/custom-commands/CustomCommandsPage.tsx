@@ -118,7 +118,8 @@ export const CustomCommandsPage: React.FC = () => {
   const [form, setForm] = useState<FormState>(emptyForm());
   const [editingId, setEditingId] = useState<string | null>(null); // null = create mode
   const [params] = useSearchParams();
-  const [showForm, setShowForm] = useState(() => params.get('setup') === '1');
+  const [explicitForm, setShowForm] = useState<boolean>();
+  const showForm = explicitForm ?? (params.get('setup') === '1' && !commands.length);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const formRef = useRef<HTMLDivElement>(null);
 
@@ -223,7 +224,7 @@ export const CustomCommandsPage: React.FC = () => {
         </button>
       </div>
 
-      {stats && <SavedFeaturePlan guildId={guildId!} saved={commands.length} stats={stats} noun="commands" />}
+      {stats && <SavedFeaturePlan task="custom-commands" guildId={guildId!} saved={commands.length} stats={stats} noun="commands" />}
 
       {/* Create / Edit form */}
       {formVisible && (

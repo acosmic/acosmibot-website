@@ -98,9 +98,11 @@ export const GuildSelectPage: React.FC = () => {
         <section className="servers-hero">
           <div className="servers-hero__copy">
             <p className="servers-kicker">Community constellation</p>
-            <h1>{task ? taskTitle(task) : 'Choose a server'}</h1>
+            <h1>{loadState === 'ready' && totalMember > 0 && !totalManageable ? 'Your communities' : task ? taskTitle(task) : 'Choose a server'}</h1>
             <p>
-              Choose a server you manage to continue setup. Member access lets you see your progress and community activity.
+                {loadState === 'ready' && totalMember > 0 && !totalManageable
+                ? 'Only server owners and administrators can set up the bot. Open a community to see your progress.'
+                : 'Choose a server you manage to continue setup. Member access lets you see your progress and community activity.'}
             </p>
           </div>
 
@@ -272,7 +274,7 @@ const ServerCard: React.FC<{ guild: Guild; onOpen: () => void }> = ({ guild, onO
             <strong>{guild.name}</strong>
             <small>{guild.member_count?.toLocaleString() ?? '—'} members</small>
             <span className="server-node__action">
-              {manageable ? 'Manage server' : 'Open server'} <ArrowRight aria-hidden="true" />
+              {manageable ? 'Manage server' : 'View my progress'} <ArrowRight aria-hidden="true" />
             </span>
           </span>
         </span>

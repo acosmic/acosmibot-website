@@ -6,6 +6,8 @@ import { useGuildStore } from '@/store/guild';
 import { useGuildChannels } from '@/hooks/useGuildChannels';
 import { useGuildRoles } from '@/hooks/useGuildRoles';
 import { ChannelSelect } from '@/components/ui/ChannelSelect';
+import type { Review } from '@/hooks/formChanges';
+import { Changes } from './Changes';
 import './setup.css';
 
 export function step(title:string, hint:string, answer:ReactNode, field:ReactNode, issue?:string) {
@@ -20,15 +22,24 @@ export function choice<T extends string>(value:T, change:(v:T)=>void, items:Read
 export function toggle(title:string,hint:string,value:boolean,change:(v:boolean)=>void,yes='Enabled',no='Paused'){
   return step(title,hint,value?yes:no,choice(value?'on':'off',v=>change(v==='on'),[['on',yes],['off',no]]));
 }
-function ChannelName({value}:{value:string}){
-  const {guildId=''}=useParams();
-  const channel=useGuildChannels(guildId).data?.find(c=>c.id===value);
-  return <>{channel?'#'+channel.name:'Channel unavailable · check access'}</>;
-}
-export function destination(guild:string,value:string|null,change:(id:string|null)=>void,title='Where should it post?',empty='Choose a channel',required=true,hint='Check that Acosmibot can read this channel, send messages and embed links.'){
-  return step(title,hint,value?<ChannelName value={value}/>:empty,
-    <ChannelSelect guildId={guild} value={value} onChange={change} placeholder={empty} label="Discord channel"/>,
-    required&&!value?'Choose a destination to continue.':undefined);
+export function useDestination(guildId: string) {
+  const query = useGuildChannels(guildId);
+  function channelIssue(value: string | null, required = true) {
+    if (!value) return required ? 'Choose a destination to continue.' : undefined;
+    if (query.isLoading) return 'Checking channel access…';
+    if (query.isError) return 'Channel lookup failed. Retry or pause delivery.';
+    if (!query.data?.some(c => c.id === value)) return 'Channel unavailable. Choose another destination or pause delivery.';
+  }
+  function destination(value:string|null, change:(id:string|null)=>void, title='Where should it post?', empty='Choose a channel', required=true,
+    hint='Check that Acosmibot can read this channel, send messages and embed links.') {
+    const channel = query.data?.find(c => c.id === value);
+    return step(title, hint, channel ? '#' + channel.name : empty,
+      <><ChannelSelect guildId={guildId} value={value} onChange={change} placeholder={empty} label="Discord channel"/>
+        {query.isError && <button type="button" onClick={() => void query.refetch()}>Retry channel lookup</button>}
+        {!required && value && <button type="button" onClick={() => change(null)}>Clear channel</button>}</>,
+      channelIssue(value, required));
+  }
+  return {destination, channelIssue};
 }
 export function postingChannel(channels:{id:string;name:string}[], value:string, change:(id:string)=>void, required=true) {
   const selected = channels.find(c=>c.id===value);
@@ -46,6 +57,7 @@ export function RoleNames({ids}:{ids:string[]}){
 }
 
 interface Props {
+  review?: Review;
   name:string; steps:ReturnType<typeof step>[]; finish:string; onApply:()=>void;
   preview?:ReactNode; action?:string; state?:string; busy?:boolean; issue?:string|null;
   onDraft?:()=>void; note?:string; auto?:boolean; unchanged?:boolean;
@@ -57,7 +69,7 @@ export function Guide(props:Props){
   return guidedSetupEnabled() ? <GuideDialog {...props}/> : null;
 }
 
-function GuideDialog({name,steps,finish,onApply,preview,action='Set up',state,busy,issue,onDraft,note,auto=true,unchanged}:Props){
+function GuideDialog({name,steps,finish,onApply,preview,action='Set up',state,busy,review,issue: validationIssue,onDraft,note,auto=true,unchanged}:Props){
   const guild=useGuildStore(s=>s.currentGuild);
   const location=useLocation();
   const dialog=useRef<HTMLDialogElement>(null);
@@ -70,7 +82,15 @@ function GuideDialog({name,steps,finish,onApply,preview,action='Set up',state,bu
   const [open,setOpen]=useState(false);
   const position = Math.min(index,steps.length);
   const item=steps[position];
+  const issue = review?.conflicts.length ? 'Close the guide to compare conflicting edits before saving.' : validationIssue;
   const invalid=steps.find(s=>s.issue);
+  useEffect(() => {
+    if (!open && unchanged) {
+      setIndex(0);
+      setStarted(false);
+      setReviewEdit(false);
+    }
+  }, [open, unchanged]);
   const request=new URLSearchParams(location.search).get('setup')==='1';
   const openedKey=useRef<string>();
   useEffect(()=>{
@@ -89,8 +109,8 @@ function GuideDialog({name,steps,finish,onApply,preview,action='Set up',state,bu
   function close(keep:boolean){
     dialog.current?.close();
     setOpen(false);
-    setStarted(keep);
-    if(!keep){setIndex(0);setReviewEdit(false)}
+    setStarted(keep && !unchanged);
+    if(!keep || unchanged){setIndex(0);setReviewEdit(false)}
     opener.current?.focus({preventScroll:true});
   }
   function apply(fn:()=>void){
@@ -99,7 +119,7 @@ function GuideDialog({name,steps,finish,onApply,preview,action='Set up',state,bu
     fn();
   }
   return <div className="setup-entry">
-    <div><strong>{name}</strong>{state&&<span>{state}</span>}<small>{started?'Resume to review your edits.':steps[0]?.hint}</small></div>
+    <div><strong>{name}</strong>{state&&<span>{unchanged === false ? 'Unsaved · ' + state : state}</span>}<small>{started?'Resume to review your edits.':steps[0]?.hint}</small></div>
     <button className="setup-cta" type="button" ref={opener} disabled={busy} onClick={()=>setOpen(true)}>{started?'Resume setup':action}<ArrowRight size={17}/></button>
     <dialog className="setup-guide" ref={dialog} aria-labelledby={label} onCancel={e=>{e.preventDefault();close(true)}}>
       {open&&<>
@@ -114,8 +134,11 @@ function GuideDialog({name,steps,finish,onApply,preview,action='Set up',state,bu
             {steps.map((s,i)=><button className="guide-answer" key={s.title} type="button" onClick={()=>{setReviewEdit(true);setIndex(i)}}>
               <span>{s.title}<strong>{s.answer}</strong></span><Pencil size={16}/>
             </button>)}
+            {!!review?.changes.length && <section aria-label="All pending changes">
+              <h3>Changes to save</h3><Changes changes={review.changes}/>
+            </section>}
             {preview&&<div className="guide-preview"><small>Preview · visible only to you</small>{preview}</div>}
-            <p>{note??'Saving applies all pending changes on this page. Close to inspect the full settings first.'}</p>
+            <p>{note ?? (review ? 'Saving applies the changes shown above.' : 'Saving applies all pending changes on this page. Close to inspect the full settings first.')}</p>
             {(invalid||issue)&&<p role="alert">{invalid?.issue||issue}</p>}
             {unchanged&&<p>These settings already match the saved version.</p>}
           </>}
