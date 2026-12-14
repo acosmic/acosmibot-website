@@ -946,11 +946,158 @@
     text-align: center;
 }
 
+.plan-finder {
+    margin-top: 28px;
+    text-align: center;
+    scroll-margin-top: 100px;
+}
+
+.plan-finder__launch,
+.plan-finder__view,
+.plan-finder__choices button,
+.plan-finder__nav button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    min-height: 44px;
+    padding: 10px 16px;
+    border-radius: 9px;
+    border: 1px solid var(--pricing-border-strong);
+    background: var(--pricing-raised);
+    color: var(--pricing-text);
+    font-size: 15px;
+    font-weight: 650;
+    line-height: 1.4;
+    cursor: pointer;
+}
+
+.plan-finder__launch {
+    padding: 13px 18px;
+    color: var(--pricing-cyan-bright);
+    background: var(--pricing-space);
+}
+
+.plan-finder__launch svg { flex: none; }
+.plan-finder__launch:hover,
+.plan-finder__choices button:hover { border-color: var(--pricing-cyan-bright); }
+
+.plan-finder p {
+    margin: 10px auto 0;
+    max-width: 55ch;
+    color: var(--pricing-secondary);
+    font-size: 14px;
+    line-height: 1.55;
+}
+
+.plan-finder .plan-finder__dialog {
+    position: fixed;
+    margin: auto;
+    width: min(490px, 100% - 24px);
+    max-height: calc(100dvh - 32px);
+    padding: 16px clamp(18px, 5vw, 28px) 26px;
+    text-align: left;
+    overscroll-behavior: contain;
+}
+
+.plan-finder__dialog::before { display: none; }
+.plan-finder__dialog::backdrop { background: rgba(2, 5, 8, 0.78); }
+body:has(.plan-finder__dialog[open]) { overflow: hidden; }
+
+.plan-finder__top,
+.plan-finder__nav {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    color: var(--pricing-cyan-bright);
+    font-size: 14px;
+    font-weight: 600;
+}
+
+.plan-finder progress {
+    display: block;
+    width: 100%;
+    height: 5px;
+    margin: 12px 0 24px;
+    accent-color: var(--pricing-cyan-bright);
+}
+
+.plan-finder h2 {
+    margin: 0;
+    font-size: clamp(22px, 4vw, 27px);
+    line-height: 1.25;
+    letter-spacing: -0.025em;
+    font-weight: 700;
+    text-wrap: balance;
+    color: var(--pricing-text);
+    outline: none;
+}
+
+.plan-finder .premium-tier-icon { margin-bottom: 14px; }
+
+.plan-finder__choices {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 24px;
+}
+
+.plan-finder__choices button {
+    min-width: 46px;
+    padding: 10px 13px;
+    font-variant-numeric: tabular-nums;
+    text-align: left;
+}
+
+.plan-finder__choices button[aria-pressed=true],
+.plan-finder__view {
+    background: var(--pricing-cyan-bright);
+    color: var(--pricing-void);
+}
+
+.plan-finder__choices[data-field="ai"] {
+    display: grid;
+}
+
+.plan-finder__choices[data-field="ai"] button { justify-content: flex-start; }
+
+@media (max-width: 480px) {
+    .plan-finder__choices:has(button:nth-child(6)) {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        max-width: 264px;
+    }
+
+    .plan-finder__choices[data-field="creators"] { max-width: 166px; }
+    .plan-finder__choices button { padding-inline: 8px; }
+    .plan-finder__launch { padding-inline: 12px; gap: 8px; }
+}
+
+.plan-finder__view { margin-top: 24px; }
+.plan-finder__view:hover { background: var(--pricing-text); }
+.plan-finder__nav { margin: 18px 0 -10px; }
+.plan-finder__nav button {
+    background: transparent;
+    border: 0;
+    color: var(--pricing-secondary);
+    padding: 8px 0;
+    font-size: 14px;
+}
+
+.plan-finder__nav button:hover { color: var(--pricing-text); }
+.plan-finder button:focus-visible,
+.pricing-tier:focus {
+    outline: 2px solid var(--pricing-cyan-bright);
+    outline-offset: 3px;
+}
+
+.pricing-tier { scroll-margin-top: 96px; }
+
 .pricing-briefing {
     display: grid;
     grid-template-columns: minmax(280px, 0.75fr) minmax(0, 1.25fr);
     gap: 70px;
-    margin-top: 130px;
+    margin-top: 64px;
     padding: 56px 0;
     border-top: 1px solid var(--pricing-border);
     border-bottom: 1px solid var(--pricing-border);
@@ -1707,7 +1854,7 @@
     }
 
     .pricing-briefing {
-        margin-top: 88px;
+        margin-top: 44px;
         padding: 44px 0;
     }
 

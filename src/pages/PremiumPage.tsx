@@ -1,4 +1,5 @@
 import { PlanFinder } from '@/features/setup/PlanFinder';
+import '@/features/setup/setup.css';
 import { pricingContext, setupUrl, taskFrom, taskTitle } from '@/features/setup/tasks';
 /**
  * THESIS: Pricing is an orbit-selection instrument, not a stack of isolated sales cards.
@@ -277,7 +278,6 @@ export const PricingPage: React.FC = () => {
         </section>
 
         {preselectGuildId && <Link className="setup-cta mb-3" to={returnToList ? `/server/${preselectGuildId}/${task}` : setupUrl(preselectGuildId,task)+(sections?'&sections='+sections:'')}>Return to {returnLabel}</Link>}
-        <PlanFinder key={context.toString()} task={task} capacity={capacity} />
         <section className="pricing-control-deck" aria-label="Billing interval">
           <div>
             <span className="pricing-control-deck__label">Billing frequency</span>
@@ -329,6 +329,8 @@ export const PricingPage: React.FC = () => {
             ))}
           </div>
         </section>
+
+        <PlanFinder key={context.toString()} task={task} capacity={capacity} />
 
         <section className="pricing-briefing" aria-labelledby="pricing-briefing-title">
           <div className="pricing-briefing__intro">
@@ -431,6 +433,9 @@ const TierCard: React.FC<{
   return (
   <article
     ref={cardRef}
+    id={`plan-${def.tier}`}
+    tabIndex={-1}
+    aria-label={`${TIER_LABELS[def.tier]} plan`}
     className={`pricing-tier pricing-tier--${def.tier}${def.popular ? ' is-primary' : ''}${hasTierBanner ? ' has-tier-banner' : ''}${hasLaunchOffer ? ' has-launch-offer' : ''}${isLaunchSignalActive ? ' is-launch-visible' : ''}`}
   >
     {showFreeBanner && (

@@ -1,39 +1,104 @@
-import { useState } from 'react';
-import { suggestedPlan, type Task } from './tasks';
-import './setup.css';
+import { useEffect, useRef, useState } from 'react';
+import { ArrowLeft, ArrowRight, Compass, X } from 'lucide-react';
+import { PremiumTierIcon, PREMIUM_TIER_LABELS } from '@/components/ui/PremiumTierIcon';
+import { planFor, planQuestions, type Answers } from './planQuestions';
+import type { Task } from './tasks';
 
-export function PlanFinder({task, capacity = 0}:{task?:Task; capacity?:number}) {
-  const [creators, setCreators] = useState(task && ['twitch','youtube','kick'].includes(task) ? capacity || 1 : 1);
-  const [commands, setCommands] = useState(task === 'custom-commands' ? capacity || 1 : 1);
-  const [roles, setRoles] = useState(task === 'reaction-roles' ? capacity || 1 : 1);
-  const [embeds, setEmbeds] = useState(task === 'embeds' ? capacity || 5 : 5);
-  const [accounts, setAccounts] = useState(task==='x-alerts'?1:0);
-  const [analytics, setAnalytics] = useState(task==='analytics'||task==='server-branding');
-  const [persona, setPersona] = useState(task==='ai');
-  const [heavy, setHeavy] = useState(false);
-  const tier = heavy?'max':suggestedPlan(creators,commands,accounts,analytics,persona,roles,embeds);
-  const options = [
-    ['Creators per streaming platform', creators, setCreators, [0,1,2,3,4,5]],
-    ['Active custom commands', commands, setCommands, [0,1,5,10,25]],
-    ['Active role messages', roles, setRoles, [0,1,2,5,10]],
-    ['Active embeds', embeds, setEmbeds, [0,1,5,10,25,50,100]],
-    ['X accounts', accounts, setAccounts, [0,1,2,3]],
-  ] as const;
-  return <details className="setup-box plan-finder" open={!!task}>
-    <summary>Which plan fits my server?</summary>
-    <p>Choose the capacity you need. Check all limits below before buying.</p>
-    {task === 'reaction-roles' && capacity > 1 && <p>Free runs one role message at a time. You can switch the active message for free. Plus runs up to 10 together.</p>}
-    {task === 'embeds' && capacity > 5 && <p>Free supports 5 active embeds. Plus supports 100.</p>}
-    <div className="setup-grid">{options.map(([label,value,set,choices])=>
-      <label key={label}>{label}<select className="form-control mt-2" value={value} onChange={e=>set(Number(e.target.value))}>
-        {[...new Set([...choices,value])].sort((a,b)=>a-b).map(n=><option key={n} value={n}>{n}</option>)}
-      </select></label>)}</div>
-    <label><input type="checkbox" checked={analytics} onChange={e=>setAnalytics(e.target.checked)}/> Weekly recaps, analytics or server branding</label>
-    <label><input type="checkbox" checked={persona} onChange={e=>setPersona(e.target.checked)}/> AI memory, personalities or ambient replies</label>
-    <label><input type="checkbox" checked={heavy} onChange={e=>setHeavy(e.target.checked)}/> Highest included AI allowance</label>
-    <div className="guide-preview" aria-live="polite"><strong>{({free:'Start with Free',plus:'Plus fits these settings',pro:'Pro fits these settings',max:'Consider Max'})[tier]}</strong>
-      <p>{tier==='max'?'Max has the highest included AI limits.':tier==='pro'?(persona?'Advanced AI starts with Pro.':'Pro supports up to three X accounts.'):tier==='plus'?'Plus supports 10 role messages, 100 embeds, 25 commands and 5 creators per platform.':'Your selections fit within the free limits.'}</p>
-      <a href="#plans">Compare all plans</a>
+function explanation(answers: Answers) {
+  switch (planFor(answers)) {
+    case 'max': return 'Max includes every AI feature and the highest usage limits.';
+    case 'pro': return answers.ai === 1
+      ? 'Pro adds AI memory, custom personalities and ambient replies.'
+      : 'Pro lets you follow up to three X accounts.';
+    case 'plus':
+      if ((answers.roles ?? 0) > 1) return 'Plus runs up to 10 role messages together. Free lets you switch between them one at a time.';
+      if ((answers.embeds ?? 0) > 5) return 'Plus supports 100 active embeds. Free supports five.';
+      if ((answers.commands ?? 0) > 1) return 'Plus supports up to 25 active custom commands.';
+      if ((answers.creators ?? 0) > 1) return 'Plus tracks up to five creators on each streaming platform.';
+      if (answers.accounts) return 'Plus adds post alerts for one X account.';
+      return 'Plus includes server analytics, scheduled recaps and server branding.';
+    case 'free': return 'Your choices fit within the free limits. You can upgrade later if your server grows.';
+  }
+}
+
+export function PlanFinder({ task, capacity = 0 }: { task?: Task; capacity?: number }) {
+  const { steps, initial } = planQuestions(task, capacity);
+  const [answers, setAnswers] = useState(initial);
+  const [index, setIndex] = useState(0);
+  const dialog = useRef<HTMLDialogElement>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const step = steps[index];
+  const tier = planFor(answers);
+  const hasRequest = Object.keys(initial).length > 0;
+  const name = PREMIUM_TIER_LABELS[tier];
+  const current = step && answers[step.field];
+  const selected = step?.options.find(option => current !== undefined && option.value >= current);
+
+  useEffect(() => {
+    if (dialog.current?.open) {
+      dialog.current.scrollTop = 0;
+      heading.current?.focus({ preventScroll: true });
+    }
+  }, [index]);
+
+  function showPlan() {
+    dialog.current?.close();
+    const card = document.getElementById(`plan-${tier}`);
+    card?.focus({ preventScroll: true });
+    card?.scrollIntoView({ block: 'start' });
+  }
+
+  return (
+    <div className="plan-finder" id="plan-finder">
+      <button className="plan-finder__launch" type="button" aria-haspopup="dialog"
+        onClick={() => {
+          dialog.current?.showModal();
+          heading.current?.focus();
+        }}>
+        <Compass size={20} aria-hidden />
+        Which plan fits my server?
+        <ArrowRight size={18} aria-hidden />
+      </button>
+      {!step && <p>Your match is {name}. Reopen to review your answers.</p>}
+      {step && index > 0 && <p>Resume at question {index + 1} of {steps.length}</p>}
+      {index === 0 && hasRequest && <p>{explanation(initial)}</p>}
+
+      <dialog ref={dialog} className="pricing-dialog plan-finder__dialog" aria-labelledby="finder-title"
+        aria-describedby="finder-hint">
+        <div className="plan-finder__top">
+          <span id="finder-step">{step ? `Question ${index + 1} of ${steps.length}` : 'Your plan match'}</span>
+          <button className="pricing-dialog__close" type="button" aria-label="Close plan finder"
+            onClick={() => dialog.current?.close()}><X aria-hidden /></button>
+        </div>
+        <progress max={steps.length} value={index} aria-label="Questions completed" />
+        {!step && <PremiumTierIcon tier={tier} size={56} />}
+        <h2 id="finder-title" ref={heading} aria-describedby="finder-step finder-hint" tabIndex={-1}>{step ? step.title : `${name} fits your server`}</h2>
+        <p id="finder-hint">
+          {index === 0 && capacity > 0 && `You requested ${capacity}. `}
+          {step ? step.hint : explanation(answers)}
+        </p>
+        {step ? (
+          <div key={step.field} className="plan-finder__choices" data-field={step.field} role="group" aria-labelledby="finder-title">
+            {step.options.map(option => (
+              <button key={option.value} type="button" aria-pressed={option === selected}
+                onClick={() => {
+                  setAnswers({ ...answers, [step.field]: option.value });
+                  setIndex(index + 1);
+                }}>
+                {option.label}
+              </button>
+            ))}
+          </div>
+        ) : (
+          <button className="plan-finder__view" type="button" onClick={showPlan}>
+            View {name} plan <ArrowRight size={18} aria-hidden />
+          </button>
+        )}
+        {index > 0 && <div className="plan-finder__nav">
+          <button type="button" onClick={() => setIndex(index - 1)}><ArrowLeft size={16} aria-hidden /> Back</button>
+          {!step && <button type="button" onClick={() => { setAnswers(initial); setIndex(0); }}>Start over</button>}
+        </div>}
+      </dialog>
     </div>
-  </details>;
+  );
 }
