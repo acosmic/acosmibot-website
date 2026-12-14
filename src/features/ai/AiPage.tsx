@@ -40,6 +40,7 @@ export const AiPage: React.FC = () => {
   const takeoverInvalid = Object.keys(takeoverProblems).length > 0;
 
   const tools = locked ? BASIC_AI_TOOLS : AI_TOOL_CATALOG.map((t) => t.name);
+  const enabledTools = tools.filter((name) => form.tools[name]);
   const channelList = (ids: string[]) =>
     ids.map((id) => '#' + (textChannels.find((c) => c.id === id)?.name ?? 'unavailable')).join(', ') || 'None';
   const summary =
@@ -124,11 +125,9 @@ export const AiPage: React.FC = () => {
                   : undefined,
           ),
           step(
-            'What can it do?',
+            'Which tools can AI use?',
             'Choose tools for AI replies. Slash commands keep their own settings.',
-            AI_TOOL_CATALOG.filter((t) => tools.includes(t.name) && form.tools[t.name])
-              .map((t) => t.label)
-              .join(', ') || 'No tools',
+            `${enabledTools.length} of ${tools.length} tools enabled`,
             <AiToolSwitches form={form} setForm={setForm} available={tools} />,
           ),
 

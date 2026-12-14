@@ -194,16 +194,17 @@ export const LevelingPage: React.FC = () => {
                 className="mb-3"
                 style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}
               >
-                <label style={{ fontSize: '14px', fontWeight: 500, color: 'var(--text-primary)' }}>
+                <label htmlFor="leveling-reaction-xp-enabled" className="leveling-switch-label">
                   Award XP for Reactions
                 </label>
                 <div className="form-check form-switch mb-0">
                   <input
                     className="form-check-input"
                     type="checkbox"
+                    role="switch"
+                    id="leveling-reaction-xp-enabled"
                     checked={levelForm.reaction_xp_enabled}
                     onChange={(e) => setLevelForm({ reaction_xp_enabled: e.target.checked })}
-                    style={{ width: '3em', height: '1.5em', cursor: 'pointer' }}
                   />
                 </div>
               </div>
@@ -232,16 +233,17 @@ export const LevelingPage: React.FC = () => {
                 className="mb-3"
                 style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}
               >
-                <label style={{ fontSize: '14px', fontWeight: 500, color: 'var(--text-primary)' }}>
+                <label htmlFor="leveling-command-xp-enabled" className="leveling-switch-label">
                   Award XP for Commands
                 </label>
                 <div className="form-check form-switch mb-0">
                   <input
                     className="form-check-input"
                     type="checkbox"
+                    role="switch"
+                    id="leveling-command-xp-enabled"
                     checked={levelForm.command_xp_enabled}
                     onChange={(e) => setLevelForm({ command_xp_enabled: e.target.checked })}
-                    style={{ width: '3em', height: '1.5em', cursor: 'pointer' }}
                   />
                 </div>
               </div>
@@ -286,16 +288,17 @@ export const LevelingPage: React.FC = () => {
                   marginBottom: '16px',
                 }}
               >
-                <label style={{ fontSize: '14px', fontWeight: 500, color: 'var(--text-primary)' }}>
+                <label htmlFor="leveling-level-up-announcements" className="leveling-switch-label">
                   Enable Level-Up Announcements
                 </label>
                 <div className="form-check form-switch mb-0">
                   <input
                     className="form-check-input"
                     type="checkbox"
+                    role="switch"
+                    id="leveling-level-up-announcements"
                     checked={levelForm.level_up_announcements}
                     onChange={(e) => setLevelForm({ level_up_announcements: e.target.checked })}
-                    style={{ width: '3em', height: '1.5em', cursor: 'pointer' }}
                   />
                 </div>
               </div>
@@ -311,7 +314,7 @@ export const LevelingPage: React.FC = () => {
                 style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}
               >
                 <div>
-                  <label style={{ fontSize: '14px', fontWeight: 500, color: 'var(--text-primary)' }}>
+                  <label htmlFor="leveling-level-up-announcement-ping-enabled" className="leveling-switch-label">
                     Ping member above embed
                   </label>
                   <p className="text-muted small mb-0">
@@ -323,9 +326,10 @@ export const LevelingPage: React.FC = () => {
                   <input
                     className="form-check-input"
                     type="checkbox"
+                    role="switch"
+                    id="leveling-level-up-announcement-ping-enabled"
                     checked={levelForm.level_up_announcement_ping_enabled}
                     onChange={(e) => setLevelForm({ level_up_announcement_ping_enabled: e.target.checked })}
-                    style={{ width: '3em', height: '1.5em', cursor: 'pointer' }}
                   />
                 </div>
               </div>
@@ -373,16 +377,17 @@ export const LevelingPage: React.FC = () => {
                   marginBottom: '16px',
                 }}
               >
-                <label style={{ fontSize: '14px', fontWeight: 500, color: 'var(--text-primary)' }}>
+                <label htmlFor="leveling-daily-announcements-enabled" className="leveling-switch-label">
                   Enable Daily Reward Announcements
                 </label>
                 <div className="form-check form-switch mb-0">
                   <input
                     className="form-check-input"
                     type="checkbox"
+                    role="switch"
+                    id="leveling-daily-announcements-enabled"
                     checked={levelForm.daily_announcements_enabled}
                     onChange={(e) => setLevelForm({ daily_announcements_enabled: e.target.checked })}
-                    style={{ width: '3em', height: '1.5em', cursor: 'pointer' }}
                   />
                 </div>
               </div>
@@ -398,7 +403,7 @@ export const LevelingPage: React.FC = () => {
                 style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}
               >
                 <div>
-                  <label style={{ fontSize: '14px', fontWeight: 500, color: 'var(--text-primary)' }}>
+                  <label htmlFor="leveling-daily-announcement-ping-enabled" className="leveling-switch-label">
                     Ping member above embed
                   </label>
                   <p className="text-muted small mb-0">
@@ -410,9 +415,10 @@ export const LevelingPage: React.FC = () => {
                   <input
                     className="form-check-input"
                     type="checkbox"
+                    role="switch"
+                    id="leveling-daily-announcement-ping-enabled"
                     checked={levelForm.daily_announcement_ping_enabled}
                     onChange={(e) => setLevelForm({ daily_announcement_ping_enabled: e.target.checked })}
-                    style={{ width: '3em', height: '1.5em', cursor: 'pointer' }}
                   />
                 </div>
               </div>
@@ -459,16 +465,17 @@ export const LevelingPage: React.FC = () => {
                   marginBottom: '16px',
                 }}
               >
-                <label style={{ fontSize: '14px', fontWeight: 500, color: 'var(--text-primary)' }}>
+                <label htmlFor="leveling-enabled" className="leveling-switch-label">
                   Enable Role Rewards
                 </label>
                 <div className="form-check form-switch mb-0">
                   <input
                     className="form-check-input"
                     type="checkbox"
+                    role="switch"
+                    id="leveling-enabled"
                     checked={roleForm.enabled}
                     onChange={(e) => setRoleForm({ enabled: e.target.checked })}
-                    style={{ width: '3em', height: '1.5em', cursor: 'pointer' }}
                   />
                 </div>
               </div>
@@ -524,16 +531,17 @@ export const LevelingPage: React.FC = () => {
                   marginBottom: '16px',
                 }}
               >
-                <label style={{ fontSize: '14px', fontWeight: 500, color: 'var(--text-primary)' }}>
+                <label htmlFor="leveling-role-announcement" className="leveling-switch-label">
                   Enable Role Announcements
                 </label>
                 <div className="form-check form-switch mb-0">
                   <input
                     className="form-check-input"
                     type="checkbox"
+                    role="switch"
+                    id="leveling-role-announcement"
                     checked={roleForm.role_announcement}
                     onChange={(e) => setRoleForm({ role_announcement: e.target.checked })}
-                    style={{ width: '3em', height: '1.5em', cursor: 'pointer' }}
                   />
                 </div>
               </div>

@@ -4,7 +4,7 @@
 .setup-entry>div:first-child{flex:1 1 220px}
 .setup-entry>div>strong,.setup-card strong{font-size:18px;line-height:1.35}
 .setup-entry>div>span,.setup-pill{display:inline-block;margin-left:10px;font-size:13px;color:#8ae7da;background:#133538;border-radius:8px;padding:3px 9px}
-.setup-entry small,.setup-card small,.setup-box p,.setup-hero p,.guide-content p{display:block;line-height:1.55;font-size:15px;color:#b8c9dc;margin:7px 0}
+.setup-entry>div>small,.setup-card small,.setup-box p,.setup-hero p,.guide-content p{display:block;line-height:1.55;font-size:15px;color:#b8c9dc;margin:7px 0}
 .setup-guide{padding:0;background:#101b2a;border:1px solid #3e526d;border-radius:19px;color:#eef6ff;width:min(560px,96vw);max-width:100%;max-height:91dvh;margin:auto;overscroll-behavior:contain;box-shadow:0 24px 90px #0009;text-align:left}
 .setup-guide::backdrop{background:#010813ca;backdrop-filter:blur(5px)}
 body:has(.setup-guide[open]){overflow:hidden}
@@ -91,8 +91,8 @@ body:has(.setup-guide[open]){overflow:hidden}
 .setup-guide .guide-field .billing-ai-credits__caps { grid-template-columns:repeat(auto-fit,minmax(min(100%,145px),1fr)); }
 .setup-guide .guide-field .personality-picker { max-width:100%; }
 .setup-guide .guide-field .social-alerts-panel { min-width:0; }
-.guide-field :where(.form-group,.row>*,input,textarea,.card) { min-width:0; }
-.guide-field :where(input,select,textarea,img) { max-width:100%; }
+.guide-field :where(.form-group,.row>*,input:not([type=checkbox],[type=radio]),textarea,.card) { min-width:0; }
+.guide-field :where(input:not([type=checkbox],[type=radio]),select,textarea,img) { max-width:100%; }
 .guide-field :where(.row) { margin-inline:0; }
 .guide-content h3 { font-size:18px; margin:18px 0 10px; }
 .guide-field .form-control { color-scheme:dark; }

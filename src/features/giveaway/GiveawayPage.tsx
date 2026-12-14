@@ -146,12 +146,12 @@ export const GiveawayPage: React.FC = () => {
                     <input
                       className="form-check-input"
                       type="checkbox"
+                      role="switch"
                       id="dmWinner"
                       checked={form.dmWinner}
                       onChange={(e) => setForm({ dmWinner: e.target.checked })}
-                      style={{ width: '3em', height: '1.5em' }}
                     />
-                    <label className="form-check-label ms-2" htmlFor="dmWinner">
+                    <label className="form-check-label" htmlFor="dmWinner">
                       DM Winners
                     </label>
                   </div>
@@ -235,12 +235,12 @@ export const GiveawayPage: React.FC = () => {
                   <input
                     className="form-check-input"
                     type="checkbox"
+                    role="switch"
                     id="boosterEnabled"
                     checked={form.boosterMultiplierEnabled}
                     onChange={(e) => setForm({ boosterMultiplierEnabled: e.target.checked })}
-                    style={{ width: '3em', height: '1.5em' }}
                   />
-                  <label className="form-check-label ms-2" htmlFor="boosterEnabled">
+                  <label className="form-check-label" htmlFor="boosterEnabled">
                     Enable server booster bonus
                   </label>
                 </div>

@@ -680,6 +680,7 @@ const GuildAICreditsPanel: React.FC<{ guildId: string; guildName: string }> = ({
                 <div className="billing-ai-credits__notifications">
                   <label>
                     <input
+                      className="form-check-input"
                       type="checkbox"
                       role="switch"
                       checked={policyDraft.notifications_enabled}

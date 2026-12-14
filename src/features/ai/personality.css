@@ -251,10 +251,41 @@
 .ai-locked-note strong { color: var(--text-primary); }
 .ai-locked-note a { color: var(--primary-color); }
 
-/* AI tool groups: the same switch on every plan. */
-.ai-tool-group + .ai-tool-group { margin-top: 22px; }
-.ai-tool-group__heading { margin: 0 0 6px; color: var(--text-primary); font-size: 14px; font-weight: 650; }
-.ai-tool-row .form-check { flex: 0 0 auto; margin: 0; }
+/* Keep all categories visible while editing one set of tools. */
+.ai-tools__categories {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 4px;
+  margin-bottom: 4px;
+}
+.ai-tools__category {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 6px 2px;
+  border: 0;
+  border-bottom: 2px solid var(--border-medium);
+  border-radius: 6px 6px 0 0;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 14px;
+  font-weight: 600;
+}
+.ai-tools__category span { font-size: 13px; font-weight: 500; font-variant-numeric: tabular-nums; }
+.ai-tools__category:hover { background: var(--bg-overlay); color: var(--text-primary); }
+.ai-tools__category[aria-pressed="true"] {
+  color: var(--primary-color);
+  background: var(--bg-overlay-hover);
+  border-color: currentColor;
+}
+
+@media (max-width: 520px) {
+  .ai-tools__category { flex-direction: column; gap: 0; font-size: 13px; }
+  .ai-tools__category span { font-size: 12px; }
+}
 
 @media (max-width: 900px) {
   .personality-workspace, .personality-edit-mode__grid, .personality-voice-block { grid-template-columns: minmax(0, 1fr); gap: 24px; }

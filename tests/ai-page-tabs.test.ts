@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import test from 'node:test';
+import { groupTools } from '../src/features/ai/toolGroups.ts';
 import { AI_TABS, dirtyAiTabs, resolveAiTab } from '../src/features/ai/aiTabs.ts';
 
 const require = createRequire(import.meta.url);
@@ -36,7 +37,19 @@ function loadAiModule(name: string): Record<string, any> {
   return load(name);
 }
 
-const { basicAiPayload, advancedAiPayload } = loadAiModule('useAiConfig.ts');
+const { basicAiPayload, advancedAiPayload, AI_TOOL_CATALOG, BASIC_AI_TOOLS } = loadAiModule('useAiConfig.ts');
+
+test('AI tool categories expose every available switch once and omit empty categories', () => {
+  const all = AI_TOOL_CATALOG.map(({ name }: { name: string }) => name);
+  for (const tools of [all, BASIC_AI_TOOLS]) {
+    const groups = groupTools(tools);
+    assert.ok(groups.every((group) => group.tools.length > 0));
+    assert.equal(new Set(groups.map((group) => group.title)).size, groups.length);
+    assert.deepEqual(groups.flatMap((group) => group.tools).sort(), [...tools].sort());
+  }
+  assert.deepEqual(groupTools([]), []);
+  assert.deepEqual(groupTools(['image_generation']).map((group) => group.title), ['Media']);
+});
 
 const baseForm = () => ({
   enabled: false,

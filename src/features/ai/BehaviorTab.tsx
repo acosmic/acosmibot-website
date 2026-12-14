@@ -4,6 +4,7 @@ import { Lock } from 'lucide-react';
 import { AiConfig, AiToolName, AI_TOOL_CATALOG } from './useAiConfig';
 import { CollapsibleSection, FeatureToggle, NumberInput, TimezoneSelect } from '@/components/ui';
 import { detectBrowserTimezone } from '@/components/ui/TimezoneSelect';
+import { groupTools } from './toolGroups';
 import { upgradePath } from '@/lib/plans';
 
 // Ambient chat bounds — must mirror acosmibot-core ai_personalities.
@@ -16,79 +17,68 @@ const AMBIENT_IMAGE_DAILY_MAX = 5;
 const clamp = (value: number, min: number, max: number) =>
   Number.isNaN(value) ? min : Math.min(Math.max(value, min), max);
 
-/** Plain-language groups for the AI tool switches. Any tool missing here lands in the last group. */
-const TOOL_GROUPS: { title: string; tools: AiToolName[] }[] = [
-  { title: 'Search and web', tools: ['web_search', 'image_search', 'docs_search', 'weather'] },
-  {
-    title: 'Images and media',
-    tools: ['image_generation', 'image_analysis', 'clip_generation', 'create_emote', 'emote_info'],
-  },
-  {
-    title: 'Server and members',
-    tools: [
-      'channel_summary',
-      'server_stats',
-      'discord_info',
-      'manage_reminders',
-      'member_memory',
-      'ai_credit_settings',
-    ],
-  },
-  { title: 'Fun', tools: ['wow_character', 'lol_lookup', 'bird_of_the_day', 'bird_audio'] },
-];
-
-export const groupTools = (available: AiToolName[]) => {
-  const grouped = new Set(TOOL_GROUPS.flatMap((group) => group.tools));
-  const leftovers = available.filter((name) => !grouped.has(name));
-  return TOOL_GROUPS.map((group, index) => ({
-    title: group.title,
-    tools: [
-      ...group.tools.filter((name) => available.includes(name)),
-      ...(index === TOOL_GROUPS.length - 1 ? leftovers : []),
-    ],
-  })).filter((group) => group.tools.length > 0);
-};
-
 export const AiToolSwitches: React.FC<{
   form: AiConfig;
   setForm: (changes: Partial<AiConfig>) => void;
   available: AiToolName[];
-}> = ({ form, setForm, available }) => (
-  <>
-    {groupTools(available).map((group) => (
-      <div className="ai-tool-group" key={group.title}>
-        <h3 className="ai-tool-group__heading">{group.title}</h3>
-        <div className="ai-tool-matrix">
-          {group.tools.map((name) => {
-            const tool = AI_TOOL_CATALOG.find((item) => item.name === name)!;
-            return (
-              <label key={tool.name} className="ai-tool-row">
-                <span>
-                  <strong>{tool.label}</strong>
-                  <small>{tool.description}</small>
-                </span>
-                <span className="form-check form-switch mb-0">
-                  <input
-                    className="form-check-input"
-                    type="checkbox"
-                    role="switch"
-                    checked={form.tools[tool.name]}
-                    onChange={(event) =>
-                      setForm({
-                        tools: { ...form.tools, [tool.name]: event.target.checked },
-                        ...(tool.name === 'web_search' ? { web_search: event.target.checked } : {}),
-                      })
-                    }
-                  />
-                </span>
-              </label>
-            );
-          })}
-        </div>
+}> = ({ form, setForm, available }) => {
+  const id = React.useId();
+  const [category, setCategory] = React.useState<string>();
+  const groups = groupTools(available);
+  const active = groups.find((group) => group.title === category) ?? groups[0];
+  if (!active) return null;
+
+  return (
+    <div className="ai-tools">
+      <div className="ai-tools__categories" role="group" aria-label="Tool categories">
+        {groups.map((group) => {
+          const enabled = group.tools.filter((name) => form.tools[name]).length;
+          return (
+            <button
+              type="button"
+              className="ai-tools__category"
+              key={group.title}
+              aria-pressed={active === group}
+              aria-controls={id}
+              aria-label={`${group.title}, ${enabled} of ${group.tools.length} enabled`}
+              onClick={() => setCategory(group.title)}
+            >
+              {group.title}
+              <span>{enabled}/{group.tools.length}</span>
+            </button>
+          );
+        })}
       </div>
-    ))}
-  </>
-);
+      <div id={id} className="ai-tools__list" role="group" aria-label={active.title + ' tools'}>
+        {active.tools.map((name) => {
+          const tool = AI_TOOL_CATALOG.find((item) => item.name === name)!;
+          return (
+            <label key={name} className="ai-tool-row">
+              <span>
+                <strong id={id + name}>{tool.label}</strong>
+                <small id={id + name + '-hint'}>{tool.description}</small>
+              </span>
+              <input
+                className="form-check-input"
+                type="checkbox"
+                role="switch"
+                aria-labelledby={id + name}
+                aria-describedby={id + name + '-hint'}
+                checked={form.tools[name]}
+                onChange={(event) =>
+                  setForm({
+                    tools: { ...form.tools, [name]: event.target.checked },
+                    ...(name === 'web_search' ? { web_search: event.target.checked } : {}),
+                  })
+                }
+              />
+            </label>
+          );
+        })}
+      </div>
+    </div>
+  );
+};
 
 type ChannelScopeForm = Pick<AiConfig, 'channel_mode' | 'allowed_channels' | 'excluded_channels'>;
 
