@@ -31,7 +31,7 @@ export type ShowcaseRowId = 'rank' | 'ai' | 'games' | 'custom-embeds' | 'social-
 /** Element id of a showcase row, shared with the feature map's jump links. */
 export const showcaseAnchor = (id: ShowcaseRowId): string => `showcase-${id}`;
 
-export const BOT_AVATAR = '/images/showcase/acosmibot-avatar.webp';
+const BOT_AVATAR = '/images/showcase/acosmibot-avatar.webp';
 const emote = (name: string) => `/images/emotes/aco/${name}.png`;
 const slotArt = (name: string) => `/images/slots/acosmibot/${name}.png`;
 const rankArt = (name: string) => `/images/showcase/rank-cards/${name}.webp`;
@@ -51,10 +51,10 @@ const EMBED_UNSET = '#1e1f22';
 const INCLUDED_CREDIT_COST = '0 AI Credits — covered by this server’s included monthly allowance.';
 
 // Sample members reused across every row.
-export const NOVA = { name: 'Nova', username: 'nova', avatar: emote('acocozy') };
-export const ORION = { name: 'Orion', avatar: emote('acohmm') };
-export const VEGA = { name: 'Vega', avatar: emote('acoflex') };
-export const LYRA = { name: 'Lyra', avatar: emote('acosalute') };
+const NOVA = { name: 'Nova', username: 'nova', avatar: emote('acocozy') };
+const ORION = { name: 'Orion', avatar: emote('acohmm') };
+const VEGA = { name: 'Vega', avatar: emote('acoflex') };
+const LYRA = { name: 'Lyra', avatar: emote('acosalute') };
 const ACOSMICOIN = '/images/emotes/acosmicoin.png';
 
 // Level 34 spans 115,600–122,500 XP on the bot's level² × 100 curve.
@@ -362,7 +362,7 @@ const Reply: React.FC<{ member: { name: string; avatar: string }; app?: boolean;
   </p>
 );
 
-export const DiscordMessage: React.FC<{
+const DiscordMessage: React.FC<{
   author: string;
   avatar: string;
   time: string;
@@ -391,9 +391,9 @@ const Emoji: React.FC<{ src: string; name: string; jumbo?: boolean }> = ({ src, 
   <img className={`dc-emoji${jumbo ? ' dc-emoji--jumbo' : ''}`} src={src} width={jumbo ? 34 : 22} height={jumbo ? 34 : 22} alt={`:${name}:`} loading="lazy" />
 );
 
-export const Mention: React.FC<{ children: React.ReactNode }> = ({ children }) => <span className="dc-chip">@{children}</span>;
+const Mention: React.FC<{ children: React.ReactNode }> = ({ children }) => <span className="dc-chip">@{children}</span>;
 
-export const Embed: React.FC<{
+const Embed: React.FC<{
   color: string;
   author?: { name: string; icon: string };
   title?: React.ReactNode;
@@ -948,7 +948,7 @@ const Channel: React.FC<{ children: React.ReactNode }> = ({ children }) => <span
 // purple, the stream title as a heading link, the channel avatar as the
 // thumbnail, and the stream preview as the image. The line above the embed is
 // the server's role mention plus its custom message.
-export const StreamLiveScene: React.FC = () => (
+const StreamLiveScene: React.FC = () => (
   <DiscordMessage author="Acosmibot" avatar={BOT_AVATAR} time="Today at 7:30 PM" app>
     <p className="dc-text"><Mention>Stream Alerts</Mention> Vega is live. Come hang out!</p>
     <Embed color="#6441a4" title="🔴 Vega is live on Twitch!" thumbnail={VEGA.avatar}>
@@ -1680,20 +1680,6 @@ interface PreviewMeta {
 // The inspector shows one fixed loadout; looked up by id so reordering the
 // carousel cannot change it.
 const RANK_PREVIEW_INDEX = Math.max(0, RANK_VARIANTS.findIndex(variant => variant.id === 'goth'));
-export const SampleRank: React.FC<{ leveledUp: boolean }> = ({ leveledUp }) => {
-  // One eligible message earns 10 XP and crosses the 34² × 100 threshold.
-  const data = rankData(RANK_PREVIEW_INDEX);
-  const level = leveledUp ? 34 : 33;
-  const currentExp = leveledUp ? 115600 : 115590;
-  const expProgress = currentExp - level ** 2 * 100;
-  const expNeeded = (2 * level + 1) * 100;
-  return (
-    <FitCard width={RANK_WIDTH} height={RANK_HEIGHT} label={`Nova · Level ${level} · ${expProgress} of ${expNeeded} XP`}>
-      <RankCard data={{ ...data, level, currentExp, expProgress, expNeeded }} />
-    </FitCard>
-  );
-};
-
 const RankPreviewScene: React.FC = () => <RankScene index={RANK_PREVIEW_INDEX} />;
 
 const PREVIEWS: Record<ShowcasePreviewId, PreviewMeta> = {
