@@ -1,3 +1,4 @@
+import { SavedSettings } from '@/features/setup/SavedSettings';
 import { Guide, step, toggle } from '@/features/setup/Guide';
 import React from 'react';
 import { useParams } from 'react-router-dom';
@@ -12,7 +13,7 @@ export const PolymorphPage: React.FC = () => {
   const { form, setForm, isDirty, resetForm, review } = useDirtyState<PolymorphConfig>(data);
 
   if (isLoading) return <LoadingSpinner />;
-  if (!form) return <LoadFailed title="Polymorph settings didn't load" />;
+  if (!form || !data) return <LoadFailed title="Polymorph settings didn't load" />;
 
   const updateNumber = (field: 'cost' | 'duration_minutes', value: number) =>
     setForm({ [field]: Math.trunc(value) });
@@ -28,7 +29,12 @@ export const PolymorphPage: React.FC = () => {
         onDiscard={resetForm}
         review={review}
         name="Temporary nicknames"
-        summary={form.cost + ' coins per rename · ' + form.duration_minutes + ' min'}
+        summary={data.allow_ai_random_names ? 'Typed or AI-generated names' : 'Typed names only'}
+        overview={<SavedSettings items={[
+          ['Cost per rename', data.cost.toLocaleString() + ' coins'],
+          ['Duration', data.duration_minutes + ' min'],
+          ['AI-generated names', data.allow_ai_random_names],
+        ]} />}
         finish="Save settings"
         busy={isSaving}
         unchanged={!isDirty}
@@ -40,7 +46,7 @@ export const PolymorphPage: React.FC = () => {
             mode: form.allow_ai_random_names ? 'ai_random' : 'manual',
           })
         }
-        state={form.enabled ? 'On' : 'Off'}
+        state={data.enabled ? 'On' : 'Off'}
         steps={[
           toggle(
             'Allow nickname changes (Polymorph)?',

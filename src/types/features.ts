@@ -45,6 +45,7 @@ export interface UpdateLevelingConfigRequest {
 }
 
 export interface StreamPlatformConfig {
+  rosterOnly?: boolean;
   sectionVersion?: string | null;
   enabled: boolean;
   announcement_channel_id: string | null;

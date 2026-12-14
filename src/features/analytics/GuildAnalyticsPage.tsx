@@ -1,3 +1,4 @@
+import { SavedChannel, SavedSettings } from '@/features/setup/SavedSettings';
 import { Guide, step, toggle, useDestination } from '@/features/setup/Guide';
 /**
  * THESIS: Analytics is a weekly operating brief, not a wall of disconnected rankings.
@@ -396,22 +397,19 @@ export const GuildAnalyticsPage: React.FC = () => {
         </div>
       </div>
 
-      {recapForm && (
+      {recap && recapForm && (
         <Guide
           onDiscard={resetRecapForm}
           wide
-          summary={
-            recapForm.enabled
-              ? WEEKDAYS[recapForm.weekday] +
-                ' · ' +
-                formatScheduleTime(recapForm.post_time) +
-                ' · ' +
-                recapForm.timezone
-              : 'Choose a delivery schedule and what to include.'
-          }
+          summary={recap.enabled ? 'Posts once a week.' : 'Publishing paused. Your schedule stays saved.'}
           review={review}
           name="Weekly recap"
-          state={recapForm.enabled ? 'Scheduled' : 'Off'}
+          state={recap.enabled ? 'Scheduled' : 'Off'}
+          overview={<SavedSettings items={[
+            ['Destination', <SavedChannel id={recap.channel_id} />],
+            ['Schedule', WEEKDAYS[recap.weekday] + ' · ' + formatScheduleTime(recap.post_time) + ' · ' + recap.timezone],
+            ['Included sections', RECAP_SECTIONS.filter(({key}) => recap.sections[key]).map(({label}) => label).join(', ') || 'None'],
+          ]} />}
           busy={isSaving}
           unchanged={!recapDirty}
           issue={recapValidation}

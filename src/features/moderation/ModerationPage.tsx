@@ -1,3 +1,4 @@
+import { SavedChannel, SavedSettings } from '@/features/setup/SavedSettings';
 import { Guide, step, toggle, useDestination } from '@/features/setup/Guide';
 import React from 'react';
 import { useParams } from 'react-router-dom';
@@ -13,7 +14,7 @@ export const ModerationPage: React.FC = () => {
   const { destination, channelIssue } = useDestination(guildId!, form?.enabled);
 
   if (isLoading) return <LoadingSpinner />;
-  if (!form)
+  if (!form || !data)
     return (
       <div className="feature-page">
         <div className="page-header text-start mt-0">
@@ -76,6 +77,17 @@ export const ModerationPage: React.FC = () => {
         onDiscard={resetForm}
         wide
         summary="Staff logs, member activity and message monitoring"
+        overview={<SavedSettings items={[
+          ['Staff log', <SavedChannel id={data.mod_log_channel_id} />],
+          ['Member activity', <SavedChannel id={data.member_activity_channel_id} empty="No separate channel" />],
+          ...Object.entries(data.events.on_audit_log_entry ?? {}).map(([event, rule]) =>
+            [event.replaceAll('_', ' ').replace(/^./, c => c.toUpperCase()),
+              rule.enabled && (rule.channel_id ? <SavedChannel id={rule.channel_id} /> : true)] as const),
+          ['Message edits', !!data.events.on_message_edit?.enabled],
+          ['Message deletions', !!data.events.on_message_delete?.enabled],
+          ['Members joining', !!data.events.on_member_join?.enabled],
+          ['Members leaving', !!data.events.on_member_remove?.enabled],
+        ]} />}
         issue={issue}
         review={review}
         name="Moderation logs"
@@ -84,7 +96,7 @@ export const ModerationPage: React.FC = () => {
         busy={isSaving}
         unchanged={!isDirty}
         onApply={() => save(form)}
-        state={form.enabled ? 'On' : 'Off'}
+        state={data.enabled ? 'On' : 'Off'}
         steps={[
           toggle(
             'Turn on logging?',

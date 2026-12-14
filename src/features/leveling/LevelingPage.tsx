@@ -1,3 +1,4 @@
+import { SavedChannel, SavedSettings } from '@/features/setup/SavedSettings';
 import { TemplateField } from '@/features/setup/TemplateField';
 import { combineReviews } from '@/hooks/formChanges';
 import { Guide, step, toggle, RoleNames, useDestination } from '@/features/setup/Guide';
@@ -46,7 +47,7 @@ export const LevelingPage: React.FC = () => {
   };
 
   if (isLoading) return <LoadingSpinner />;
-  if (!levelForm || !roleForm) return <LoadFailed title="Leveling settings didn't load" />;
+  if (!levelForm || !roleForm || !leveling || !roles) return <LoadFailed title="Leveling settings didn't load" />;
 
   const handleSave = () => {
     return save({ ...(levelDirty && { leveling: levelForm }), ...(roleDirty && { roles: roleForm }) });
@@ -136,16 +137,27 @@ export const LevelingPage: React.FC = () => {
       <Guide
         onDiscard={handleDiscard}
         wide
-        summary={
-          levelForm.exp_per_message +
-          ' XP per message · ' +
-          (roleForm.enabled ? sortedLevels.length + ' role rewards' : 'Role rewards paused')
+        summary={leveling.exp_per_message + ' XP per message · ' +
+          (roles.enabled ? Object.keys(roles.role_mappings).length + ' role rewards' : 'Role rewards paused')}
+        overview={
+          <>
+            <SavedSettings items={[
+              ['Reaction XP', leveling.reaction_xp_enabled ? leveling.exp_per_reaction + ' XP' : false],
+              ['Command XP', leveling.command_xp_enabled ? leveling.exp_per_command + ' XP' : false],
+              ['Level announcements', leveling.level_up_announcements && <SavedChannel id={leveling.announcement_channel_id} empty="Current channel" />],
+              ['Daily rewards', leveling.daily_announcements_enabled && <SavedChannel id={leveling.daily_announcement_channel_id} empty="Current channel" />],
+              ['Role announcements', roles.role_announcement && <SavedChannel id={roles.announcement_channel_id} empty="Current channel" />],
+              ['Reward mode', roles.mode === 'additive' ? 'Keep earlier roles' : 'Replace earlier roles'],
+            ]} />
+            <SavedSettings items={Object.entries(roles.role_mappings).map(([level, reward]) =>
+              ['Level ' + level, <RoleNames ids={reward.role_ids} />])} />
+          </>
         }
         review={review}
         name="Leveling"
         action={leveling?.enabled || sortedLevels.length ? 'Review leveling' : 'Set up leveling'}
         finish="Save leveling"
-        state={levelForm.enabled ? 'On' : 'Off'}
+        state={leveling.enabled ? 'On' : 'Off'}
         busy={isSaving}
         unchanged={!isDirty}
         onApply={handleSave}

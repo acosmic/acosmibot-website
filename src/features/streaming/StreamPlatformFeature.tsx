@@ -1,10 +1,12 @@
 import { TemplateField } from '@/features/setup/TemplateField';
-import { Guide, step, toggle, RoleNames, useDestination } from '@/features/setup/Guide';
+import { SavedChannel, SavedSettings, SavedState } from '@/features/setup/SavedSettings';
+import './streamOverview.css';
+import { EditStep, Guide, step, toggle, RoleNames, useDestination } from '@/features/setup/Guide';
 import React, { useRef, useState } from 'react';
 import { useQueries, useQueryClient } from '@tanstack/react-query';
 import { useParams } from 'react-router-dom';
 import { UpgradeRestoreLink } from '@/components/ui/SavedFeaturePlan';
-import { Check, CircleAlert, Plus, Radio, RadioTower, Trash2, Tv, Video, type LucideIcon } from 'lucide-react';
+import { Check, CircleAlert, Plus, RadioTower, Trash2, Tv, Video, type LucideIcon } from 'lucide-react';
 import { useStreamPlatformConfig } from './useStreamPlatformConfig';
 import {
   CollapsibleSection,
@@ -13,7 +15,6 @@ import {
   SocialAlertAvatar,
   SocialAlertRecord,
   SocialAlertsAdd,
-  SocialAlertsEmpty,
   SocialAlertsKicker,
   SocialAlertsNotice,
   SocialAlertsPanel,
@@ -92,6 +93,20 @@ const TIER_LABELS = {
 const streamerProfileQueryKey = (platform: Platform, username: string) =>
   ['streaming-profile', platform, username.trim().toLowerCase()] as const;
 
+// The roster comes after delivery. Individual steps follow the default message.
+const FIRST_CREATOR_STEP = 4;
+
+function Mentions({ creator }: { creator: Streamer }) {
+  const ids = creator.mention_role_ids ?? [];
+  return (
+    <>
+      {creator.mention_everyone && '@everyone '}
+      {creator.mention_here && '@here '}
+      {ids.length ? <RoleNames ids={ids} /> : !creator.mention_everyone && !creator.mention_here && 'No pings'}
+    </>
+  );
+}
+
 export const StreamPlatformFeature: React.FC<StreamPlatformFeatureProps> = ({ platform }) => {
   const { guildId = '' } = useParams<{ guildId: string }>();
   const queryClient = useQueryClient();
@@ -140,6 +155,8 @@ export const StreamPlatformFeature: React.FC<StreamPlatformFeatureProps> = ({ pl
     );
   }
 
+  const saved = query.data;
+  const selected = saved.tracked_streamers.filter(creator => creator.enabled);
   const streamers = form.tracked_streamers ?? [];
   const maxStreamers = form.max_streamers ?? 1;
   const tier = form.premium_tier ?? 'free';
@@ -171,7 +188,8 @@ export const StreamPlatformFeature: React.FC<StreamPlatformFeatureProps> = ({ pl
   };
 
   const addStreamer = async () => {
-    const candidate = identifier.trim();
+    if (isAdding) return;
+    const candidate = platform === 'twitch' ? identifier.trim().replace(/^@/, '').toLowerCase() : identifier.trim();
     if (!candidate) {
       setAddError(`Enter a ${meta.item} first.`);
       return;
@@ -255,7 +273,9 @@ export const StreamPlatformFeature: React.FC<StreamPlatformFeatureProps> = ({ pl
 
   const validateStreamer = async (index: number) => {
     const streamer = streamers[index];
-    const username = streamer?.username?.trim();
+    if (streamer?.isValid) return;
+    const input = streamer?.username?.trim();
+    const username = platform === 'twitch' ? input?.replace(/^@/, '').toLowerCase() : input;
     if (!username) return;
 
     const usernameKey = username.toLowerCase();
@@ -286,7 +306,7 @@ export const StreamPlatformFeature: React.FC<StreamPlatformFeatureProps> = ({ pl
       if (validationRunRef.current !== validationRun) return;
 
       const currentStreamer = formRef.current?.tracked_streamers?.[index];
-      if (!currentStreamer || currentStreamer.username.trim().toLowerCase() !== usernameKey) return;
+      if (!currentStreamer || currentStreamer.username.trim() !== input) return;
 
       if (result.success && result.valid) {
         queryClient.setQueryData<StreamerValidationResult>(streamerProfileQueryKey(platform, username), result);
@@ -335,7 +355,7 @@ export const StreamPlatformFeature: React.FC<StreamPlatformFeatureProps> = ({ pl
   const stateFor = (streamer: Streamer): SocialAlertState => {
     if (!streamer.enabled) return 'paused';
     if (!streamer.isValid) return 'unverified';
-    if (form.enabled && form.announcement_channel_id) return 'active';
+    if (!saved.rosterOnly && form.enabled && form.announcement_channel_id) return 'active';
     return 'ready';
   };
 
@@ -343,17 +363,18 @@ export const StreamPlatformFeature: React.FC<StreamPlatformFeatureProps> = ({ pl
   const validationMessage =
     isAdding || validatingIndex !== null
       ? `Wait for the ${meta.item} check to finish.`
-      : !form.enabled
-        ? undefined
-        : !activeCount
-          ? 'Choose a creator or pause delivery.'
-          : !form.announcement_channel_id
-            ? 'Choose a Discord channel before enabling alerts.'
-            : (channelIssue(form.announcement_channel_id) ??
-              (invalidStreamer ? `Verify every saved ${meta.item} before saving.` : undefined));
+      : invalidStreamer
+        ? 'Verify every saved ' + meta.item + ' before saving.'
+        : !form.enabled
+          ? undefined
+          : !activeCount
+            ? 'Choose a creator or pause delivery.'
+            : !form.announcement_channel_id
+              ? 'Choose a Discord channel before enabling alerts.'
+              : channelIssue(form.announcement_channel_id);
 
   const saveForm = () => {
-    const { premium_tier, max_streamers, sectionVersion: _version, ...payload } = form;
+    const { premium_tier, max_streamers, sectionVersion: _version, rosterOnly: _rosterOnly, ...payload } = form;
     return query.save(payload);
   };
 
@@ -371,25 +392,57 @@ export const StreamPlatformFeature: React.FC<StreamPlatformFeatureProps> = ({ pl
       <header className="page-header text-start mt-0 mb-4">
         <SocialAlertsKicker icon={PlatformIcon}>Live signal</SocialAlertsKicker>
         <h1>{meta.title} Alerts</h1>
-        <p>Route new {meta.title} activity into Discord with per-account delivery controls.</p>
+        <p>Choose who to announce, where to post and who gets notified.</p>
       </header>
 
       <Guide
         onDiscard={discardForm}
         wide
-        summary={
-          query.data.tracked_streamers.map((s) => s.username).join(', ') ||
-          'Add a creator and choose a Discord channel.'
+        summary={saved.tracked_streamers.length
+          ? selected.length + ' of ' + saved.tracked_streamers.length + ' creators selected'
+          : 'Add a creator and choose a Discord channel.'}
+        overview={
+          <>
+            {saved.rosterOnly && (
+              <SocialAlertsNotice icon={Tv} title="Test server" titleId="twitch-test-mode">
+                You can verify and save creators. Live Twitch alerts are unavailable.
+              </SocialAlertsNotice>
+            )}
+            <SavedSettings items={[
+              ['Channel', <SavedChannel id={saved.announcement_channel_id} />],
+              ['Default message', saved.announcement_message || 'Standard announcement'],
+              ['Past broadcasts', saved.vod_settings.enabled],
+            ]} />
+            {!!saved.tracked_streamers.length && (
+              <ul className="saved-creators" aria-label="Saved creators">
+                {saved.tracked_streamers.map((creator, index) => {
+                  const profile = streamers.findIndex(s => s.username === creator.username);
+                  const active = saved.enabled && creator.enabled && !!saved.announcement_channel_id && !saved.rosterOnly;
+                  return (
+                    <li key={creator.username}>
+                      <div className="social-alerts-record__avatar" aria-hidden="true">
+                        <SocialAlertAvatar src={getStreamerProfileImage(profileQueries[profile]?.data)} fallback={<PlatformIcon />} />
+                      </div>
+                      <div className="creator-identity">
+                        <strong>{creator.username}</strong>
+                        <small><Mentions creator={creator} /> · {creator.custom_message || 'Default message'}
+                          {creator.skip_vod_check && ' · Skip VODs'}</small>
+                      </div>
+                      <SavedState on={creator.enabled}>
+                        {!creator.enabled ? 'Paused' : active ? 'Active' : 'Selected'}
+                      </SavedState>
+                      <EditStep index={FIRST_CREATOR_STEP + index} label={'Edit ' + creator.username} />
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </>
         }
         review={review}
         name={meta.title + ' alerts'}
-        state={
-          form.enabled && activeCount && form.announcement_channel_id && !invalidStreamer
-            ? 'On'
-            : form.enabled
-              ? 'Needs setup'
-              : 'Off'
-        }
+        state={saved.rosterOnly ? 'Tracking only' : !saved.enabled ? 'Off'
+          : selected.length && saved.announcement_channel_id ? 'On' : 'Needs setup'}
         action={query.data.tracked_streamers.length ? 'Manage alerts' : 'Set up alerts'}
         finish="Save alerts"
         busy={isAdding || query.isSaving || validatingIndex !== null}
@@ -418,17 +471,17 @@ export const StreamPlatformFeature: React.FC<StreamPlatformFeatureProps> = ({ pl
           ),
           step(
             'Who should we announce?',
-            'Alerts pause if all creators are off. Your plan allows ' +
-              maxStreamers +
-              ' active.',
-            streamers.map((s) => s.username + (s.enabled ? ' · active' : ' · paused')).join(', ') || 'None',
+            saved.rosterOnly ? 'Test server · You can save creators and edit each one. Live alerts are unavailable.'
+              : maxStreamers === 1 ? 'Choose one creator for delivery. The others stay saved.'
+              : 'Select up to ' + maxStreamers + ' creators. Edit each one to set mentions and a message.',
+            streamers.map((s) => s.username + (s.enabled ? ' · selected' : ' · paused')).join(', ') || 'None',
             <>
               {' '}
               <SocialAlertsPanel
                 titleId={`${platform}-accounts-title`}
                 kicker="Alert roster"
                 title={`Tracked ${meta.items}`}
-                badge={`${streamers.length} saved`}
+                badge={streamers.length + ' / ' + MAX_SAVED_STREAMERS}
               >
                 <SocialAlertsAdd
                   label={meta.identifierLabel}
@@ -437,7 +490,7 @@ export const StreamPlatformFeature: React.FC<StreamPlatformFeatureProps> = ({ pl
                   hint={
                     atCapacity
                       ? `All ${MAX_SAVED_STREAMERS} saved slots are full. Remove a ${meta.item} before adding another.`
-                      : `${meta.validationHint} Save up to ${MAX_SAVED_STREAMERS}; ${TIER_LABELS[tier]} allows ${maxStreamers} active.`
+                      : meta.validationHint
                   }
                   error={addError}
                 >
@@ -479,13 +532,7 @@ export const StreamPlatformFeature: React.FC<StreamPlatformFeatureProps> = ({ pl
                   </div>
                 </SocialAlertsAdd>
 
-                {streamers.length === 0 ? (
-                  <SocialAlertsEmpty
-                    icon={Radio}
-                    title={`No ${meta.items} tracked yet`}
-                    description={`Add a ${meta.item} above. Delivery begins only after you save.`}
-                  />
-                ) : (
+                {streamers.length > 0 && (
                   <ol className="social-alerts-record-list">
                     {streamers.map((streamer, index) => (
                       <SocialAlertRecord
@@ -497,7 +544,7 @@ export const StreamPlatformFeature: React.FC<StreamPlatformFeatureProps> = ({ pl
                           />
                         }
                         title={streamer.username}
-                        subtitle={meta.subtitle}
+                        subtitle={streamer.custom_message ? 'Custom message' : meta.subtitle}
                         state={stateFor(streamer)}
                         enabled={streamer.enabled}
                         toggleLabel={`Deliver ${meta.title} alerts for ${streamer.username}`}
@@ -505,6 +552,7 @@ export const StreamPlatformFeature: React.FC<StreamPlatformFeatureProps> = ({ pl
                         actionsLabel={`Actions for ${streamer.username}`}
                         actions={
                           <>
+                            <EditStep index={FIRST_CREATOR_STEP + index} label={'Edit ' + streamer.username} />
                             <button
                               type="button"
                               className="is-danger"
@@ -520,17 +568,6 @@ export const StreamPlatformFeature: React.FC<StreamPlatformFeatureProps> = ({ pl
                   </ol>
                 )}
               </SocialAlertsPanel>
-              <SocialAlertsNotice
-                icon={Radio}
-                title="Saved pause controls"
-                titleId={`${platform}-pause-note-title`}
-              >
-                Save up to {MAX_SAVED_STREAMERS} {meta.items}.{' '}
-                {maxStreamers === 1
-                  ? `Selecting another ${meta.item} replaces your current selection.`
-                  : `Select up to ${maxStreamers} for delivery.`}{' '}
-                Changes take effect when you save.
-              </SocialAlertsNotice>
             </>,
             identifier.trim()
               ? 'Add the creator or clear the input.'
@@ -575,9 +612,8 @@ export const StreamPlatformFeature: React.FC<StreamPlatformFeatureProps> = ({ pl
               'Creator ' + (selectedStreamerIndex + 1) + ' · Notifications',
               'Check the account, mentions and any custom message for this creator.',
               <>
-                {selectedStreamer.username} · {selectedStreamer.mention_everyone ? '@everyone ' : ''}
-                {selectedStreamer.mention_here ? '@here ' : ''}
-                <RoleNames ids={selectedStreamer.mention_role_ids ?? []} />
+                {selectedStreamer.username} · <Mentions creator={selectedStreamer} />
+                {selectedStreamer.custom_message && ' · ' + selectedStreamer.custom_message}
               </>,
               <div className="stream-editor-body">
                 <div className="mb-4">
@@ -589,7 +625,7 @@ export const StreamPlatformFeature: React.FC<StreamPlatformFeatureProps> = ({ pl
                       id={`${platform}-edit-identifier`}
                       type="text"
                       className="form-control"
-                      value={selectedStreamer.username} required={form.enabled} data-problem={form.enabled && !selectedStreamer.isValid}
+                      value={selectedStreamer.username} required data-problem={!selectedStreamer.isValid}
                       onChange={(event) => handleUsernameChange(selectedStreamerIndex, event.target.value)}
                       onBlur={() => void validateStreamer(selectedStreamerIndex)}
                       placeholder={meta.placeholder}
@@ -656,7 +692,7 @@ export const StreamPlatformFeature: React.FC<StreamPlatformFeatureProps> = ({ pl
                   />
                 </CollapsibleSection>
 
-                <CollapsibleSection title="Custom Override">
+                <CollapsibleSection title="Message and past broadcasts" defaultOpen={Boolean(selectedStreamer.custom_message || selectedStreamer.skip_vod_check)}>
                   <div className="mb-3">
                     <label className="form-label mb-2 d-block" htmlFor={`${platform}-custom-message`}>
                       Custom message (optional)
@@ -686,7 +722,7 @@ export const StreamPlatformFeature: React.FC<StreamPlatformFeatureProps> = ({ pl
                   </label>
                 </CollapsibleSection>
               </div>,
-              form.enabled && !selectedStreamer.isValid ? 'Verify this creator before saving.' : undefined,
+              !selectedStreamer.isValid ? 'Verify this creator before saving.' : undefined,
             );
           }),
           step(
@@ -764,14 +800,14 @@ export const StreamPlatformFeature: React.FC<StreamPlatformFeatureProps> = ({ pl
         ariaLabel={`${meta.title} Alerts plan status`}
         items={[
           { label: 'Current plan', value: TIER_LABELS[tier] },
-          { label: 'Selected for delivery', value: `${activeCount} / ${maxStreamers}` },
-          { label: 'Saved capacity', value: `${streamers.length} / ${MAX_SAVED_STREAMERS}` },
+          { label: 'Selected for delivery', value: `${selected.length} / ${maxStreamers}` },
+          { label: 'Saved capacity', value: `${saved.tracked_streamers.length} / ${MAX_SAVED_STREAMERS}` },
         ]}
       />
 
-      {tier === 'free' && streamers.length > maxStreamers && (
+      {tier === 'free' && saved.tracked_streamers.length > maxStreamers && (
         <p className="mb-4">
-          <UpgradeRestoreLink guildId={guildId} task={platform} count={streamers.length} />
+          <UpgradeRestoreLink guildId={guildId} task={platform} count={saved.tracked_streamers.length} />
           {' — '}Plus lets you activate all five saved {meta.items} together.
         </p>
       )}

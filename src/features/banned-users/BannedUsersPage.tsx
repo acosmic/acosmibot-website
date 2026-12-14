@@ -1,3 +1,4 @@
+import { SavedSettings } from '@/features/setup/SavedSettings';
 import { Guide, step, toggle, choice } from '@/features/setup/Guide';
 import React from 'react';
 import { useParams } from 'react-router-dom';
@@ -13,7 +14,7 @@ export const BannedUsersPage: React.FC = () => {
   const { form, setForm, isDirty, resetForm, review } = useDirtyState<BannedUsersConfig>(data);
 
   if (isLoading) return <LoadingSpinner />;
-  if (!form) return <LoadFailed title="Banned users didn't load" />;
+  if (!form || !data) return <LoadFailed title="Banned users didn't load" />;
 
   const handleSelectMember = (member: MemberSearchResult) => {
     if (form.users.some((u) => u.user_id === member.user_id)) return;
@@ -42,7 +43,10 @@ export const BannedUsersPage: React.FC = () => {
 
       <Guide
         onDiscard={resetForm}
-        summary={form.users.length + ' members on the list'}
+        summary={data.users.length + ' members on the list'}
+        overview={<SavedSettings items={[
+          [data.enabled ? 'Restricted members' : 'Saved list', data.users.map(displayName).join(', ') || 'No members selected'],
+        ]} />}
         review={review}
         name="Bot restrictions"
         action="Review access"
@@ -50,7 +54,7 @@ export const BannedUsersPage: React.FC = () => {
         busy={isSaving}
         unchanged={!isDirty}
         onApply={() => save(form)}
-        state={form.enabled ? 'On' : 'Off'}
+        state={data.enabled ? 'On' : 'Off'}
         steps={[
           toggle(
             'Enforce the restriction list?',

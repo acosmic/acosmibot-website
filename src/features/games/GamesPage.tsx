@@ -1,5 +1,8 @@
 import { Guide, step, toggle, useDestination } from '@/features/setup/Guide';
 import React from 'react';
+import { Bomb, Coins, Dices, HandCoins, Landmark, Orbit, Scissors, Spade, Ticket, Cherry } from 'lucide-react';
+import { SavedChannel, SavedState } from '@/features/setup/SavedSettings';
+import './gamesOverview.css';
 import { useParams, useSearchParams } from 'react-router-dom';
 import { LoadingSpinner } from '@/components/ui';
 import { useDirtyState } from '@/hooks/useDirtyState';
@@ -14,6 +17,50 @@ import { EventHorizonSection, validateEventHorizon } from './EventHorizonSection
 import { validateSlotsConfig } from './slotSets';
 import '@/styles/games.css';
 
+const games = [
+  ['slots', 'Slots', Cherry],
+  ['heist', 'Bank Heist', Landmark],
+  ['good_deeds', 'Good Deeds', HandCoins],
+  ['blackjack', 'Blackjack', Spade],
+  ['coinflip', 'Coin Flip', Coins],
+  ['rps', 'Rock Paper Scissors', Scissors],
+  ['deathroll', 'Deathroll', Dices],
+  ['mines', 'Mines', Bomb],
+  ['keno', 'Keno', Ticket],
+] as const;
+
+function GamesOverview({ saved }: { saved: GamesConfig }) {
+  const { slots, heist, good_deeds, blackjack, event_horizon } = saved;
+  const details: Partial<Record<typeof games[number][0], string>> = {
+    slots: slots.symbol_sets.find(set => set.id === slots.active_set_id)?.name ?? 'Default symbols',
+    heist: heist.max_crew + ' players max · ' + heist.cooldown_hours + 'h cooldown',
+    good_deeds: good_deeds.channel_ids.length + ' channels · ' + good_deeds.min_cooldown_hours + '–' + good_deeds.max_cooldown_hours + 'h cooldown',
+    blackjack: blackjack.card_set === 'cyan' ? 'Cyan Neon deck' : 'Classic deck',
+  };
+  return (
+    <>
+      <ul className="saved-games" aria-label="Saved game settings">
+        {games.map(([key, label, Icon]) => (
+          <li key={key}>
+            <Icon aria-hidden size={19} />
+            <div>{label}{details[key] && <small>{details[key]}</small>}</div>
+            <SavedState on={saved.enabled && saved[key].enabled}>
+              {saved[key].enabled ? saved.enabled ? 'On' : 'Paused' : 'Off'}
+            </SavedState>
+          </li>
+        ))}
+      </ul>
+      <div className="saved-results">
+        <Orbit size={20} aria-hidden />
+        <div>Event Horizon <small>Daily prizes stay on even when games are paused.</small></div>
+        {event_horizon.daily_results_enabled
+          ? <span>Daily results · <SavedChannel id={event_horizon.daily_results_channel_id} empty="Most played channel" /></span>
+          : <span>Daily results off</span>}
+      </div>
+    </>
+  );
+}
+
 export const GamesPage: React.FC = () => {
   const { guildId } = useParams<{ guildId: string }>();
   const [params] = useSearchParams();
@@ -24,7 +71,7 @@ export const GamesPage: React.FC = () => {
 
   if (isLoading) return <LoadingSpinner />;
   // config-hybrid is admin-gated; a 403 means the viewer can't manage settings.
-  if (isError || !form)
+  if (isError || !form || !data)
     return (
       <div className="feature-page">
         <p>Unable to load game settings.</p>
@@ -58,7 +105,7 @@ export const GamesPage: React.FC = () => {
     <div className="feature-page">
       <div className="page-header text-start mt-0 mb-4">
         <h1>Games</h1>
-        <p>Enable and configure every game and gambling feature for your server in one place.</p>
+        <p>Choose what members can play and where daily results appear.</p>
       </div>
 
       <Guide
@@ -66,15 +113,15 @@ export const GamesPage: React.FC = () => {
         review={review}
         name="Games"
         wide
-        summary={
-          form.event_horizon.daily_results_enabled ? 'Event Horizon results on' : 'Event Horizon prizes only'
-        }
+        summary={games.filter(([key]) => data[key].enabled).length + ' of ' + games.length +
+          (data.enabled ? ' games enabled' : ' selected · Resume games to make them available')}
+        overview={<GamesOverview saved={data} />}
         action="Choose games"
         finish="Save settings"
         busy={isSaving}
         unchanged={!isDirty}
         onApply={() => save(form)}
-        state={form.enabled ? 'On' : 'Off'}
+        state={data.enabled ? 'On' : 'Off'}
         issue={validationErrors[0]}
         steps={[
           ...(resultsRequested ? [results] : []),

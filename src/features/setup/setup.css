@@ -5,6 +5,47 @@
 .setup-entry>div>strong,.setup-card strong{font-size:18px;line-height:1.35}
 .setup-entry>div>span,.setup-pill{display:inline-block;margin-left:10px;font-size:13px;color:#8ae7da;background:#133538;border-radius:8px;padding:3px 9px}
 .setup-entry>div>small,.setup-card small,.setup-box p,.setup-hero p,.guide-content p{display:block;line-height:1.55;font-size:15px;color:#b8c9dc;margin:7px 0}
+.setup-entry > div > span:is([data-state="Off"], [data-state="Paused"]) { color:#c3d1df; background:#253447; }
+.setup-entry > div > span:is([data-state="draft"], [data-state="Needs setup"]) { color:#ffdb9a; background:#423321; }
+.setup-overview {
+  flex: 1 0 100%;
+  min-width: 0;
+  padding-top: 18px;
+  border-top: 1px solid #304258;
+  color: #e5f1ff;
+  font-size: 14px;
+  line-height: 1.5;
+  container-type: inline-size;
+}
+.saved-settings {
+  display:grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(210px, 100%), 1fr));
+  gap: 18px 24px;
+  margin: 0;
+}
+.saved-settings dt { color:#aebfd2; font-size:13px; font-weight:500; }
+.saved-settings dd { margin:3px 0 0; font-weight:600; white-space:pre-wrap; }
+.saved-settings + .saved-settings { margin-top:18px; }
+.saved-state { display:inline-flex; align-items:center; gap:7px; font-size:13px; font-weight:600; color:#b5c5d7; }
+.saved-state::before { content:""; width:8px; height:8px; flex:none; border:1.5px solid currentColor; border-radius:50%; }
+.saved-state[data-on="true"] { color:#7ce4d5; }
+.saved-state[data-on="true"]::before { background:currentColor; }
+.guide-edit-step {
+  display:inline-flex;
+  justify-content:center;
+  align-items:center;
+  gap:7px;
+  padding:0 10px;
+  min-height:44px;
+  border:0;
+  background:transparent;
+  color:#87e8fa;
+  font-weight:600;
+  font-size:14px;
+  border-radius:8px;
+}
+.guide-edit-step:hover:enabled { background:#1e3547; }
+.guide-edit-step:disabled { color:#8193a8; }
 .setup-box button:not(.btn),.setup-cta{border-radius:11px;display:inline-flex;gap:8px;align-items:center;justify-content:center;min-height:44px;color:#e5f1ff;background:#1a293c;padding:10px 14px;border:1px solid #354964;font-weight:600;font-size:14px;line-height:1.4;text-decoration:none}
 .setup-box .guide-choices button{width:100%;justify-content:space-between;text-align:left;margin:5px 0;min-height:50px}
 .setup-box button.setup-cta,.setup-cta,.setup-cta:hover{color:#061927;background:#6de6f4;border-color:transparent;font-weight:750;cursor:pointer}

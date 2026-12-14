@@ -1,3 +1,4 @@
+import { RoleNames } from '@/features/setup/Guide';
 import { SavedFeaturePlan, SavedFeatureToggle } from '@/components/ui/SavedFeaturePlan';
 import React, { useState } from 'react';
 import { Navigate, useSearchParams, useNavigate, useParams } from 'react-router-dom';
@@ -12,11 +13,11 @@ import { RRPreview } from './RRPreview';
 
 const TYPE_ICONS = { emoji: Smile, button: MousePointerClick, dropdown: List } as const;
 
-const mappingsCount = (rr: ReactionRole): number => {
-  if (rr.interaction_type === 'emoji') return Object.keys(rr.emoji_role_mappings ?? {}).length;
-  if (rr.interaction_type === 'button') return rr.button_configs?.length ?? 0;
-  return rr.dropdown_config?.options?.length ?? 0;
-};
+function savedMappings(rr: ReactionRole): string[][] {
+  if (rr.interaction_type === 'emoji') return Object.values(rr.emoji_role_mappings ?? {});
+  const options = rr.interaction_type === 'button' ? rr.button_configs : rr.dropdown_config?.options;
+  return (options ?? []).map(option => option.role_ids ?? []);
+}
 
 export const ReactionRolesListPage: React.FC = () => {
   const { guildId } = useParams<{ guildId: string }>();
@@ -125,7 +126,9 @@ export const ReactionRolesListPage: React.FC = () => {
           {items.map((rr) => {
             const channelName = channels.find((c) => String(c.id) === String(rr.channel_id))?.name ?? 'Unknown Channel';
             const TypeIcon = TYPE_ICONS[rr.interaction_type] ?? Smile;
-            const count = mappingsCount(rr);
+            const mappings = savedMappings(rr);
+            const count = mappings.length;
+            const roleIds = [...new Set(mappings.flat().map(String))];
             const previewText = rr.text_content || rr.embed_config?.title || rr.embed_config?.description || 'No content';
             return (
               <article key={rr.id} className="dashboard-record-row" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
@@ -153,6 +156,12 @@ export const ReactionRolesListPage: React.FC = () => {
                   <span><InlineIcon icon={TypeIcon} /> {rr.interaction_type.charAt(0).toUpperCase() + rr.interaction_type.slice(1)}</span>
                   <span><InlineIcon icon={Target} /> {count} mapping{count !== 1 ? 's' : ''}</span>
                 </div>
+
+                {!!roleIds.length && (
+                  <div style={{ fontSize: 13, overflowWrap: 'anywhere' }}>
+                    Roles · <RoleNames ids={roleIds} />
+                  </div>
+                )}
 
                 <button
                   onClick={() => setPreviewing(rr)}

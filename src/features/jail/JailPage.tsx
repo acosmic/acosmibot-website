@@ -1,3 +1,4 @@
+import { SavedChannel, SavedSettings } from '@/features/setup/SavedSettings';
 import { Guide, choice, step, toggle, RoleNames } from '@/features/setup/Guide';
 import React, { useMemo, useState } from 'react';
 import { AlertTriangle, Check, Gavel, LockKeyhole, RotateCcw, Vote } from 'lucide-react';
@@ -67,7 +68,7 @@ export const JailPage: React.FC = () => {
       </div>
     );
   }
-  if (!form)
+  if (!form || !data)
     return (
       <div className="feature-page jail-page">
         <div className="jail-error" role="alert">
@@ -139,6 +140,18 @@ export const JailPage: React.FC = () => {
         }}
         dirty={isDirty || resourceEdits}
         name="Jail"
+        overview={<SavedSettings items={[
+          ['Jail channel', <SavedChannel id={data.channel_id} />],
+          ['Inmate role', <RoleNames ids={data.inmate_role_id ? [data.inmate_role_id] : []} />],
+          ['Staff', data.staff_role_ids.length ? <RoleNames ids={data.staff_role_ids} /> : 'Automatic'],
+          ['Vote emoji', data.trigger_emoji.replace(/^<a?:(.+):\d+>$/, ':$1:') || 'Not set'],
+          ['Sentence', data.sentence_minutes + ' min'],
+          ['Cooldown', data.target_cooldown_minutes + ' min'],
+          ['Voting channels', data.allowed_channel_ids.length ? data.allowed_channel_ids.map(id =>
+            <div key={id}><SavedChannel id={id} /></div>) : 'All eligible channels'],
+          ['Protected roles', <RoleNames ids={data.protected_role_ids} />],
+          ['Separate log', <SavedChannel id={data.mod_log_channel_id} />],
+        ]} />}
         action={connected ? 'Review voting' : 'Set up Jail'}
         review={review}
         summary={

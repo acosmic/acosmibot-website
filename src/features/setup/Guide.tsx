@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { useLocation, useParams } from 'react-router-dom';
 import { ArrowRight, Check, Pencil, ArrowLeft, X } from 'lucide-react';
 import { useGuildStore } from '@/store/guild';
@@ -126,6 +126,19 @@ export function RoleNames({ ids }: { ids: string[] }) {
   ))}</> : <>None</>;
 }
 
+const JumpContext = createContext<((index: number, trigger: HTMLButtonElement) => void) | null>(null);
+
+/** Open one step in the same editor used by setup and review. */
+export function EditStep({ index, label }: { index: number; label: string }) {
+  const jump = useContext(JumpContext);
+  return (
+    <button type="button" className="guide-edit-step" disabled={!jump} aria-label={label}
+      onClick={(event) => jump?.(index, event.currentTarget)}>
+      <Pencil size={15} aria-hidden /> Edit
+    </button>
+  );
+}
+
 type Submit = () => unknown;
 interface Props {
   name: string;
@@ -133,6 +146,7 @@ interface Props {
   action?: string;
   state?: string;
   summary?: ReactNode;
+  overview?: ReactNode;
   review?: Review;
   finish: string;
   onApply: Submit;
@@ -161,6 +175,7 @@ export function Guide({
   action = 'Edit settings',
   state,
   summary,
+  overview,
   review,
   finish,
   onApply,
@@ -185,6 +200,7 @@ export function Guide({
   const dialog = useRef<HTMLDialogElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const opener = useRef<HTMLButtonElement>(null);
+  const returnFocus = useRef<HTMLButtonElement | null>(null);
   const label = useId();
   const [open, setOpen] = useState(startOpen);
   const [index, setIndex] = useState(0);
@@ -228,6 +244,14 @@ export function Guide({
     setFailure('');
   }
 
+  function editStep(next: number, trigger: HTMLButtonElement) {
+    if (next < 0 || next >= steps.length || pending) return;
+    if (!open) returnFocus.current = trigger;
+    setSaved(false);
+    go(next, true);
+    setOpen(true);
+  }
+
   function advance() {
     const area = dialog.current?.querySelector<HTMLElement>('.guide-field');
     const problem = area?.querySelector<HTMLElement>(
@@ -253,7 +277,9 @@ export function Guide({
     dialog.current?.close();
     setOpen(false);
     if (reset || (!dirty && unchanged !== undefined)) go(0);
-    opener.current?.focus({ preventScroll: true });
+    const trigger = returnFocus.current;
+    returnFocus.current = null;
+    (trigger?.isConnected && !trigger.disabled ? trigger : opener.current)?.focus({ preventScroll: true });
     onClose?.();
   }
 
@@ -286,10 +312,11 @@ export function Guide({
     <section className="setup-entry" aria-label={name}>
       <div>
         <strong>{name}</strong>
-        {dirty ? <span>Unsaved changes</span> : state && <span>{state}</span>}
+        {state && <span data-state={state}>{state}</span>}
+        {dirty && <span data-state="draft">Unsaved changes</span>}
         <small role="status">
           {dirty ? (
-            'Resume to review your edits before saving.'
+            overview ? 'Saved settings are shown below. Resume to review your edits.' : 'Resume to review your edits before saving.'
           ) : (
             <>
               {saved && 'Changes saved. '}
@@ -313,6 +340,11 @@ export function Guide({
         <ArrowRight size={17} aria-hidden />
       </button>
 
+      {overview && (
+        <div className="setup-overview">
+          <JumpContext.Provider value={pending || dirty ? null : editStep}>{overview}</JumpContext.Provider>
+        </div>
+      )}
       <dialog
         ref={dialog}
         className={'setup-guide' + (wide ? ' setup-guide--wide' : '')}
@@ -350,7 +382,7 @@ export function Guide({
               {item ? (
                 <div key={item.title} className="guide-field" data-attempted={attempted} onChange={() => setFieldError('')}>
                   {item.hint && <p className="guide-hint">{item.hint}</p>}
-                  {item.field}
+                  <JumpContext.Provider value={pending ? null : editStep}>{item.field}</JumpContext.Provider>
                   {livePreview && preview && (
                     <details className="guide-preview">
                       <summary>Preview in Discord</summary>

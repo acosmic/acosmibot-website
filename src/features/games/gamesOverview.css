@@ -1,0 +1,40 @@
+.saved-games {
+  display:grid;
+  grid-template-columns:repeat(3, minmax(0,1fr));
+  gap:0 28px;
+  margin:-12px 0 0;
+  padding:0;
+  list-style:none;
+}
+.saved-games li, .saved-results {
+  display:flex;
+  align-items:center;
+  gap:12px;
+  padding:15px 0;
+  font-weight:600;
+  min-width:0;
+}
+.saved-games li:nth-child(n+4), .saved-results { border-top:1px solid #2a3b4e; }
+.saved-games li > div, .saved-results > div { flex:1; min-width:0; }
+.saved-games svg, .saved-results svg { color:#83ddee; flex:none; }
+.saved-games li:has([data-on="false"]) svg { color:#91a6b9; }
+.saved-games small, .saved-results small {
+  display:block;
+  color:#afc1d5;
+  font-size:12px;
+  font-weight:400;
+  line-height:1.55;
+  margin-top:2px;
+}
+.saved-results { margin-top:6px; padding-bottom:0; flex-wrap:wrap; }
+.saved-results > div { flex:1 1 215px; }
+.saved-results > span { color:#c3d8eb; font-weight:500; }
+@container (max-width: 840px) {
+  .saved-games { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .saved-games li:nth-child(n+3) { border-top:1px solid #2a3b4e; }
+}
+@container (max-width: 555px) {
+  .saved-games { grid-template-columns:1fr; }
+  .saved-games li + li { border-top:1px solid #2a3b4e; }
+  .saved-results > span { width:100%; }
+}

@@ -1,5 +1,6 @@
+import { SavedChannel, SavedSettings } from '@/features/setup/SavedSettings';
 import { useDirtyState } from '@/hooks/useDirtyState';
-import { Guide, step, toggle, choice } from '@/features/setup/Guide';
+import { Guide, step, toggle, choice, RoleNames } from '@/features/setup/Guide';
 import React from 'react';
 import { createPortal } from 'react-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -476,6 +477,24 @@ const GuildAICreditsPanel: React.FC<{ guildId: string; guildName: string }> = ({
           review={review}
           summary="The server’s included allowance is used first. Nothing is spent until someone buys credits."
           name="AI credit policy"
+          overview={<SavedSettings items={[
+            ['Server credits', defaults.server_pool_enabled],
+            ['Personal fallback', defaults.personal_fallback_allowed],
+            ['Member contributions', defaults.member_contributions_enabled],
+            ['Public contributions log', defaults.public_contribution_log_enabled],
+            ['Allowed uses', Object.entries(defaults.allowed_operations).filter(([, allowed]) => allowed)
+              .map(([key]) => operationLabels[key] || key).join(', ') || 'None'],
+            ['Daily server cap', defaults.guild_daily_credit_cap || 'No cap'],
+            ['Daily member cap', defaults.member_daily_credit_cap || 'No cap'],
+            ['Per request', defaults.maximum_credits_per_request || 'No cap'],
+            ['Role access', defaults.role_mode === 'all' ? 'All roles' : <>
+              {defaults.role_mode === 'allow' ? 'Only ' : 'Except '}<RoleNames ids={defaults.role_ids} /></>],
+            ['Channel access', defaults.channel_mode === 'all' ? 'All AI channels' : <>
+              {defaults.channel_mode === 'allow' ? 'Only ' : 'Except '}
+              {defaults.channel_ids.map(id => <div key={id}><SavedChannel id={id} /></div>)}</>],
+            ['Low balance alerts', defaults.notifications_enabled
+              ? <>Below {defaults.low_balance_threshold} · <SavedChannel id={defaults.notification_channel_id} /></> : false],
+          ]} />}
           action="Review spending"
           auto={false}
           finish="Save credit settings"

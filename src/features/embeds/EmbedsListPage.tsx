@@ -1,3 +1,4 @@
+import { SavedChannel } from '@/features/setup/SavedSettings';
 import { SavedFeaturePlan, SavedFeatureToggle } from '@/components/ui/SavedFeaturePlan';
 import React, { useState } from 'react';
 import { Navigate, useSearchParams, useNavigate, useParams } from 'react-router-dom';
@@ -123,7 +124,11 @@ export const EmbedsListPage: React.FC = () => {
                 fontSize: 13, color: 'var(--text-secondary)', flex: 1,
                 display: '-webkit-box', WebkitLineClamp: 3, WebkitBoxOrient: 'vertical', overflow: 'hidden',
               }}>
-                {embed.embed_config?.description || embed.embed_config?.title || 'No content'}
+                {embed.message_text || embed.embed_config?.description || embed.embed_config?.title || 'No content'}
+              </div>
+              <div style={{ fontSize: 13, color: 'var(--text-secondary)', overflowWrap: 'anywhere' }}>
+                <SavedChannel id={embed.channel_id} empty="No channel selected" />
+                {!!embed.buttons?.length && (' · ' + embed.buttons.length + (embed.buttons.length === 1 ? ' button' : ' buttons'))}
               </div>
 
               <button

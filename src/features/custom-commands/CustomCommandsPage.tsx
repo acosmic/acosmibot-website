@@ -6,9 +6,8 @@ import React, { useState, useRef } from 'react';
 import { useParams, useSearchParams } from 'react-router-dom';
 import { useCustomCommands, CustomCommand, CommandPayload, EmbedConfig } from './useCustomCommands';
 import { LoadingSpinner, RoleMultiSelect } from '@/components/ui';
-// The bot ignores slash-prefixed messages. Preserve older custom prefixes on edit.
-const prefixes = Array.from({ length: 94 }, (_, index) => String.fromCharCode(33 + index))
-  .filter(symbol => !/[a-z0-9/]/i.test(symbol));
+// Keep this list aligned with the Discord command API, separate from Twitch chat.
+const prefixes = ['!', '.', '&', '$', '?'];
 
 // ── helpers ──────────────────────────────────────────────────────────────────
 
@@ -23,6 +22,19 @@ function hexToInt(hex: string): number {
 
 function embedPreview(cfg: EmbedConfig | null | undefined): string {
   return cfg?.title || cfg?.description || 'Rich Embed';
+}
+
+function CommandSummary({ command }: { command: CustomCommand }) {
+  const timers = [
+    command.auto_delete_input_seconds && 'command after ' + command.auto_delete_input_seconds + 's',
+    command.auto_delete_output_seconds && 'reply after ' + command.auto_delete_output_seconds + 's',
+  ].filter(Boolean);
+  return (
+    <>
+      {command.description || 'No description yet'}
+      {!!timers.length && <small className="d-block text-muted">Delete {timers.join(' · ')}</small>}
+    </>
+  );
 }
 
 const VARIABLES = ['{user}', '{server}', '{channel}', '{uses}'];
@@ -277,7 +289,7 @@ export const CustomCommandsPage: React.FC = () => {
                   <label>Prefix
                     <select value={form.prefix} onChange={(e) => set('prefix', e.target.value)}>
                       <option value="">None</option>
-                      {form.prefix && !prefixes.includes(form.prefix) && <option>{form.prefix}</option>}
+                      {form.prefix && !prefixes.includes(form.prefix) && <option disabled value={form.prefix}>{form.prefix} (legacy)</option>}
                       {prefixes.map(prefix => <option key={prefix} value={prefix}>{prefix}</option>)}
                     </select>
                   </label>
@@ -552,7 +564,7 @@ export const CustomCommandsPage: React.FC = () => {
                         <td className="p-3 align-middle">
                           <span className="badge bg-tertiary text-muted">{cmd.response_type}</span>
                         </td>
-                        <td className="p-3 align-middle">{cmd.description || 'No description yet'}</td>
+                        <td className="p-3 align-middle"><CommandSummary command={cmd} /></td>
                         <td className="p-3 align-middle">
                           <div className="text-truncate" style={{ maxWidth: '220px' }}>
                             {accessLabel(cmd.allowed_role_ids)}
@@ -613,7 +625,7 @@ export const CustomCommandsPage: React.FC = () => {
                     </div>
                     <div className="admin-mobile-field">
                       <span className="admin-mobile-label">Description</span>
-                      <span className="admin-mobile-value">{cmd.description || 'No description yet'}</span>
+                      <span className="admin-mobile-value"><CommandSummary command={cmd} /></span>
                     </div>
                     <div className="admin-mobile-field">
                       <span className="admin-mobile-label">Access</span>

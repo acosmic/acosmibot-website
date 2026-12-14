@@ -1,3 +1,4 @@
+import { SavedChannel, SavedSettings } from '@/features/setup/SavedSettings';
 import { Guide, step, toggle, RoleNames, useDestination } from '@/features/setup/Guide';
 import React, { useMemo, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
@@ -211,6 +212,7 @@ export const XAlertsPage: React.FC = () => {
     }
   };
 
+  const saved = query.data.settings;
   const validationMessage = isValidating
     ? 'Wait for the X account check to finish.'
     : form.enabled
@@ -232,14 +234,17 @@ export const XAlertsPage: React.FC = () => {
           setValidationError(null);
         }}
         wide
-        summary={
-          query.data.settings.accounts.map((a) => '@' + a.username).join(', ') ||
-          'Add accounts to start sharing posts.'
-        }
+        summary={saved.accounts.length ? saved.accounts.length + ' accounts in priority order' : 'Add accounts to start sharing posts.'}
+        overview={<SavedSettings items={[
+          ['Destination', <SavedChannel id={saved.channel_id} />],
+          ['Mention', <RoleNames ids={saved.mention_role_id ? [saved.mention_role_id] : []} />],
+          ...saved.accounts.map(account => ['@' + account.username, query.data.suspended_account_ids.includes(account.user_id)
+            ? 'Over plan limit' : account.enabled] as const),
+        ]} />}
         review={review}
         name="X posts"
         action="Set up alerts"
-        state={form.enabled ? 'On' : 'Off'}
+        state={saved.enabled ? 'On' : 'Off'}
         busy={query.isSaving || isValidating}
         unchanged={!isDirty}
         issue={validationMessage}

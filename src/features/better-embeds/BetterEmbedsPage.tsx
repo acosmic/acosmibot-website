@@ -1,3 +1,4 @@
+import { SavedSettings } from '@/features/setup/SavedSettings';
 import { Guide, step } from '@/features/setup/Guide';
 import React from 'react';
 import { Link, useParams } from 'react-router-dom';
@@ -20,7 +21,7 @@ export const BetterEmbedsPage: React.FC = () => {
   const { form, setForm, isDirty, resetForm, review } = useDirtyState<BetterEmbedsConfig>(data);
 
   if (isLoading || !guild || tier === null) return <LoadingSpinner />;
-  if (!form)
+  if (!form || !data)
     return (
       <div className="feature-page">
         <p>Unable to load embed settings.</p>
@@ -36,10 +37,12 @@ export const BetterEmbedsPage: React.FC = () => {
 
       <Guide
         onDiscard={resetForm}
-        summary={
-          (['instagram', 'twitter', 'bluesky', 'tiktok', 'reddit'] as const).filter((k) => form[k].enabled)
-            .length + ' of 5 networks enabled'
-        }
+        summary={(['instagram', 'twitter', 'bluesky', 'tiktok', 'reddit'] as const)
+          .filter(key => data[key].enabled).length + ' of 5 networks enabled'}
+        overview={<SavedSettings items={[
+          ['Instagram', data.instagram.enabled], ['X (Twitter)', data.twitter.enabled],
+          ['Bluesky', data.bluesky.enabled], ['TikTok', data.tiktok.enabled], ['Reddit', data.reddit.enabled],
+        ]} />}
         review={review}
         name="Social link previews"
         action="Choose networks"

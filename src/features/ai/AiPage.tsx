@@ -1,3 +1,4 @@
+import { SavedSettings } from '@/features/setup/SavedSettings';
 import { Guide, step, toggle } from '@/features/setup/Guide';
 import { AiChannelScopeSection, AiToolSwitches } from './BehaviorTab';
 import { AI_TOOL_CATALOG, BASIC_AI_TOOLS } from './useAiConfig';
@@ -43,13 +44,14 @@ export const AiPage: React.FC = () => {
   const enabledTools = tools.filter((name) => form.tools[name]);
   const channelList = (ids: string[]) =>
     ids.map((id) => '#' + (textChannels.find((c) => c.id === id)?.name ?? 'unavailable')).join(', ') || 'None';
-  const summary =
-    form.channel_mode === 'all'
+  const scope = (config: AiConfig) =>
+    config.channel_mode === 'all'
       ? 'All channels'
-      : form.channel_mode === 'exclude'
-        ? 'All except ' + channelList(form.excluded_channels)
-        : 'Only ' + channelList(form.allowed_channels);
+      : config.channel_mode === 'exclude'
+        ? 'All except ' + channelList(config.excluded_channels)
+        : 'Only ' + channelList(config.allowed_channels);
 
+  const summary = scope(form);
   const voice = form.personalities.find((p) => p.id === form.active_personality_id)?.name ?? 'Default';
   const personality = step(
     'Which voice fits your server?',
@@ -81,7 +83,18 @@ export const AiPage: React.FC = () => {
         key={tab}
         name="AI chat"
         startOpen={tab !== 'behavior'}
-        summary={summary}
+        state={configured ? data.enabled ? 'On' : 'Off' : 'Needs setup'}
+        summary={configured ? scope(data) : 'Confirm where Acosmibot can reply.'}
+        overview={configured && <SavedSettings items={[
+          ['Tools', tools.filter(name => data.tools[name]).length + ' of ' + tools.length + ' enabled'],
+          ['Image filtering', data.image_moderation === 'auto' ? 'Standard' : 'Low'],
+          ['Time zone', data.timezone || 'UTC'],
+          ['Unprompted replies', locked ? 'Pro or Max' : data.ambient_enabled],
+          ['Server voice', locked ? 'Acosmibot' : data.personalities.find(p => p.id === data.active_personality_id)?.name ?? 'Acosmibot'],
+          ['Server memory', locked ? 'Pro or Max' : data.memory_enabled],
+          ['Member voice changes', !locked && data.personality_takeover_enabled
+            ? data.takeover_price_acosmicoins + ' coins · ' + data.takeover_duration_minutes + ' min' : false],
+        ]} />}
         action="Edit AI settings"
         busy={isSaving}
         review={review}

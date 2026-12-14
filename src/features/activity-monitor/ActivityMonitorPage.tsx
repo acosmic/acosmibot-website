@@ -286,7 +286,7 @@ export const ActivityMonitorPage: React.FC = () => {
                         </div>
                       </div>
                     </div>
-                    <span>{rule.enabled ? 'Enabled' : 'Paused'}</span>{' '}
+                    <span>{!rule.enabled ? 'Off' : config.enabled ? 'On' : 'Paused'}</span>{' '}
                   </div>
 
                   <div style={{ display: 'flex', alignItems: 'center', gap: 10, margin: '14px 0' }}>
@@ -295,6 +295,10 @@ export const ActivityMonitorPage: React.FC = () => {
                     <RoleBox label="Assign" name={assigned?.name} color={roleColor(assigned?.color)} />
                   </div>
 
+                  <small className="d-block text-muted mb-3">
+                    Role change log · {rule.exclude_from_moderation_log !== false
+                      ? 'Excluded' : roleChangeLoggingEnabled ? 'Included' : 'Logging off'}
+                  </small>
                   <div style={{ display: 'flex', gap: 8 }}>
                     <button
                       className="btn btn-sm"

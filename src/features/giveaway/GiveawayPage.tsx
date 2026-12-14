@@ -1,3 +1,4 @@
+import { SavedChannel, SavedSettings } from '@/features/setup/SavedSettings';
 import { roleStyle } from '@/components/ui/RoleName';
 import { Guide, step, toggle, RoleNames, useDestination } from '@/features/setup/Guide';
 import React, { useState } from 'react';
@@ -39,7 +40,7 @@ export const GiveawayPage: React.FC = () => {
   });
 
   if (isLoading) return <LoadingSpinner />;
-  if (!form) return <LoadFailed title="Giveaway settings didn't load" />;
+  if (!form || !data) return <LoadFailed title="Giveaway settings didn't load" />;
 
   const addRoleMultiplier = () => {
     if (!roleMulRoleId) return;
@@ -97,12 +98,25 @@ export const GiveawayPage: React.FC = () => {
         }}
         review={review}
         name="Giveaway defaults"
-        summary={form.defaultEmoji + ' · ' + form.requiredRoleIds.length + ' required roles'}
+        summary={data.defaultEmoji + ' · ' + (data.dmWinner ? 'Message winners privately' : 'No winner DMs')}
+        overview={<SavedSettings items={[
+          ['Winner log', <SavedChannel id={data.winnerLogChannelId} />],
+          ['Event log', <SavedChannel id={data.eventLogChannelId} />],
+          ['Server boost bonus', data.boosterMultiplierEnabled ? data.boosterMultiplier + '× entries' : false],
+          ['Recent winners', data.recentWinnerLockoutCount ? 'Skip last ' + data.recentWinnerLockoutCount : 'Eligible'],
+          ['Minimum account age', data.minAccountAgeDays + ' days'],
+          ['Time in server', data.minServerJoinDays + ' days'],
+          ['Required roles', <RoleNames ids={data.requiredRoleIds} />],
+          ['Excluded roles', <RoleNames ids={data.excludedRoleIds} />],
+          ['Entry bonuses', Object.entries(data.roleMultipliers).length
+            ? Object.entries(data.roleMultipliers).map(([id, n]) => <div key={id}><RoleNames ids={[id]} /> · {n}×</div>) : 'None'],
+          ['Blocked members', data.bannedUserIds.length],
+        ]} />}
         finish="Save defaults"
         busy={isSaving}
         unchanged={!isDirty}
         onApply={() => save(form)}
-        state={form.enabled ? 'On' : 'Off'}
+        state={data.enabled ? 'On' : 'Off'}
         steps={[
           toggle(
             'Allow giveaways?',

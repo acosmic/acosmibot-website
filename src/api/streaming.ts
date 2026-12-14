@@ -69,6 +69,7 @@ export const streamingApi = {
       ...DEFAULT_CONFIG,
       ...platformSettings,
       sectionVersion: res?.data?.section_versions?.[platform] ?? null,
+      rosterOnly: platform === 'twitch' && res?.data?.twitch_roster_only === true,
       premium_tier: premiumTier,
       max_streamers: STREAMER_LIMITS[premiumTier] ?? STREAMER_LIMITS.free,
       tracked_streamers: normalizeStreamers(platformSettings.tracked_streamers, platform, guildId),
@@ -97,6 +98,7 @@ export const streamingApi = {
     return {
       ...DEFAULT_CONFIG,
       ...nextPlatform,
+      rosterOnly: platform === 'twitch' && current?.data?.twitch_roster_only === true,
       premium_tier: premiumTier,
       max_streamers: STREAMER_LIMITS[premiumTier] ?? STREAMER_LIMITS.free,
       tracked_streamers: normalizeStreamers(nextPlatform.tracked_streamers, platform, guildId),

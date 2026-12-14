@@ -1,0 +1,29 @@
+.brand-current {
+  display:grid;
+  grid-template-columns: minmax(125px, .66fr) repeat(2,minmax(0,1fr));
+  gap:20px;
+}
+.brand-current figure { margin:0; }
+.brand-current figure > div {
+  display:grid;
+  place-items:center;
+  background:#0a1421;
+  height:clamp(105px,16cqw,184px);
+  color:#718da3;
+  border-radius:10px;
+  overflow:hidden;
+}
+.brand-current img { width:100%; height:100%; min-height:0; object-fit:cover; }
+.brand-current [data-kind="icon"] img { width:auto; height:74%; aspect-ratio:1; border-radius:50%; }
+.brand-current figcaption, .brand-emoji { font-size:15px; font-weight:600; margin-top:10px; }
+.brand-current small, .brand-emoji small { display:block; color:#b7ccde; font-size:13px; font-weight:400; margin-top:3px; }
+.brand-emoji { display:flex; gap:10px; align-items:center; flex-wrap:wrap; padding-top:16px; margin-top:18px; border-top:1px solid #304258; }
+.brand-emoji > div { flex:1 1 175px; }
+.brand-emoji img { width:30px; height:30px; object-fit:contain; }
+@container (max-width: 520px) {
+  .brand-current { grid-template-columns:1fr 1fr; gap:16px; }
+  .brand-current figure:first-child { grid-column:1/-1; display:flex; gap:14px; align-items:center; }
+  .brand-current [data-kind="icon"] { width:70px; height:70px; flex:none; }
+  .brand-current [data-kind="icon"] img { height:100%; }
+  .brand-emoji > div { flex-basis:100%; }
+}

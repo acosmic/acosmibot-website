@@ -20,7 +20,7 @@ export const MusicPage: React.FC = () => {
   const { form, setForm, isDirty, resetForm, review } = useDirtyState<MusicGuildConfig>(data);
 
   if (isLoading) return <LoadingSpinner />;
-  if (!form) return <LoadFailed title="Music settings didn't load" />;
+  if (!form || !data) return <LoadFailed title="Music settings didn't load" />;
 
   return (
     <div className="feature-page">
@@ -38,7 +38,8 @@ export const MusicPage: React.FC = () => {
         busy={isSaving}
         unchanged={!isDirty}
         onApply={() => save(form)}
-        state={form.scrobble_enabled ? 'On' : 'Off'}
+        state={data.scrobble_enabled ? 'On' : 'Off'}
+        summary={data.scrobble_enabled ? 'Recording visible Spotify plays for members who participate.' : 'Recording paused. Listening history is preserved.'}
         steps={[
           toggle(
             'Record visible Spotify plays?',

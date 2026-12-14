@@ -1,13 +1,14 @@
 import { Guide, step, choice } from '@/features/setup/Guide';
 import React from 'react';
 import { useParams, useSearchParams } from 'react-router-dom';
-import { Palette } from 'lucide-react';
+import { ImageOff, Palette } from 'lucide-react';
 import type { ServerImageKind } from '@/api/serverImages';
 import { IMAGE_KINDS, ServerImagesPanel } from '@/features/server-images/ServerImagesPanel';
 import { useServerImages } from '@/features/server-images/useServerImages';
 import { EmojiPacksPanel } from './EmojiPacksPanel';
 import { useEmojiPacks } from './useEmojiPacks';
 import '@/features/server-images/ServerImagesPage.css';
+import './brandingOverview.css';
 
 type Tab = ServerImageKind | 'emoji';
 const TABS: Tab[] = ['icon', 'banner', 'splash', 'emoji'];
@@ -23,8 +24,13 @@ export const ServerBrandingPage: React.FC = () => {
     ...IMAGE_KINDS.map((item) => [item.kind, item.label] as [Tab, string]),
     ['emoji', 'Emoji packs'],
   ];
-  const images = useServerImages(guildId).query.data?.images ?? [];
-  const packCount = useEmojiPacks(guildId).query.data?.packs.length ?? 0;
+  const artwork = useServerImages(guildId).query;
+  const emoji = useEmojiPacks(guildId).query;
+  const images = artwork.data?.images ?? [];
+  const packs = emoji.data?.packs ?? [];
+  const packCount = packs.length;
+  const livePacks = packs.filter(pack => pack.live).map(pack => pack.name);
+  const liveEmoji = emoji.data?.live?.emojis ?? [];
 
   React.useEffect(() => {
     setDraft(tab);
@@ -51,7 +57,40 @@ export const ServerBrandingPage: React.FC = () => {
         action="Open library"
         finish="Done"
         onApply={() => select(draft)}
-        summary={images.length + ' saved images · ' + packCount + ' emoji packs · Plus and higher'}
+        summary={artwork.data?.locked ? 'View only · Plus or higher to change artwork' : 'Currently on Discord'}
+        overview={
+          <>
+            {artwork.data ? (
+              <div className="brand-current">
+                {IMAGE_KINDS.map(({ kind, label }) => {
+                  const current = artwork.data.current?.[kind];
+                  const library = images.filter(image => image.kind === kind);
+                  const name = library.find(image => image.current)?.label;
+                  return (
+                    <figure key={kind}>
+                      <div data-kind={kind}>
+                        {current?.url ? <img src={current.url} alt={'Current ' + label} />
+                          : <ImageOff size={24} aria-hidden />}
+                      </div>
+                      <figcaption>{label}
+                        <small>{current?.url ? name || 'On Discord' : 'Not set'} · {library.length} saved</small>
+                      </figcaption>
+                    </figure>
+                  );
+                })}
+              </div>
+            ) : artwork.isError ? 'Couldn’t load server artwork.' : 'Loading artwork…'}
+            {emoji.data ? (
+              <div className="brand-emoji">
+                <div>Emoji packs
+                  <small>{livePacks.length ? livePacks.join(', ') + ' · ' : ''}{liveEmoji.length} on Discord · {packCount} packs saved</small>
+                </div>
+                {liveEmoji.slice(0, 8).map(item => <img key={item.id} src={item.url} alt={item.name} title={item.name} />)}
+                {liveEmoji.length > 8 && <span>+{liveEmoji.length - 8}</span>}
+              </div>
+            ) : emoji.isError ? ' Couldn’t load emoji packs.' : ' Loading emoji packs…'}
+          </>
+        }
         steps={[
           step(
             'What do you want to change?',
