@@ -1,4 +1,6 @@
 import React, { useId, useRef } from 'react';
+import { TemplateField as TemplateEditor } from '@/features/setup/TemplateField';
+import { useMeta } from '../useMeta';
 import { VariablePicker, type TemplateContext } from './VariablePicker';
 
 export interface TemplateFieldProps {
@@ -48,6 +50,16 @@ export const TemplateField: React.FC<TemplateFieldProps> = ({
   const helpId = help ? `${inputId}-help` : undefined;
   const issuesId = issues.length ? `${inputId}-issues` : undefined;
   const textarea = useRef<HTMLTextAreaElement>(null);
+  const { data: meta } = useMeta();
+  const names = new Set([
+    ...(contextVars ?? []), ...(field ? meta?.context_variables?.[field] ?? [] : []),
+    ...(meta?.variables ?? [])
+      .filter(v => !v.contexts?.length || v.contexts.includes(context))
+      .flatMap(v => [v.name, ...v.aliases]),
+  ]);
+  // Keep arguments with the variable, e.g. $(counter wins).
+  const variables = [...value.matchAll(/\$\(([^()\s]+)(?:[ \t]+[^()\r\n]*)?\)/g)]
+    .filter(match => names.has(match[1])).map(match => match[0]);
   const length = value.length;
   const nearLimit = length >= maxLength * 0.9;
 
@@ -77,7 +89,7 @@ export const TemplateField: React.FC<TemplateFieldProps> = ({
         </label>
         <VariablePicker context={context} contextVars={contextVars} field={field} onInsert={insert} disabled={disabled} />
       </div>
-      <textarea
+      <TemplateEditor variables={variables}
         ref={textarea}
         id={inputId}
         className="form-control tw-template__input"
