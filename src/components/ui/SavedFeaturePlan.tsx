@@ -42,12 +42,11 @@ export function SavedFeatureToggle({ name, active, busy, full, onChange }: {
   name: string; active: boolean; busy: boolean; full: boolean; onChange: () => void;
 }) {
   return (
-    <button type="button" className={`btn btn-sm ${active ? 'primary' : ''}`}
-      aria-label={`${active ? 'Pause' : 'Activate'} ${name}`}
-      aria-pressed={active} disabled={busy || (!active && full)}
-      title={!active && full ? 'Pause an active entry to free a slot.' : undefined}
-      onClick={onChange}>
-      {active ? 'Active · Pause' : 'Paused · Activate'}
-    </button>
+    <label className="form-check form-switch"
+      title={!active && full ? 'Pause an active entry to free a slot.' : active ? 'Pause' : 'Activate'}>
+      <input className="form-check-input" type="checkbox" role="switch"
+        aria-label={`${name} active`} checked={active} disabled={busy || (!active && full)}
+        onChange={onChange} />
+    </label>
   );
 }

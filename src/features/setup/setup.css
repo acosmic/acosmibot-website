@@ -193,20 +193,6 @@ body:has(.setup-guide[open]) { overflow: hidden; }
 .setup-guide .feature-toggle__copy h2 { margin: 0; font-size: 16px; }
 .setup-guide .feature-toggle__copy p { font-size: 14px; margin: 4px 0 0; }
 .setup-guide .guide-field .nested-control-group { border: 0; padding: 0 !important; background: transparent; }
-.template-field { position: relative; }
-.setup-guide .guide-content .guide-field .template-field > :is(textarea,.template-field__tokens) {
-  display: block; margin: 0; font: inherit; font-size: 15px; line-height: 1.45; letter-spacing: normal;
-  white-space: pre-wrap; overflow-wrap: break-word; tab-size: 8; padding: 10px 12px;
-}
-.template-field__tokens {
-  position: absolute; inset: 1px; color: transparent; pointer-events: none;
-  box-sizing: border-box; overflow: hidden; user-select: none;
-}
-.template-field__tokens span { color: #8beefa; }
-/* Use native text and selection during editing or in forced-colors mode. */
-.template-field:focus-within .template-field__tokens { visibility: hidden; }
-@media(forced-colors:active) { .template-field__tokens { display: none !important; } }
-
 /* Keep related controls aligned, even when a choice wraps onto a second line. */
 .guide-field .channel-choices { max-height: 280px; overflow-y: auto; padding: 4px; }
 .guide-field .channel-choices button { overflow-wrap: anywhere; }
@@ -245,7 +231,6 @@ body:has(.setup-guide[open]) { overflow: hidden; }
   .setup-guide .guide-actions button { font-size: 14px; padding-inline: 6px; }
   .setup-guide .guide-actions button.setup-cta { padding-inline: 12px; }
   .guide-content { padding-top: 16px; }
-  .setup-guide .guide-content .guide-field .template-field > :is(textarea,.template-field__tokens),
   .setup-guide .guide-content .guide-field :is(input,select,textarea) { font-size: 16px; }
 }
 @media(max-height:480px) {

@@ -1,4 +1,4 @@
-import { TemplateField } from '@/features/setup/TemplateField';
+import { TemplateField, TemplateInput, TemplateText } from '@/features/setup/TemplateField';
 import { useSnapshotDirty } from '@/hooks/useSnapshotDirty';
 import { Guide, step, choice, RoleNames } from '@/features/setup/Guide';
 import { SavedFeaturePlan, SavedFeatureToggle } from '@/components/ui/SavedFeaturePlan';
@@ -272,9 +272,9 @@ export const CustomCommandsPage: React.FC = () => {
               {form.prefix}
               {form.command}
               <br />
-              {form.response_type === 'text'
+              <TemplateText variables={VARIABLES} value={form.response_type === 'text'
                 ? form.response_text
-                : form.embed_title + ' ' + form.embed_description}
+                : form.embed_title + ' ' + form.embed_description} />
             </>
           }
           note="Saving makes an active command available to eligible members. A command over the active limit stays paused."
@@ -380,8 +380,7 @@ export const CustomCommandsPage: React.FC = () => {
                       <div className="mb-3">
                         <span className="required-label">Add a title or description</span>
                         <label className="form-label mb-2 d-block">Title</label>
-                        <input
-                          type="text"
+                        <TemplateInput variables={VARIABLES}
                           className="form-control"
                           aria-label="Embed title" data-problem={!form.embed_title.trim() && !form.embed_description.trim()} value={form.embed_title}
                           onChange={(e) => set('embed_title', e.target.value)}
@@ -462,10 +461,9 @@ export const CustomCommandsPage: React.FC = () => {
                           Footer{' '}
                           <span style={{ color: 'var(--text-secondary)', fontWeight: 400 }}>(optional)</span>
                         </label>
-                        <input
-                          type="text"
+                        <TemplateInput variables={VARIABLES}
                           className="form-control"
-                          value={form.embed_footer}
+                          aria-label="Embed footer" value={form.embed_footer}
                           onChange={(e) => set('embed_footer', e.target.value)}
                           placeholder="Footer text..."
                         />
@@ -572,7 +570,7 @@ export const CustomCommandsPage: React.FC = () => {
                         </td>
                         <td className="p-3 align-middle">
                           <div className="text-truncate" style={{ maxWidth: '300px' }}>
-                            {cmd.response_type === 'embed' ? embedPreview(cmd.embed_config) : cmd.response_text}
+                            <TemplateText variables={VARIABLES} value={cmd.response_type === 'embed' ? embedPreview(cmd.embed_config) : cmd.response_text ?? ''} />
                           </div>
                         </td>
                         <td className="p-3 align-middle text-end">
@@ -634,7 +632,7 @@ export const CustomCommandsPage: React.FC = () => {
                     <div className="admin-mobile-field">
                       <span className="admin-mobile-label">Response</span>
                       <span className="admin-mobile-value">
-                        {cmd.response_type === 'embed' ? embedPreview(cmd.embed_config) : cmd.response_text}
+                        <TemplateText variables={VARIABLES} value={cmd.response_type === 'embed' ? embedPreview(cmd.embed_config) : cmd.response_text ?? ''} />
                       </span>
                     </div>
                     <div className="d-flex gap-2 mt-2">
