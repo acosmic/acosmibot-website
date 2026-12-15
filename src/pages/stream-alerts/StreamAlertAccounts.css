@@ -15,7 +15,7 @@
 .stream-accounts button.is-danger { border: 2px solid var(--error-color); color: var(--error-color); font-weight: 700; }
 .stream-accounts button:focus-visible, .stream-accounts input:focus-visible, .stream-accounts select:focus-visible { outline: 2px solid var(--primary-color); outline-offset: 2px; }
 .stream-accounts .form-control { min-height: 44px; }
-.stream-accounts label > span, .stream-accounts__switch > span { color: var(--text-muted); font-size: 11px; font-weight: 700; text-transform: uppercase; }
+.stream-accounts label > span:where(:not(.template-field)), .stream-accounts__switch > span { color: var(--text-muted); font-size: 11px; font-weight: 700; text-transform: uppercase; }
 .stream-accounts__buttons { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 
 /* Loading, load failure and "nothing here" states, alone on the page. */
