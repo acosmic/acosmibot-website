@@ -1,3 +1,4 @@
+import { TemplateInput } from '@/features/setup/TemplateField';
 import React, { useRef } from 'react';
 import type {
   StreamAlertAnimationNames,
@@ -321,7 +322,7 @@ const TextFields: React.FC<{
         <legend>Text</legend>
         <label className="stream-props__field">
           <span>What it says</span>
-          <input
+          <TemplateInput variables={variables.map(name => `{${name}}`)}
             ref={templateInput}
             className="form-control"
             value={layer.template}

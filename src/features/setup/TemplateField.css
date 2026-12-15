@@ -1,0 +1,15 @@
+.template-field { position: relative; display: block; min-width: 0; }
+.template-field > :is(textarea, input) { display: block; margin: 0; }
+.template-field__tokens {
+  position: absolute;
+  box-sizing: border-box;
+  overflow: hidden;
+  overflow-wrap: break-word;
+  color: transparent;
+  pointer-events: none;
+  user-select: none;
+}
+.template-variable { color: #8beefa; }
+@media (forced-colors: active) {
+  .template-field__tokens { display: none; }
+}

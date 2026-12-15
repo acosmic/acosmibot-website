@@ -1,3 +1,4 @@
+import { TemplateField, TemplateText } from '@/features/setup/TemplateField';
 import { SavedSettings } from '@/features/setup/SavedSettings';
 import { Guide, step, toggle, choice } from '@/features/setup/Guide';
 import React from 'react';
@@ -151,16 +152,18 @@ export const BannedUsersPage: React.FC = () => {
                   form.response_mode === 'dm'
                     ? 'Only the member sees this message.'
                     : 'Everyone in the channel can see this reply.',
-                  form.response_mode === 'dm' ? form.dm_message : form.channel_message,
+                  form.response_mode === 'dm'
+                    ? <TemplateText variables={['{guild_name}']} value={form.dm_message} />
+                    : <TemplateText variables={['{user_mention}']} value={form.channel_message} />,
                   <>
                     {' '}
                     {form.response_mode === 'dm' && (
                       <div className="mb-3">
                         <label className="form-label mb-2 d-block">DM Message</label>
                         <div className="small text-muted mb-2">
-                          Available placeholders: <code>{'{guild_name}'}</code>
+                          Variable <code className="guide-token">{'{guild_name}'}</code>
                         </div>
-                        <textarea
+                        <TemplateField variables={['{guild_name}']} aria-label="DM Message"
                           className="form-control"
                           rows={3}
                           maxLength={1000}
@@ -174,9 +177,9 @@ export const BannedUsersPage: React.FC = () => {
                       <div className="mb-3">
                         <label className="form-label mb-2 d-block">Channel Message</label>
                         <div className="small text-muted mb-2">
-                          Available placeholders: <code>{'{user_mention}'}</code>
+                          Variable <code className="guide-token">{'{user_mention}'}</code>
                         </div>
-                        <textarea
+                        <TemplateField variables={['{user_mention}']} aria-label="Channel Message"
                           className="form-control"
                           rows={3}
                           maxLength={1000}

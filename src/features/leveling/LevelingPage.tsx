@@ -1,5 +1,5 @@
 import { SavedChannel, SavedSettings } from '@/features/setup/SavedSettings';
-import { TemplateField } from '@/features/setup/TemplateField';
+import { TemplateField, TemplateText } from '@/features/setup/TemplateField';
 import { combineReviews } from '@/hooks/formChanges';
 import { Guide, step, toggle, RoleNames, useDestination } from '@/features/setup/Guide';
 import React, { useRef } from 'react';
@@ -163,7 +163,8 @@ export const LevelingPage: React.FC = () => {
         onApply={handleSave}
         preview={
           levelForm.enabled && levelForm.level_up_announcements
-            ? levelForm.level_up_message.replaceAll('{username}', 'Mira').replaceAll('{level}', '5')
+            ? <TemplateText variables={['{mention}', '{credits}']}
+                value={levelForm.level_up_message.replaceAll('{username}', 'Mira').replaceAll('{level}', '5')} />
             : 'No level-up message'
         }
         steps={[

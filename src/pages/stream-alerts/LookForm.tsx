@@ -1,3 +1,4 @@
+import { TemplateInput } from '@/features/setup/TemplateField';
 import React, { useRef } from 'react';
 import type { StreamAlertAnimationNames, StreamAlertAsset, StreamAlertCanvas, StreamAlertLook, StreamAlertType } from '@/api/streamAlerts';
 import { chipVariables, DEFAULT_CANVAS, fontCss, formatLength, insertAtCursor, MAX_TEMPLATE_LENGTH, templateProblem, uploadedFontFamily, variableLabel } from '@/utils/streamAlertDesigns';
@@ -235,7 +236,7 @@ export const LookForm: React.FC<{
             <>
               <label className="stream-props__field is-wide">
                 <span>Message template</span>
-                <input
+                <TemplateInput variables={variables.map(name => `{${name}}`)}
                   ref={templateInput}
                   className="form-control"
                   value={look.template}

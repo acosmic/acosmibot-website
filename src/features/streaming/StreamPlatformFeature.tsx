@@ -1,4 +1,4 @@
-import { TemplateField } from '@/features/setup/TemplateField';
+import { TemplateField, TemplateInput, TemplateText } from '@/features/setup/TemplateField';
 import { SavedChannel, SavedSettings, SavedState } from '@/features/setup/SavedSettings';
 import './streamOverview.css';
 import { EditStep, Guide, step, toggle, RoleNames, useDestination } from '@/features/setup/Guide';
@@ -95,6 +95,7 @@ const streamerProfileQueryKey = (platform: Platform, username: string) =>
 
 // The roster comes after delivery. Individual steps follow the default message.
 const FIRST_CREATOR_STEP = 4;
+const STREAM_VARIABLES = ['{username}', '{link}', '{title}'];
 
 function Mentions({ creator }: { creator: Streamer }) {
   const ids = creator.mention_role_ids ?? [];
@@ -410,7 +411,7 @@ export const StreamPlatformFeature: React.FC<StreamPlatformFeatureProps> = ({ pl
             )}
             <SavedSettings items={[
               ['Channel', <SavedChannel id={saved.announcement_channel_id} />],
-              ['Default message', saved.announcement_message || 'Standard announcement'],
+              ['Default message', <TemplateText variables={STREAM_VARIABLES} value={saved.announcement_message || 'Standard announcement'} />],
               ['Past broadcasts', saved.vod_settings.enabled],
             ]} />
             {!!saved.tracked_streamers.length && (
@@ -425,7 +426,7 @@ export const StreamPlatformFeature: React.FC<StreamPlatformFeatureProps> = ({ pl
                       </div>
                       <div className="creator-identity">
                         <strong>{creator.username}</strong>
-                        <small><Mentions creator={creator} /> · {creator.custom_message || 'Default message'}
+                        <small><Mentions creator={creator} /> · <TemplateText variables={STREAM_VARIABLES} value={creator.custom_message || 'Default message'} />
                           {creator.skip_vod_check && ' · Skip VODs'}</small>
                       </div>
                       <SavedState on={creator.enabled}>
@@ -455,7 +456,7 @@ export const StreamPlatformFeature: React.FC<StreamPlatformFeatureProps> = ({ pl
                 .filter((s) => s.enabled)
                 .map((s) => (
                   <div key={s.username}>
-                    {s.username} · {s.custom_message || form.announcement_message || 'Going live on ' + meta.title}
+                    {s.username} · <TemplateText variables={STREAM_VARIABLES} value={s.custom_message || form.announcement_message || 'Going live on ' + meta.title} />
                   </div>
                 ))
             : 'Delivery paused'
@@ -585,14 +586,14 @@ export const StreamPlatformFeature: React.FC<StreamPlatformFeatureProps> = ({ pl
           step(
             'What should the announcement say?',
             'Set a default message. You can customize it for each creator next.',
-            form.announcement_message || 'Default message',
+            <TemplateText variables={STREAM_VARIABLES} value={form.announcement_message || 'Default message'} />,
             <>
               {' '}
               <div>
                 <label className="form-label mb-2 d-block" htmlFor={`${platform}-default-message`}>
                   Default message
                 </label>
-                <TemplateField variables={['{username}', '{link}', '{title}']}
+                <TemplateField variables={STREAM_VARIABLES}
                   id={`${platform}-default-message`}
                   className="form-control"
                   rows={3}
@@ -613,7 +614,7 @@ export const StreamPlatformFeature: React.FC<StreamPlatformFeatureProps> = ({ pl
               'Check the account, mentions and any custom message for this creator.',
               <>
                 {selectedStreamer.username} · <Mentions creator={selectedStreamer} />
-                {selectedStreamer.custom_message && ' · ' + selectedStreamer.custom_message}
+                {selectedStreamer.custom_message && <TemplateText variables={STREAM_VARIABLES} value={' · ' + selectedStreamer.custom_message} />}
               </>,
               <div className="stream-editor-body">
                 <div className="mb-4">
@@ -697,7 +698,7 @@ export const StreamPlatformFeature: React.FC<StreamPlatformFeatureProps> = ({ pl
                     <label className="form-label mb-2 d-block" htmlFor={`${platform}-custom-message`}>
                       Custom message (optional)
                     </label>
-                    <TemplateField variables={['{username}', '{link}', '{title}']}
+                    <TemplateField variables={STREAM_VARIABLES}
                       id={`${platform}-custom-message`}
                       className="form-control"
                       rows={3}
@@ -773,9 +774,8 @@ export const StreamPlatformFeature: React.FC<StreamPlatformFeatureProps> = ({ pl
                     <label className="form-label mb-2 d-block" htmlFor={`vodSuffix-${platform}`}>
                       VOD link text
                     </label>
-                    <input
+                    <TemplateInput variables={['{vod_url}']}
                       id={`vodSuffix-${platform}`}
-                      type="text"
                       className="form-control"
                       value={form.vod_settings.vod_message_suffix || ''}
                       onChange={(event) =>
