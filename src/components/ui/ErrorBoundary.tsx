@@ -1,5 +1,7 @@
 import React, { Component, ErrorInfo, ReactNode } from 'react';
 
+import { reportSettingsError } from '@/lib/settingsDiagnostics';
+
 interface Props {
   children?: ReactNode;
 }
@@ -19,6 +21,7 @@ export class ErrorBoundary extends Component<Props, State> {
   }
 
   public componentDidCatch(error: Error, errorInfo: ErrorInfo) {
+    reportSettingsError('render', error);
     console.error('Uncaught error:', error, errorInfo);
   }
 

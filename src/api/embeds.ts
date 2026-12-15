@@ -1,3 +1,4 @@
+import { settingsFetch } from '@/lib/settingsDiagnostics';
 import type { SavedFeatureStats } from '@/components/ui/SavedFeaturePlan';
 import { api } from './client';
 import type { EmbedConfig, EmbedButton } from '@/components/ui/DiscordEmbedPreview';
@@ -73,12 +74,12 @@ export const embedsApi = {
     formData.append('image', file);
     formData.append('image_type', imageType);
 
-    const response = await fetch(`${apiBase}/api/guilds/${guildId}/embeds/upload-image`, {
+    const path = `/api/guilds/${guildId}/embeds/upload-image`;
+    const { response, body: data } = await settingsFetch(path, apiBase + path, {
       method: 'POST',
       credentials: 'include',
       body: formData,
     });
-    const data = await response.json().catch(() => ({}));
     if (!response.ok || !data.success) {
       throw new Error(data.message || data.error || 'Failed to upload image');
     }

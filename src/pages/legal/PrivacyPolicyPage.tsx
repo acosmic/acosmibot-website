@@ -8,7 +8,7 @@ export const PrivacyPolicyPage: React.FC = () => (
     kind="privacy"
     title="Privacy Policy"
     subtitle="Your privacy is important to us. Learn how we collect and protect your data."
-    lastUpdated="November 11, 2026"
+    lastUpdated="December 15, 2026"
   >
     <LegalSection title="1. Introduction">
       <p>This Privacy Policy explains how Acosmibot collects, uses, stores, and protects your personal information when you use our Discord bot and related services.</p>
@@ -104,6 +104,7 @@ export const PrivacyPolicyPage: React.FC = () => (
       <p>We do not send authentication credentials, Discord IDs, server IDs, usernames, form contents, configuration values, or user-entered text to Google Analytics. Analytics is disabled unless you choose to allow it.</p>
 
       <LegalSubheading>2.9 Error and Reliability Diagnostics</LegalSubheading>
+      <p>When you manage settings, we log the feature, the names of settings being changed, the operation, timing, outcome and a request reference. The website can also report setup steps, validation problems and browser error categories to our API. These diagnostics exclude your setting values, typed messages and uploaded files. We use them to investigate failed or delayed changes.</p>
       <p>We collect limited technical diagnostics when the bot or API fails. Ordinary runtime logs may include the service and release, an error category and code, exception type, stack-frame file and function names, operating-system/runtime context, timing, and database-pool health counts. Request bodies, headers, cookies, prompts, generated output, search queries, URLs, client IP addresses, and local variables remain excluded from those logs. Separately, an AI trace may retain encrypted prompt, response, tool, screened-output, and provider-error content for owner-only diagnosis for up to 14 days. Local error and critical records may include the Discord user, server, channel, or message ID directly related to a failure so an authorized operator can provide support; routine local records use keyed pseudonyms instead. Raw Discord identifiers and AI trace content are never sent to Sentry.</p>
     </LegalSection>
 

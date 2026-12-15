@@ -8,6 +8,7 @@ import { RoleName } from '@/components/ui/RoleName';
 import { ChannelSelect } from '@/components/ui/ChannelSelect';
 import type { Review } from '@/hooks/formChanges';
 import { Changes } from './Changes';
+import { reportSetupIssue } from '@/lib/settingsDiagnostics';
 import './setup.css';
 
 export function step(title: string, hint: string, answer: ReactNode, field: ReactNode, issue?: string) {
@@ -259,6 +260,7 @@ export function Guide({
     );
     // Form controls live in a dialog, so a native form submit never runs.
     if (item.issue || problem) {
+      reportSetupIssue('validation', problem ? 'invalid_field' : 'requirement', position + 1);
       setAttempted(true);
       setFieldError(problem && 'validationMessage' in problem ? String(problem.validationMessage) : '');
       const target = problem ?? area?.querySelector<HTMLElement>('[required], [aria-required="true"]');
@@ -268,6 +270,10 @@ export function Guide({
       control?.focus({ preventScroll: true });
       (control ?? target ?? area?.querySelector('.guide-requirement'))?.scrollIntoView({ block: 'nearest' });
       return;
+    }
+    if ((returnToReview || position === steps.length - 1) && blocked && !pending) {
+      if (conflicts) reportSetupIssue('conflict', 'stale', 0);
+      else reportSetupIssue('validation', 'requirement', invalid ? steps.indexOf(invalid) + 1 : 0);
     }
     if (library && position === steps.length - 1) void submit(onApply);
     else go(returnToReview ? steps.length : position + 1);
@@ -296,13 +302,18 @@ export function Guide({
     try {
       const result = await fn();
       if (result === false) {
+        reportSetupIssue(fn === onDraft ? 'draft' : 'save', 'rejected', 0);
         setFailure('Could not save. Check your settings and try again.');
         return;
       }
       setSaved(!library);
       close(true);
     } catch (error) {
-      setFailure(error instanceof Error ? error.message : 'Could not save. Your edits are still here.');
+      const reference = error instanceof Error && 'requestId' in error && typeof error.requestId === 'string'
+        && /^[a-f0-9]{32}$/.test(error.requestId) ? error.requestId : undefined;
+      if (!reference) reportSetupIssue(fn === onDraft ? 'draft' : 'save', 'exception', 0);
+      const message = error instanceof Error ? error.message : 'Could not save. Your edits are still here.';
+      setFailure(reference ? message + ' Reference ' + reference.slice(0, 12) : message);
     } finally {
       setSubmitting(false);
     }
@@ -347,6 +358,7 @@ export function Guide({
       )}
       <dialog
         ref={dialog}
+        data-setup-step={item ? position + 1 : 0}
         className={'setup-guide' + (wide ? ' setup-guide--wide' : '')}
         aria-labelledby={label}
         onCancel={(event) => {

@@ -3,6 +3,8 @@ import { RefreshCw, TriangleAlert } from 'lucide-react';
 import { CenteredMessage } from './CenteredMessage';
 import { isChunkLoadError } from '../../lib/versionSkew';
 
+import { reportSettingsError } from '@/lib/settingsDiagnostics';
+
 interface Props {
   children?: ReactNode;
 }
@@ -21,6 +23,7 @@ export class RouteErrorBoundary extends Component<Props, State> {
   }
 
   public componentDidCatch(error: Error, errorInfo: ErrorInfo) {
+    reportSettingsError(isChunkLoadError(error) ? 'chunk' : 'render', error);
     console.error('Route failed to render:', error, errorInfo);
   }
 
