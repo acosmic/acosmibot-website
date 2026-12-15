@@ -70,7 +70,7 @@ interface LogEntry {
   path: string;
 }
 
-type LogSource = 'bot' | 'api';
+type LogSource = 'bot' | 'api' | 'settings';
 type LogLevel = 'DEBUG' | 'INFO' | 'WARNING' | 'ERROR' | 'CRITICAL';
 
 function formatUptime(seconds: number): string {
@@ -216,10 +216,11 @@ export const BotStatsTab: React.FC = () => {
   const fetchAll = useCallback(async () => {
     try {
       const params = new URLSearchParams({
-        source: logSource,
+        source: logSource === 'settings' ? 'api' : logSource,
         level: logLevel,
         limit: String(logLimit),
       });
+      if (logSource === 'settings') params.set('scope', 'settings');
       if (debouncedSearch) params.set('search', debouncedSearch);
 
       const [statsRes, logsRes] = await Promise.all([
@@ -347,6 +348,7 @@ export const BotStatsTab: React.FC = () => {
         >
           <option value="bot">Bot</option>
           <option value="api">API</option>
+          <option value="settings">Settings · Website and API</option>
         </select>
         <select
           aria-label="Minimum runtime log level"
@@ -375,7 +377,9 @@ export const BotStatsTab: React.FC = () => {
         </span>
       </div>
       <p className="admin-log-scope-note">
-        Local journal · raw Discord IDs appear only on error and critical records; Sentry remains pseudonymized.
+        {logSource === 'settings'
+          ? 'Search by feature, server ID or error reference. Choose INFO+ for successful saves and validation. Step 0 is the final review.'
+          : 'Local journal · raw Discord IDs appear only on error and critical records. Sentry remains pseudonymized.'}
       </p>
 
       {logsError ? (

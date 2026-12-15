@@ -1,3 +1,4 @@
+import { observeSettingsRequest, settingsFetch } from '@/lib/settingsDiagnostics';
 import { resolveAnalyticsPage, trackEvent } from '@/lib/analytics';
 import { clearExpiredSession } from '@/lib/auth';
 
@@ -9,17 +10,20 @@ export class ApiError extends Error {
   status: number;
   body: Record<string, unknown>;
 
-  constructor(message: string, status: number, body: Record<string, unknown>) {
+  readonly requestId?: string;
+
+  constructor(message: string, status: number, body: Record<string, unknown>, reference?: string | null) {
     super(message);
     this.status = status;
     this.body = body;
+    if (reference && /^[a-f0-9]{32}$/.test(reference)) this.requestId = reference;
   }
 }
 
 async function apiFetch<T>(path: string, options?: RequestInit): Promise<T> {
   const url = path.startsWith('http') ? path : `${getApiBase()}${path}`;
 
-  const response = await fetch(url, {
+  const { response, body, reference } = await settingsFetch(path, url, {
     ...options,
     credentials: 'include',
     headers: {
@@ -32,18 +36,16 @@ async function apiFetch<T>(path: string, options?: RequestInit): Promise<T> {
 
   if (!response.ok) {
     if (response.status === 401) clearExpiredSession();
-    const body = await response.json().catch(() => ({}));
     if (trackedFeature) trackEvent('config_save', { feature: trackedFeature, outcome: 'error' });
     // The API is inconsistent about the field name: most endpoints return the
     // human-readable reason under `error`, some under `message`. Prefer whichever
     // is present so callers (and users) see the real reason, not "API error 400".
-    const reason = body.error ?? body.message;
-    throw new ApiError(reason ?? `API error ${response.status}`, response.status, body && typeof body === 'object' ? body : {});
+    const reason = body?.error ?? body?.message;
+    throw new ApiError(reason ?? `API error ${response.status}`, response.status, body && typeof body === 'object' ? body : {}, reference);
   }
 
-  const body = await response.json() as T;
-  if (trackedFeature) trackEvent('config_save', { feature: trackedFeature, outcome: 'success' });
-  return body;
+  if (trackedFeature) trackEvent('config_save', { feature: trackedFeature, outcome: body?.success === false ? 'error' : 'success' });
+  return body as T;
 }
 
 function configFeatureForRequest(path: string, method = 'GET'): string | null {
@@ -78,6 +80,7 @@ export interface UploadOptions {
 function apiUpload<T>(path: string, form: FormData, options: UploadOptions = {}): Promise<T> {
   const url = path.startsWith('http') ? path : `${getApiBase()}${path}`;
   return new Promise<T>((resolve, reject) => {
+    const observer = observeSettingsRequest(path, 'POST', true);
     const xhr = new XMLHttpRequest();
     xhr.open('POST', url);
     xhr.withCredentials = true;
@@ -86,23 +89,34 @@ function apiUpload<T>(path: string, form: FormData, options: UploadOptions = {})
       if (event.lengthComputable && event.total > 0) options.onProgress?.(Math.min(1, event.loaded / event.total));
     };
     xhr.onload = () => {
+      const reference = xhr.getResponseHeader('X-Request-ID');
       let body: Record<string, unknown> = {};
+      let invalid = false;
       try {
         const parsed = JSON.parse(xhr.responseText || '{}');
         if (parsed && typeof parsed === 'object') body = parsed;
       } catch {
-        /* not JSON: a proxy page, for example */
+        invalid = true;
       }
-      if (xhr.status >= 200 && xhr.status < 300) {
+      observer.result(xhr.status, reference, body, invalid);
+      if (xhr.status >= 200 && xhr.status < 300 && !invalid) {
         options.onProgress?.(1);
         resolve(body as T);
         return;
       }
       if (xhr.status === 401) clearExpiredSession();
       const reason = body.error ?? body.message;
-      reject(new ApiError(typeof reason === 'string' ? reason : `API error ${xhr.status}`, xhr.status, body));
+      reject(new ApiError(typeof reason === 'string' ? reason : `API error ${xhr.status}`, xhr.status, body, reference));
     };
-    xhr.onerror = () => reject(new TypeError('Failed to fetch'));
+    xhr.onerror = () => {
+      observer.network();
+      reject(new TypeError('Failed to fetch'));
+    };
+    xhr.ontimeout = () => {
+      const error = new DOMException('The upload timed out.', 'TimeoutError');
+      observer.network(error);
+      reject(error);
+    };
     xhr.onabort = () => reject(new DOMException('The upload was cancelled.', 'AbortError'));
     if (options.signal) {
       if (options.signal.aborted) {

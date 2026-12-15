@@ -1,3 +1,4 @@
+import { settingsFetch } from '@/lib/settingsDiagnostics';
 import { clearExpiredSession } from '@/lib/auth';
 const apiBase = (): string => window.AppConfig?.apiBaseUrl ?? 'https://api.acosmibot.com';
 
@@ -49,25 +50,25 @@ export interface ApplyResult {
 
 /** Keeps the API's machine-readable `code` (e.g. `tier_required`). */
 export class ServerImagesError extends Error {
-  constructor(message: string, readonly status: number, readonly code?: string) {
+  constructor(message: string, readonly status: number, readonly code?: string, readonly requestId?: string) {
     super(message);
   }
 }
 
 export async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const isForm = init?.body instanceof FormData;
-  const response = await fetch(`${apiBase()}${path}`, {
+  const { response, body, reference } = await settingsFetch(path, `${apiBase()}${path}`, {
     ...init,
     credentials: 'include',
     headers: isForm ? init?.headers : { 'Content-Type': 'application/json', ...init?.headers },
   });
-  const body = await response.json().catch(() => ({}));
   if (!response.ok || body.success === false) {
     if (response.status === 401) clearExpiredSession();
     throw new ServerImagesError(
       body.message ?? body.error ?? `API error ${response.status}`,
       response.status,
       body.code,
+      reference ?? undefined,
     );
   }
   return body as T;

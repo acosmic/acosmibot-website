@@ -1,4 +1,6 @@
 import React from 'react';
+import { getApiBase } from './api/client';
+import { installSettingsDiagnostics } from './lib/settingsDiagnostics';
 import ReactDOM from 'react-dom/client';
 import { createBrowserRouter, RouterProvider } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -12,6 +14,7 @@ import './styles/seo-prerender.css';
 import { installPreloadErrorHandler } from './lib/versionSkew';
 import { NavigationGuard } from './components/NavigationGuard';
 
+installSettingsDiagnostics(getApiBase);
 installPreloadErrorHandler();
 
 const queryClient = new QueryClient();
