@@ -43,6 +43,7 @@ function TemplateEditor({ variables, value, children }: TemplateProps & { childr
         height: field.clientHeight + 'px',
         fontFamily: style.fontFamily, fontWeight: style.fontWeight, fontSize: style.fontSize,
         letterSpacing: style.letterSpacing, textAlign: style.textAlign, tabSize: style.tabSize,
+        textTransform: style.textTransform, wordSpacing: style.wordSpacing,
         padding: multiline ? style.padding : '0',
         lineHeight: multiline ? style.lineHeight : field.clientHeight + 'px',
         whiteSpace: multiline ? 'pre-wrap' : 'pre',
