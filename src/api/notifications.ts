@@ -31,6 +31,23 @@ export interface NotificationList {
   unread_count: number;
 }
 
+export interface RepairChoice {
+  id: string;
+  name: string;
+  category?: string | null;
+  color?: number;
+}
+
+export interface Repair {
+  kind: 'role' | 'channel';
+  setting: string;
+  server: string;
+  current: string;
+  reason: string;
+  choices: RepairChoice[];
+  version: string;
+}
+
 export interface ClaimResult {
   success: boolean;
   reward: NotificationReward;
@@ -39,6 +56,15 @@ export interface ClaimResult {
 }
 
 export const notificationsApi = {
+  review: (id: number) =>
+    api.fetch<Repair | { resolved: true }>(`/api/notifications/${id}/repair`, { cache: 'no-store' }),
+
+  repair: (id: number, version: string, choice: string) =>
+    api.fetch<{ saved: true; message: string; guild_id: string }>(`/api/notifications/${id}/repair`, {
+      method: 'POST',
+      body: JSON.stringify({ version, choice, confirm: true }),
+    }),
+
   /** Newest-first list + the unread count for the bell badge. */
   list: (status: 'active' | 'dismissed' = 'active'): Promise<NotificationList> =>
     api.fetch<NotificationList>(`/api/notifications?status=${status}`),

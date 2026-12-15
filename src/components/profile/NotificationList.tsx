@@ -4,6 +4,8 @@ import { Check, ChevronDown, Gift, History, Trophy, X } from 'lucide-react';
 import { InlineIcon } from '@/components/ui/InlineIcon';
 import { notificationsApi, type AppNotification } from '@/api/notifications';
 import './DailyReward.css';
+import { ServerRepair } from './ServerRepair';
+import { useAuthStore } from '@/store/auth';
 
 /**
  * Owner-only notifications feed shown on the profile (the bell links here via
@@ -12,15 +14,18 @@ import './DailyReward.css';
  */
 export const NotificationList: React.FC = () => {
   const queryClient = useQueryClient();
+  const userId = useAuthStore((s) => s.user?.id);
+  const [receipt, setReceipt] = useState('');
   const query = useQuery({
-    queryKey: ['notifications', 'active'],
+    queryKey: ['notifications', 'active', userId],
     queryFn: () => notificationsApi.list(),
+    refetchInterval: 60_000,
   });
 
   const [justClaimed, setJustClaimed] = useState<number | null>(null);
   const [showHistory, setShowHistory] = useState(false);
   const historyQuery = useQuery({
-    queryKey: ['notifications', 'dismissed'],
+    queryKey: ['notifications', 'dismissed', userId],
     queryFn: () => notificationsApi.list('dismissed'),
     enabled: showHistory,
   });
@@ -31,14 +36,19 @@ export const NotificationList: React.FC = () => {
   };
 
   // Mark everything read once the panel is viewed (clears the bell badge).
-  const seenRef = React.useRef(false);
+  const seenRef = React.useRef<string>();
   useEffect(() => {
-    if (seenRef.current) return;
-    if (query.data && query.data.unread_count > 0) {
-      seenRef.current = true;
+    if (query.data && window.location.hash === '#notifications' && seenRef.current === undefined) {
+      document.getElementById('notifications')?.scrollIntoView({ block: 'start' });
+    }
+    if (!query.data) return;
+    const key = query.data.notifications.filter(item => !item.is_read).map(item => item.id).join(',');
+    if (seenRef.current === key) return;
+    seenRef.current = key;
+    if (query.data.unread_count > 0) {
       notificationsApi.markAllRead().then(() => {
         queryClient.invalidateQueries({ queryKey: ['notifications', 'unread'] });
-      }).catch(() => {});
+      }).catch(() => { seenRef.current = undefined; });
     }
   }, [query.data, queryClient]);
 
@@ -52,9 +62,17 @@ export const NotificationList: React.FC = () => {
     onSuccess: () => invalidate(),
   });
 
-  const items = query.data?.notifications ?? [];
+  const items = [...(query.data?.notifications ?? [])].sort((a, b) =>
+    Number(b.type === 'server_fix') - Number(a.type === 'server_fix'));
   const historyItems = historyQuery.data?.notifications ?? [];
   const hasClaimable = items.some((notification) => notification.is_claimable);
+  const done = (message: string, guildId?: string) => {
+    setReceipt(message);
+    invalidate();
+    if (guildId) {
+      void queryClient.invalidateQueries({ predicate: q => q.queryKey.includes(guildId) });
+    }
+  };
 
   if (query.isLoading) return null;
   if (query.isError) {
@@ -101,9 +119,12 @@ export const NotificationList: React.FC = () => {
           You have rewards to claim <InlineIcon icon={Gift} color="#ffd700" />
         </p>
       )}
+      {receipt && <div role="status" className="server-fix-receipt"><Check size={18} />{receipt}</div>}
       {items.length ? (
         <div style={{ display: 'grid', gap: 10 }}>
-          {items.map((n) => (
+          {items.map((n) => n.type === 'server_fix' ? (
+            <ServerRepair key={n.id} notice={n} done={done} />
+          ) : (
             <NotificationRow
               key={n.id}
               n={n}
@@ -128,7 +149,9 @@ export const NotificationList: React.FC = () => {
             <p style={{ color: 'var(--text-muted)', fontSize: 14, margin: 0 }}>Loading…</p>
           ) : historyItems.length ? (
             <div style={{ display: 'grid', gap: 10 }}>
-              {historyItems.map((n) => (
+              {historyItems.map((n) => n.type === 'server_fix' ? (
+                <ServerRepair key={n.id} notice={n} done={done} />
+              ) : (
                 <NotificationRow
                   key={n.id}
                   n={n}
@@ -179,7 +202,7 @@ const NotificationRow: React.FC<{
         opacity: n.is_claimed && !claimed ? 0.7 : 1,
       }}
     >
-      {n.icon
+      {n.type === 'server_fix_closed' ? <Check size={22} /> : n.icon
         ? <span style={{ fontSize: 26, lineHeight: 1 }}>{n.icon}</span>
         : <Trophy size={26} color="#ffd700" />}
       <div style={{ minWidth: 0, flex: 1 }}>
