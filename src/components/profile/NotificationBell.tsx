@@ -10,9 +10,10 @@ import { useAuthStore } from '@/store/auth';
  */
 export const NotificationBell: React.FC<{ username: string | null; size?: number }> = ({ username, size = 20 }) => {
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
+  const userId = useAuthStore((s) => s.user?.id);
 
   const { data } = useQuery({
-    queryKey: ['notifications', 'unread'],
+    queryKey: ['notifications', 'unread', userId],
     queryFn: () => notificationsApi.unreadCount(),
     enabled: isAuthenticated,
     refetchInterval: 60_000,
@@ -20,7 +21,7 @@ export const NotificationBell: React.FC<{ username: string | null; size?: number
   });
 
   const count = data?.unread_count ?? 0;
-  const href = username ? `/u/${username}#notifications` : '/me';
+  const href = username || userId ? `/u/${encodeURIComponent(username || userId || '')}#notifications` : '/me';
 
   return (
     <a
