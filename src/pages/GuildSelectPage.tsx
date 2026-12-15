@@ -6,7 +6,8 @@
  * FORM: Sixth-ranked constellation catalog structure; established world; seed 244f3f11.
  */
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { setupUrl, taskFrom, taskTitle } from '@/features/setup/tasks';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { ArrowRight, Crown, Plus, RefreshCw, Search, ShieldCheck, Users } from 'lucide-react';
 import { useGuildStore } from '@/store/guild';
 import { guildApi } from '@/api/guilds';
@@ -30,6 +31,8 @@ const accessLabel = (guild: Guild) =>
 
 export const GuildSelectPage: React.FC = () => {
   const navigate = useNavigate();
+  const [params] = useSearchParams();
+  const task = taskFrom(params.get('task'));
   const { guilds, setGuilds, setSelectedGuildId } = useGuildStore();
   const [loadState, setLoadState] = useState<LoadState>('loading');
   const [query, setQuery] = useState('');
@@ -74,7 +77,7 @@ export const GuildSelectPage: React.FC = () => {
     });
     if (canManageGuild(guild)) {
       setSelectedGuildId(guild.id);
-      navigate(`/server/${guild.id}/overview`);
+      navigate(setupUrl(guild.id, task));
       return;
     }
     navigate(`/server/${guild.id}`);
@@ -94,10 +97,11 @@ export const GuildSelectPage: React.FC = () => {
         <section className="servers-hero">
           <div className="servers-hero__copy">
             <p className="servers-kicker">Community constellation</p>
-            <h1>Your servers, aligned by access.</h1>
+            <h1>{loadState === 'ready' && totalMember > 0 && !totalManageable ? 'Your communities' : task ? taskTitle(task) : 'Choose a server'}</h1>
             <p>
-              Open configuration where you manage the community, or visit its
-              member station to follow activity, standings, and shared AI fuel.
+                {loadState === 'ready' && totalMember > 0 && !totalManageable
+                ? 'Only server owners and administrators can set up the bot. Open a community to see your progress.'
+                : 'Choose a server you manage to continue setup. Member access lets you see your progress and community activity.'}
             </p>
           </div>
 
@@ -269,7 +273,7 @@ const ServerCard: React.FC<{ guild: Guild; onOpen: () => void }> = ({ guild, onO
             <strong>{guild.name}</strong>
             <small>{guild.member_count?.toLocaleString() ?? '—'} members</small>
             <span className="server-node__action">
-              {manageable ? 'Manage server' : 'Open server'} <ArrowRight aria-hidden="true" />
+              {manageable ? 'Manage server' : 'View my progress'} <ArrowRight aria-hidden="true" />
             </span>
           </span>
         </span>

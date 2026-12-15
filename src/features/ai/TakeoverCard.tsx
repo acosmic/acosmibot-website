@@ -12,6 +12,7 @@ import {
   takeoverChoices,
   takeoverErrors,
 } from './takeover';
+import { upgradePath } from '@/lib/plans';
 
 interface TakeoverCardProps {
   form: AiConfig;
@@ -38,7 +39,7 @@ export const TakeoverCard: React.FC<TakeoverCardProps> = ({ form, setForm, chose
     <div className="takeover-card__fields">
       <label>
         <span>Price (Acosmicoins)</span>
-        <NumberInput
+        <NumberInput required
           className="form-control"
           min={TAKEOVER_PRICE_MIN}
           max={TAKEOVER_PRICE_MAX}
@@ -51,7 +52,7 @@ export const TakeoverCard: React.FC<TakeoverCardProps> = ({ form, setForm, chose
       </label>
       <label>
         <span>Minutes ({TAKEOVER_DURATION_MIN}–{TAKEOVER_DURATION_MAX.toLocaleString('en-US')})</span>
-        <NumberInput
+        <NumberInput required
           className="form-control"
           min={TAKEOVER_DURATION_MIN}
           max={TAKEOVER_DURATION_MAX}
@@ -74,7 +75,7 @@ export const TakeoverCard: React.FC<TakeoverCardProps> = ({ form, setForm, chose
         </div>
         {enabled && fields}
         {locked ? (
-          <Link to={`/pricing?guild=${guildId}`} className="btn primary">Unlock with Pro</Link>
+          <Link to={upgradePath(guildId)} className="btn primary">Unlock with Pro</Link>
         ) : (
           <label className="takeover-card__switch">
             <span className="form-check form-switch mb-0">
@@ -112,10 +113,8 @@ export const TakeoverCard: React.FC<TakeoverCardProps> = ({ form, setForm, chose
           )}
 
           <p className="takeover-card__explain">
-            On for this server: any member can run <code>/ai personality</code> in Discord and pay{' '}
-            {coins(form.takeover_price_acosmicoins)} Acosmicoins so everyone hears the personality they pick for{' '}
-            {form.takeover_duration_minutes} minutes, then {chosenName} comes back (one at a time). Turn it off with the
-            switch above, or end one early from the strip at the top of the page, with no refund.
+            Members pay {coins(form.takeover_price_acosmicoins)} Acosmicoins with <code>/ai personality</code>.
+            After {form.takeover_duration_minutes} minutes, {chosenName} returns. Ending early gives no refund.
           </p>
 
           <details className="personality-details takeover-card__choices">

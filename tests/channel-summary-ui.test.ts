@@ -11,7 +11,7 @@ const pricing = await readFile(new URL('../src/pages/PremiumPage.tsx', import.me
 test('channel summary is present in the website AI catalog and limit contracts', () => {
   assert.match(toolConfig, /'channel_summary'/);
   assert.match(toolConfig, /label: 'Channel Summaries'/);
-  assert.match(toolConfig, /bounded recent history from the current Discord channel within the monthly summary allowance/);
+  assert.match(toolConfig, /recent messages in this channel within your monthly summary limit/);
   assert.match(toolConfig, /BASIC_AI_TOOLS[\s\S]*'channel_summary'/);
   assert.match(adminApi, /channel_summary_monthly_limit\??: number;/);
   assert.match(subscriptionsApi, /channel_summary_monthly_limit\?: number;/g);

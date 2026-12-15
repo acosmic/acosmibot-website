@@ -13,15 +13,16 @@ export function useStreamPlatformConfig(guildId: string, platform: Platform) {
 
   const mutation = useMutation({
     mutationFn: (data: UpdateStreamPlatformConfigRequest) =>
-      streamingApi.updateConfig(guildId, platform, data),
-    onSuccess: (updated) => {
-      queryClient.setQueryData(['streaming', platform, guildId], updated);
-    },
+      streamingApi.updateConfig(guildId, platform, data, query.data?.sectionVersion),
+    onSettled: () => Promise.all([
+      queryClient.invalidateQueries({ queryKey: ['streaming', platform, guildId] }),
+      queryClient.invalidateQueries({ queryKey: ['guild', guildId, 'config-hybrid'] }),
+    ]),
   });
 
   return {
     ...query,
-    save: mutation.mutate,
+    save: mutation.mutateAsync,
     isSaving: mutation.isPending,
     saveError: mutation.error as Error | null,
   };

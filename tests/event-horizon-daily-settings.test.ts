@@ -27,9 +27,10 @@ test('Event Horizon results settings save with the Games page but outside its ma
   const hook = await read('../src/features/games/useGamesConfig.ts');
   assert.match(hook, /event_horizon: cfg\.event_horizon,/);
   assert.match(page, /validateEventHorizon\(form\.event_horizon\)/);
-  // The dimmed master-switch wrapper closes before the Event Horizon section opens.
-  assert.ok(page.indexOf('title="Keno"') < page.indexOf('title="Event Horizon"'));
-  assert.ok(page.lastIndexOf("pointerEvents: masterOff") < page.indexOf('title="Event Horizon"'));
+  assert.match(page, /<EventHorizonSection\s+guildId=\{guildId!\}\s+value=\{form\.event_horizon\}/);
+  assert.match(page, /\.\.\.\(resultsRequested \? \[results\] : \[\]\)/);
+  assert.match(page, /\.\.\.\(!resultsRequested \? \[results\] : \[\]\)/);
+  assert.doesNotMatch(page, /masterOff|form\.enabled\s*&&\s*<EventHorizonSection/);
 });
 
 test('Daily results default on and need no channel (the launch channel is the fallback)', async () => {

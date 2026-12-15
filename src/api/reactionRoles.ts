@@ -102,5 +102,5 @@ export const reactionRolesApi = {
     }),
 
   duplicate: (guildId: string, rrId: number) =>
-    api.fetch<{ success: boolean }>(`/api/guilds/${guildId}/reaction-roles/${rrId}/duplicate`, { method: 'POST' }),
+    api.fetch<{ success: boolean; data: ReactionRole }>(`/api/guilds/${guildId}/reaction-roles/${rrId}/duplicate`, { method: 'POST' }),
 };

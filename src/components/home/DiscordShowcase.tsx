@@ -233,7 +233,7 @@ function useShowcaseRow(): ShowcaseRowState {
       stage.removeEventListener('pointermove', onMove);
       stage.removeEventListener('pointerleave', onLeave);
     };
-  }, []);
+  }, [stageRef]);
 
   return { copyRef: copy.ref, copyReveal: copy.reveal, stageRef, stageReveal: stageReveal.reveal, inView: stageReveal.inView };
 }

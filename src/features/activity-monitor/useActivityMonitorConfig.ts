@@ -1,12 +1,8 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { activityMonitorApi, type ActivityMonitorConfig } from '@/api/activityMonitor';
 
-const FALLBACK: ActivityMonitorConfig = { enabled: false, check_interval: 60, rules: [] };
 
-/**
- * Activity-monitor config with auto-save semantics (the legacy page saved on
- * every toggle/rule change rather than using a SaveBar).
- */
+/** Save the full set of rules after review. */
 export function useActivityMonitorConfig(guildId: string) {
   const queryClient = useQueryClient();
   const queryKey = ['guild', guildId, 'activity-monitor'];
@@ -23,7 +19,7 @@ export function useActivityMonitorConfig(guildId: string) {
   });
 
   return {
-    config: query.data ?? (query.isError ? FALLBACK : undefined),
+    config: query.data,
     isLoading: query.isLoading,
     save: mutation.mutateAsync,
     isSaving: mutation.isPending,

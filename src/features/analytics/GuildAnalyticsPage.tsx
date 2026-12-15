@@ -1,3 +1,5 @@
+import { SavedChannel, SavedSettings } from '@/features/setup/SavedSettings';
+import { Guide, step, toggle, useDestination } from '@/features/setup/Guide';
 /**
  * THESIS: Analytics is a weekly operating brief, not a wall of disconnected rankings.
  * OWN-WORLD: One graphite ledger, cyan range controls, ranked signal rows, and literal health states.
@@ -5,6 +7,8 @@
  * FIRST VIEWPORT: Plus entitlement and range sit above a configurable recap workflow, followed by one activity pulse.
  * FORM: Local extension of the established Server Control Matrix; operational ledger composition.
  */
+import { recapSelection } from '@/features/setup/tasks';
+import { useSearchParams } from 'react-router-dom';
 import React, { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
@@ -25,19 +29,14 @@ import {
 } from 'lucide-react';
 import { analyticsApi } from '@/api/analytics';
 import type { TopReaction } from '@/api/profile';
-import {
-  ChannelSelect,
-  FeatureToggle,
-  LoadingSpinner,
-  SaveBar,
-  TimezoneSelect,
-} from '@/components/ui';
+import { LoadingSpinner, TimezoneSelect } from '@/components/ui';
 import { detectBrowserTimezone } from '@/components/ui/TimezoneSelect';
 import { useDirtyState } from '@/hooks/useDirtyState';
 import { useGuildStore } from '@/store/guild';
 import { useRecapConfig, type RecapConfig } from './useRecapConfig';
 import { getGuildTier, hasGuildAnalyticsAccess } from './entitlement';
 import { MemberFlowChart } from './charts';
+import { upgradePath } from '@/lib/plans';
 
 const RANGE_OPTIONS = [7, 30, 90] as const;
 const WEEKDAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
@@ -143,6 +142,56 @@ const EmptySignal: React.FC<{ children: React.ReactNode }> = ({ children }) => (
   <p className="analytics-empty">{children}</p>
 );
 
+function SampleRecap({ guildId }: { guildId: string }) {
+  const [params] = useSearchParams();
+  const previous = recapSelection(params.get('sections'));
+  const [included, setIncluded] = useState<string[]>(
+    previous.length ? previous : ['commands', 'reactions', 'channels'],
+  );
+  const samples = [
+    'Most used command · /rank',
+    '328 reactions',
+    'Busiest channel · #game-night',
+    '12 new members',
+    '42 AI replies',
+    '17 link previews',
+  ];
+  return (
+    <div className="setup-box">
+      <strong>Try a sample recap</strong>
+      <p>Example data only. Choose the sections you’d like to read.</p>
+      {RECAP_SECTIONS.map(({ key, label }) => (
+        <label className="d-block py-2" key={key}>
+          <input
+            type="checkbox"
+            checked={included.includes(key)}
+            onChange={(e) =>
+              setIncluded(e.target.checked ? [...included, key] : included.filter((k) => k !== key))
+            }
+          />{' '}
+          {label}
+        </label>
+      ))}
+      <div className="guide-preview" aria-live="polite">
+        <small>Sample · #weekly</small>
+        {RECAP_SECTIONS.map(({ key }, i) => included.includes(key) && <div key={key}>{samples[i]}</div>)}
+        {!included.length && 'Choose at least one section above.'}
+      </div>
+      <Link
+        to={
+          upgradePath(guildId) +
+          '&task=analytics&sections=' +
+          RECAP_SECTIONS.filter((s) => included.includes(s.key))
+            .map((s) => s.key)
+            .join(',')
+        }
+      >
+        Compare plans with this selection
+      </Link>
+    </div>
+  );
+}
+
 const AnalyticsUpgrade: React.FC<{ guildId: string; tier: string }> = ({ guildId, tier }) => (
   <section className="analytics-upgrade" aria-labelledby="analytics-upgrade-title">
     <div className="analytics-upgrade__signal" aria-hidden="true">
@@ -153,21 +202,42 @@ const AnalyticsUpgrade: React.FC<{ guildId: string; tier: string }> = ({ guildId
       <div className="analytics-upgrade__heading">
         <div>
           <span className="analytics-upgrade__kicker">Community intelligence</span>
-          <h2 id="analytics-upgrade-title">Turn server activity into a weekly operating brief.</h2>
+          <h2 id="analytics-upgrade-title">See what members did this week.</h2>
         </div>
         <span className="analytics-upgrade__tier">{titleCase(tier)} plan</span>
       </div>
       <p>
-        Plus unlocks the full analytics workspace and scheduled Discord recaps. Aggregate history
-        continues collecting while access is paused, so an upgrade starts with real server context.
+        Plus unlocks the full analytics workspace and scheduled Discord recaps. Aggregate history continues
+        collecting while access is paused, so an upgrade starts with real server context.
       </p>
+      <SampleRecap guildId={guildId} />
       <ul className="analytics-upgrade__features" aria-label="Plus analytics features">
-        <li><CalendarDays aria-hidden="true" /><span><strong>7, 30, and 90-day views</strong> across activity and growth</span></li>
-        <li><Clock3 aria-hidden="true" /><span><strong>Local recap scheduling</strong> with day, time, and timezone controls</span></li>
-        <li><Link2 aria-hidden="true" /><span><strong>Better Social Embeds reporting</strong> by network and delivery health</span></li>
-        <li><ShieldCheck aria-hidden="true" /><span><strong>Privacy-safe AI counts</strong> without model, token, or spend telemetry</span></li>
+        <li>
+          <CalendarDays aria-hidden="true" />
+          <span>
+            <strong>7, 30, and 90-day views</strong> across activity and growth
+          </span>
+        </li>
+        <li>
+          <Clock3 aria-hidden="true" />
+          <span>
+            <strong>Local recap scheduling</strong> with day, time, and timezone controls
+          </span>
+        </li>
+        <li>
+          <Link2 aria-hidden="true" />
+          <span>
+            <strong>Better Social Embeds reporting</strong> by network and delivery health
+          </span>
+        </li>
+        <li>
+          <ShieldCheck aria-hidden="true" />
+          <span>
+            <strong>Privacy-safe AI counts</strong> without model, token, or spend telemetry
+          </span>
+        </li>
       </ul>
-      <Link to={`/pricing?guild=${guildId}`} className="btn primary">
+      <Link to={upgradePath(guildId) + '&task=analytics'} className="btn primary">
         View Plus plans <ArrowRight aria-hidden="true" />
       </Link>
     </div>
@@ -176,6 +246,9 @@ const AnalyticsUpgrade: React.FC<{ guildId: string; tier: string }> = ({ guildId
 
 export const GuildAnalyticsPage: React.FC = () => {
   const { guildId } = useParams<{ guildId: string }>();
+  const { destination, channelIssue } = useDestination(guildId!);
+  const [params] = useSearchParams();
+  const requested = recapSelection(params.get('sections'));
   const guild = useGuildStore((state) => state.guilds.find((item) => item.id === guildId));
   const tier = getGuildTier(guild);
   const hasAnalyticsAccess = hasGuildAnalyticsAccess(tier);
@@ -219,10 +292,10 @@ export const GuildAnalyticsPage: React.FC = () => {
     refetch: refetchRecap,
     save: saveRecap,
     isSaving,
-    saveError,
   } = useRecapConfig(guildId!, hasAnalyticsAccess);
   const {
     form: recapForm,
+    review,
     setForm: setRecapForm,
     isDirty: recapDirty,
     resetForm: resetRecapForm,
@@ -231,8 +304,9 @@ export const GuildAnalyticsPage: React.FC = () => {
   const topCommands = commands.data?.top_commands ?? [];
   const neverUsed = commands.data?.never_used ?? [];
   const topReactions = reactions.data?.top_reactions ?? [];
-  const aiByType = Object.entries(aiUsage.data?.stats_by_type ?? {})
-    .sort((left, right) => right[1].count - left[1].count);
+  const aiByType = Object.entries(aiUsage.data?.stats_by_type ?? {}).sort(
+    (left, right) => right[1].count - left[1].count,
+  );
   const aiTopUsers = aiUsage.data?.top_users ?? [];
   const channelList = channels.data?.channels ?? [];
   const memberTotals = memberFlow.data?.totals;
@@ -247,7 +321,12 @@ export const GuildAnalyticsPage: React.FC = () => {
   if (!guildId) return null;
 
   if (!guild || tier === null) {
-    return <div className="analytics-loading" role="status"><LoadingSpinner /><span>Loading server access…</span></div>;
+    return (
+      <div className="analytics-loading" role="status">
+        <LoadingSpinner />
+        <span>Loading server access…</span>
+      </div>
+    );
   }
 
   if (!hasAnalyticsAccess) {
@@ -262,10 +341,12 @@ export const GuildAnalyticsPage: React.FC = () => {
     );
   }
 
-  const isLoading = [commands, reactions, aiUsage, channels, memberFlow, betterEmbeds]
-    .some((query) => query.isLoading) || isRecapLoading;
-  const hasLoadError = [commands, reactions, aiUsage, channels, memberFlow, betterEmbeds]
-    .some((query) => query.isError) || Boolean(recapLoadError);
+  const isLoading =
+    [commands, reactions, aiUsage, channels, memberFlow, betterEmbeds].some((query) => query.isLoading) ||
+    isRecapLoading;
+  const hasLoadError =
+    [commands, reactions, aiUsage, channels, memberFlow, betterEmbeds].some((query) => query.isError) ||
+    Boolean(recapLoadError);
   const retryLoads = () => {
     commands.refetch();
     reactions.refetch();
@@ -275,14 +356,11 @@ export const GuildAnalyticsPage: React.FC = () => {
     betterEmbeds.refetch();
     refetchRecap();
   };
-  const selectedRecapSections = recapForm
-    ? Object.values(recapForm.sections).filter(Boolean).length
-    : 0;
-  const recapValidation = recapForm?.enabled && !recapForm.channel_id
-    ? 'Choose the Discord channel that should receive the recap.'
-    : recapForm?.enabled && selectedRecapSections === 0
-      ? 'Choose at least one section to include in the recap.'
-      : undefined;
+  const selectedRecapSections = recapForm ? Object.values(recapForm.sections).filter(Boolean).length : 0;
+  const recapValidation = recapForm?.enabled
+    ? (channelIssue(recapForm.channel_id) ??
+      (selectedRecapSections === 0 ? 'Choose at least one section to include in the recap.' : undefined))
+    : undefined;
 
   const setRecapSection = (key: keyof RecapConfig['sections'], enabled: boolean) => {
     if (!recapForm) return;
@@ -298,7 +376,9 @@ export const GuildAnalyticsPage: React.FC = () => {
     <div className="feature-page analytics-page">
       <div className="analytics-page-header">
         <div className="page-header text-start mt-0 mb-0">
-          <div className="analytics-page-header__label"><RadioTower aria-hidden="true" /> Plus analytics</div>
+          <div className="analytics-page-header__label">
+            <RadioTower aria-hidden="true" /> Plus analytics
+          </div>
           <h1>Server Analytics</h1>
           <p>See what members use, where activity grows, and what deserves attention next.</p>
         </div>
@@ -317,112 +397,130 @@ export const GuildAnalyticsPage: React.FC = () => {
         </div>
       </div>
 
-      {recapForm && (
-        <section className="analytics-recap" aria-labelledby="weekly-recap-heading">
-          <FeatureToggle
-            enabled={recapForm.enabled}
-            onChange={(enabled) => setRecapForm({ enabled })}
-            label="Weekly Recap"
-            description="Post the server signals you choose on a schedule that fits your community."
-          />
-
-          {recapForm.enabled && (
-            <div className="analytics-recap__ledger">
-              <section className="analytics-recap__delivery" aria-labelledby="recap-delivery-heading">
-                <header>
-                  <span><CalendarDays aria-hidden="true" /></span>
-                  <div>
-                    <h2 id="recap-delivery-heading">Delivery</h2>
-                    <p>Choose where and when the seven-day recap arrives.</p>
-                  </div>
-                </header>
-                <div className="analytics-recap__delivery-grid">
-                  <ChannelSelect
-                    guildId={guildId}
-                    value={recapForm.channel_id}
-                    onChange={(channelId) => setRecapForm({ channel_id: channelId })}
-                    label="Recap channel"
-                    placeholder="Select a channel…"
-                  />
-                  <div className="form-group">
-                    <label className="form-label" htmlFor="recap-weekday">Day</label>
-                    <select
-                      id="recap-weekday"
-                      className="form-control"
-                      value={recapForm.weekday}
-                      onChange={(event) => setRecapForm({ weekday: Number(event.target.value) })}
-                    >
-                      {WEEKDAYS.map((day, index) => <option key={day} value={index}>{day}</option>)}
-                    </select>
-                  </div>
-                  <div className="form-group">
-                    <label className="form-label" htmlFor="recap-time">Time</label>
-                    <input
-                      id="recap-time"
-                      className="form-control"
-                      type="time"
-                      value={recapForm.post_time}
-                      onChange={(event) => setRecapForm({ post_time: event.target.value })}
-                    />
-                  </div>
-                  <div className="form-group analytics-recap__timezone">
-                    <div className="analytics-recap__field-heading">
-                      <label className="form-label" htmlFor="recap-timezone">Timezone</label>
-                      <button
-                        type="button"
-                        onClick={() => setRecapForm({ timezone: detectBrowserTimezone() })}
-                      >
-                        Use mine
-                      </button>
-                    </div>
-                    <TimezoneSelect
-                      id="recap-timezone"
-                      value={recapForm.timezone}
-                      onChange={(timezone) => setRecapForm({ timezone })}
-                    />
-                  </div>
-                </div>
-                <p className="analytics-recap__schedule-summary">
-                  <Clock3 aria-hidden="true" /> Every {WEEKDAYS[recapForm.weekday]} at{' '}
-                  {formatScheduleTime(recapForm.post_time)} in {recapForm.timezone.replace(/_/g, ' ')}.
-                </p>
-              </section>
-
-              <fieldset className="analytics-recap__sections">
-                <legend>Include in recap</legend>
-                <p>Sections with no activity that week stay out automatically.</p>
-                <div className="analytics-recap__section-grid">
-                  {RECAP_SECTIONS.map(({ key, label, description, Icon }) => (
-                    <label
-                      key={key}
-                      className={`analytics-recap-option${recapForm.sections[key] ? ' is-selected' : ''}`}
-                    >
-                      <input
-                        type="checkbox"
-                        checked={recapForm.sections[key]}
-                        onChange={(event) => setRecapSection(key, event.target.checked)}
-                      />
-                      <span className="analytics-recap-option__icon" aria-hidden="true"><Icon /></span>
-                      <span>
-                        <strong>{label}</strong>
-                        <small>{description}</small>
-                      </span>
-                      <span className="analytics-recap-option__state" aria-hidden="true">
-                        {recapForm.sections[key] ? 'Included' : 'Off'}
-                      </span>
-                    </label>
-                  ))}
-                </div>
-              </fieldset>
-            </div>
-          )}
-        </section>
+      {recap && recapForm && (
+        <Guide
+          onDiscard={resetRecapForm}
+          wide
+          summary={recap.enabled ? 'Posts once a week.' : 'Publishing paused. Your schedule stays saved.'}
+          review={review}
+          name="Weekly recap"
+          state={recap.enabled ? 'Scheduled' : 'Off'}
+          overview={<SavedSettings items={[
+            ['Destination', <SavedChannel id={recap.channel_id} />],
+            ['Schedule', WEEKDAYS[recap.weekday] + ' · ' + formatScheduleTime(recap.post_time) + ' · ' + recap.timezone],
+            ['Included sections', RECAP_SECTIONS.filter(({key}) => recap.sections[key]).map(({label}) => label).join(', ') || 'None'],
+          ]} />}
+          busy={isSaving}
+          unchanged={!recapDirty}
+          issue={recapValidation}
+          finish={recapForm.enabled ? 'Schedule recap' : 'Pause recap'}
+          onApply={() => saveRecap(recapForm)}
+          note="This saves your schedule. The bot posts at the next scheduled time when enabled."
+          steps={[
+            toggle(
+              'Share a weekly recap?',
+              'Summarize activity in one Discord post each week.',
+              recapForm.enabled,
+              (enabled) => setRecapForm({ enabled }),
+            ),
+            ...(recapForm.enabled
+              ? [
+                  destination(recapForm.channel_id, (channel_id) => setRecapForm({ channel_id })),
+                  step(
+                    'When should it arrive?',
+                    'Use the local time of the timezone you choose.',
+                    WEEKDAYS[recapForm.weekday] + ' · ' + recapForm.post_time + ' · ' + recapForm.timezone,
+                    <>
+                      <label>
+                        Day
+                        <select
+                          value={recapForm.weekday}
+                          onChange={(e) => setRecapForm({ weekday: Number(e.target.value) })}
+                        >
+                          {WEEKDAYS.map((day, i) => (
+                            <option value={i} key={day}>
+                              {day}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                      <label>
+                        <span className="required-label">Local time</span>
+                        <input required
+                          type="time"
+                          value={recapForm.post_time}
+                          onChange={(e) => setRecapForm({ post_time: e.target.value })}
+                        />
+                      </label>
+                      <div className="form-group analytics-recap__timezone">
+                        <div className="analytics-recap__field-heading">
+                          <label className="form-label" htmlFor="recap-timezone">
+                            Timezone
+                          </label>
+                          <button
+                            type="button"
+                            onClick={() => setRecapForm({ timezone: detectBrowserTimezone() })}
+                          >
+                            Use mine
+                          </button>
+                        </div>
+                        <TimezoneSelect
+                          id="recap-timezone"
+                          value={recapForm.timezone}
+                          onChange={(timezone) => setRecapForm({ timezone })}
+                        />
+                      </div>
+                      <p className="analytics-recap__schedule-summary">
+                        <Clock3 aria-hidden="true" /> Every {WEEKDAYS[recapForm.weekday]} at{' '}
+                        {formatScheduleTime(recapForm.post_time)} in {recapForm.timezone.replace(/_/g, ' ')}.
+                      </p>
+                    </>,
+                    !recapForm.post_time ? 'Choose a local time.' : undefined,
+                  ),
+                  step(
+                    'What should it include?',
+                    'Pick at least one section. Empty sections stay hidden.',
+                    RECAP_SECTIONS.filter((s) => recapForm.sections[s.key])
+                      .map((s) => s.label)
+                      .join(', '),
+                    <>
+                      {requested.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const sections = { ...recapForm.sections };
+                            for (const { key } of RECAP_SECTIONS) sections[key] = requested.includes(key);
+                            setRecapForm({ sections });
+                          }}
+                        >
+                          Use my sample selections
+                        </button>
+                      )}{' '}
+                      <fieldset className="guide-options" data-problem={!selectedRecapSections}>
+                        <legend className="required-label">Recap sections</legend>
+                        <div className="guide-choices">
+                          {RECAP_SECTIONS.map(({ key, label, description, Icon }) => (
+                            <button type="button" key={key} title={description} aria-pressed={recapForm.sections[key]}
+                              onClick={() => setRecapSection(key, !recapForm.sections[key])}>
+                              <Icon size={17} aria-hidden />{label}
+                            </button>
+                          ))}
+                        </div>
+                      </fieldset>
+                    </>,
+                    recapValidation,
+                  ),
+                ]
+              : []),
+          ]}
+        />
       )}
-
       {hasLoadError && (
         <div className="analytics-load-error" role="alert">
           <span>Some analytics or recap settings could not be loaded.</span>
-          <button type="button" className="btn" onClick={retryLoads}>Retry</button>
+          <button type="button" className="btn" onClick={retryLoads}>
+            Retry
+          </button>
         </div>
       )}
 
@@ -434,34 +532,66 @@ export const GuildAnalyticsPage: React.FC = () => {
       ) : (
         <>
           <dl className="analytics-pulse" aria-label={`Server activity over the last ${days} days`}>
-            <div><dt>Messages</dt><dd>{messageTotal.toLocaleString()}</dd><dd className="analytics-pulse__note">across tracked channels</dd></div>
-            <div><dt>Member growth</dt><dd className={(memberTotals?.net ?? 0) < 0 ? 'is-negative' : 'is-positive'}>{formatSigned(memberTotals?.net ?? 0)}</dd><dd className="analytics-pulse__note">{memberTotals?.joins ?? 0} joined · {memberTotals?.departures ?? 0} departed</dd></div>
-            <div><dt>AI actions</dt><dd>{aiTotal.toLocaleString()}</dd><dd className="analytics-pulse__note">public feature activity</dd></div>
-            <div><dt>Links enhanced</dt><dd>{(socialTotals?.links_replaced ?? 0).toLocaleString()}</dd><dd className="analytics-pulse__note">{socialTotals?.replacements_posted ?? 0} replacement posts</dd></div>
+            <div>
+              <dt>Messages</dt>
+              <dd>{messageTotal.toLocaleString()}</dd>
+              <dd className="analytics-pulse__note">across tracked channels</dd>
+            </div>
+            <div>
+              <dt>Member growth</dt>
+              <dd className={(memberTotals?.net ?? 0) < 0 ? 'is-negative' : 'is-positive'}>
+                {formatSigned(memberTotals?.net ?? 0)}
+              </dd>
+              <dd className="analytics-pulse__note">
+                {memberTotals?.joins ?? 0} joined · {memberTotals?.departures ?? 0} departed
+              </dd>
+            </div>
+            <div>
+              <dt>AI actions</dt>
+              <dd>{aiTotal.toLocaleString()}</dd>
+              <dd className="analytics-pulse__note">public feature activity</dd>
+            </div>
+            <div>
+              <dt>Links enhanced</dt>
+              <dd>{(socialTotals?.links_replaced ?? 0).toLocaleString()}</dd>
+              <dd className="analytics-pulse__note">{socialTotals?.replacements_posted ?? 0} replacement posts</dd>
+            </div>
           </dl>
 
           <div className="analytics-grid">
             <AnalyticsPanel title="Most-used commands" description={`Ranked over the last ${days} days.`}>
-              {topCommands.length === 0 ? <EmptySignal>No command usage recorded in this range.</EmptySignal> : (
+              {topCommands.length === 0 ? (
+                <EmptySignal>No command usage recorded in this range.</EmptySignal>
+              ) : (
                 <ol className="analytics-ranking">
                   {topCommands.map((command, index) => (
                     <li key={command.name}>
                       <span className="analytics-ranking__position">{index + 1}</span>
                       <strong>/{command.name}</strong>
-                      <span>{command.count.toLocaleString()} uses{command.users ? ` · ${command.users.toLocaleString()} members` : ''}</span>
+                      <span>
+                        {command.count.toLocaleString()} uses
+                        {command.users ? ` · ${command.users.toLocaleString()} members` : ''}
+                      </span>
                     </li>
                   ))}
                 </ol>
               )}
             </AnalyticsPanel>
 
-            <AnalyticsPanel title="Top reactions given" description={`Emoji members clicked over the last ${days} days.`}>
-              {topReactions.length === 0 ? <EmptySignal>No reactions recorded in this range.</EmptySignal> : (
+            <AnalyticsPanel
+              title="Top reactions given"
+              description={`Emoji members clicked over the last ${days} days.`}
+            >
+              {topReactions.length === 0 ? (
+                <EmptySignal>No reactions recorded in this range.</EmptySignal>
+              ) : (
                 <ol className="analytics-ranking analytics-ranking--reactions">
                   {topReactions.map((reaction, index) => (
                     <li key={reaction.emoji_key}>
                       <span className="analytics-ranking__position">{index + 1}</span>
-                      <strong><EmojiBadge reaction={reaction} /></strong>
+                      <strong>
+                        <EmojiBadge reaction={reaction} />
+                      </strong>
                       <span>{reaction.count.toLocaleString()} reactions</span>
                     </li>
                   ))}
@@ -474,7 +604,9 @@ export const GuildAnalyticsPage: React.FC = () => {
               description={`Message volume across the last ${days} days.`}
               className="analytics-panel--wide"
             >
-              {channelList.length === 0 ? <EmptySignal>No channel activity recorded in this range.</EmptySignal> : (
+              {channelList.length === 0 ? (
+                <EmptySignal>No channel activity recorded in this range.</EmptySignal>
+              ) : (
                 <ol className="analytics-ranking analytics-ranking--channels">
                   {channelList.slice(0, 15).map((channel, index) => (
                     <li key={channel.channel_id}>
@@ -492,17 +624,29 @@ export const GuildAnalyticsPage: React.FC = () => {
               description={`${memberTotals?.joins ?? 0} joined, ${memberTotals?.departures ?? 0} departed; net ${formatSigned(memberTotals?.net ?? 0)}.`}
               className="analytics-panel--wide"
             >
-              <div className="analytics-flow" tabIndex={0} aria-label={`Scrollable ${days}-day member movement chart`}>
+              <div
+                className="analytics-flow"
+                tabIndex={0}
+                aria-label={`Scrollable ${days}-day member movement chart`}
+              >
                 <MemberFlowChart data={memberFlow.data?.flow ?? []} />
               </div>
             </AnalyticsPanel>
 
-            <AnalyticsPanel title="AI activity" description="User-facing actions only; owner cost telemetry stays private.">
-              {aiByType.length === 0 ? <EmptySignal>No AI activity recorded in this range.</EmptySignal> : (
+            <AnalyticsPanel
+              title="AI activity"
+              description="User-facing actions only; owner cost telemetry stays private."
+            >
+              {aiByType.length === 0 ? (
+                <EmptySignal>No AI activity recorded in this range.</EmptySignal>
+              ) : (
                 <>
                   <dl className="analytics-breakdown">
                     {aiByType.map(([type, stat]) => (
-                      <div key={type}><dt>{titleCase(type)}</dt><dd>{stat.count.toLocaleString()}</dd></div>
+                      <div key={type}>
+                        <dt>{titleCase(type)}</dt>
+                        <dd>{stat.count.toLocaleString()}</dd>
+                      </div>
                     ))}
                   </dl>
                   {aiTopUsers.length > 0 && (
@@ -525,18 +669,29 @@ export const GuildAnalyticsPage: React.FC = () => {
 
             <AnalyticsPanel
               title="Better Social Embeds"
-              description={betterEmbeds.data?.tracking_started_at
-                ? `Forward-only tracking since ${new Date(`${betterEmbeds.data.tracking_started_at}T00:00:00`).toLocaleDateString()}.`
-                : 'Forward-only tracking begins with the first eligible social link.'}
+              description={
+                betterEmbeds.data?.tracking_started_at
+                  ? `Forward-only tracking since ${new Date(`${betterEmbeds.data.tracking_started_at}T00:00:00`).toLocaleDateString()}.`
+                  : 'Forward-only tracking begins with the first eligible social link.'
+              }
             >
               {!socialTotals || socialTotals.eligible_messages === 0 ? (
                 <EmptySignal>No eligible social links recorded in this range.</EmptySignal>
               ) : (
                 <>
                   <dl className="analytics-social-health">
-                    <div><dt>Completion</dt><dd>{Math.round(socialTotals.completion_rate * 100)}%</dd></div>
-                    <div><dt>Permission blocks</dt><dd>{socialTotals.blocked_permissions.toLocaleString()}</dd></div>
-                    <div><dt>Failed deliveries</dt><dd>{socialTotals.failed_transactions.toLocaleString()}</dd></div>
+                    <div>
+                      <dt>Completion</dt>
+                      <dd>{Math.round(socialTotals.completion_rate * 100)}%</dd>
+                    </div>
+                    <div>
+                      <dt>Permission blocks</dt>
+                      <dd>{socialTotals.blocked_permissions.toLocaleString()}</dd>
+                    </div>
+                    <div>
+                      <dt>Failed deliveries</dt>
+                      <dd>{socialTotals.failed_transactions.toLocaleString()}</dd>
+                    </div>
                   </dl>
                   <div className="analytics-subsection">
                     <h3>Links by network</h3>
@@ -561,26 +716,15 @@ export const GuildAnalyticsPage: React.FC = () => {
                 className="analytics-panel--wide"
               >
                 <div className="analytics-command-cloud">
-                  {neverUsed.map((name) => <span key={name}>/{name}</span>)}
+                  {neverUsed.map((name) => (
+                    <span key={name}>/{name}</span>
+                  ))}
                 </div>
               </AnalyticsPanel>
             )}
           </div>
         </>
       )}
-
-      <SaveBar
-        isDirty={recapDirty}
-        onSave={() => recapForm && saveRecap(recapForm)}
-        onDiscard={resetRecapForm}
-        isSaving={isSaving}
-        saveError={saveError}
-        saveDisabled={Boolean(recapValidation)}
-        validationMessage={recapValidation}
-        dirtyTitle="Unsaved weekly recap changes"
-        dirtyDescription="Save the schedule and section selection for this server."
-        successMessage="Weekly recap settings saved"
-      />
     </div>
   );
 };

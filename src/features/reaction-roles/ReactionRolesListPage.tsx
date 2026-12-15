@@ -1,9 +1,10 @@
+import { RoleNames } from '@/features/setup/Guide';
 import { SavedFeaturePlan, SavedFeatureToggle } from '@/components/ui/SavedFeaturePlan';
 import React, { useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { Navigate, useSearchParams, useNavigate, useParams } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Hash, List, MousePointerClick, Plus, Smile, Sparkles, Target } from 'lucide-react';
-import { LoadingSpinner } from '@/components/ui';
+import { LoadingSpinner, LoadFailed } from '@/components/ui';
 import { InlineIcon } from '@/components/ui/InlineIcon';
 import { reactionRolesApi, type ReactionRole } from '@/api/reactionRoles';
 import { useGuildChannels } from '@/hooks/useGuildChannels';
@@ -12,15 +13,16 @@ import { RRPreview } from './RRPreview';
 
 const TYPE_ICONS = { emoji: Smile, button: MousePointerClick, dropdown: List } as const;
 
-const mappingsCount = (rr: ReactionRole): number => {
-  if (rr.interaction_type === 'emoji') return Object.keys(rr.emoji_role_mappings ?? {}).length;
-  if (rr.interaction_type === 'button') return rr.button_configs?.length ?? 0;
-  return rr.dropdown_config?.options?.length ?? 0;
-};
+function savedMappings(rr: ReactionRole): string[][] {
+  if (rr.interaction_type === 'emoji') return Object.values(rr.emoji_role_mappings ?? {});
+  const options = rr.interaction_type === 'button' ? rr.button_configs : rr.dropdown_config?.options;
+  return (options ?? []).map(option => option.role_ids ?? []);
+}
 
 export const ReactionRolesListPage: React.FC = () => {
   const { guildId } = useParams<{ guildId: string }>();
   const navigate = useNavigate();
+  const [params] = useSearchParams();
   const queryClient = useQueryClient();
   const { data: channels = [] } = useGuildChannels(guildId!);
   const [previewing, setPreviewing] = useState<ReactionRole | null>(null);
@@ -64,9 +66,24 @@ export const ReactionRolesListPage: React.FC = () => {
   });
 
   if (listQuery.isLoading) return <LoadingSpinner />;
+  if (listQuery.isError) {
+    return (
+      <div className="feature-page">
+        <LoadFailed
+          title="Your reaction roles didn't load"
+          message="We couldn't reach your saved reaction role messages. They haven't been changed. Try again in a moment."
+          onRetry={() => Promise.all([listQuery.refetch(), statsQuery.refetch()])}
+        />
+      </div>
+    );
+  }
 
   const items = listQuery.data ?? [];
+  if (params.get('setup') === '1' && !items.length && !listQuery.isFetching && !statsQuery.isFetching && (statsQuery.data?.saved_limit ?? 0) > 0) {
+    return <Navigate replace to={`/server/${guildId}/reaction-roles/new?setup=1`}/>;
+  }
   const stats = statsQuery.data;
+  const current = items.find(item => item.enabled);
   const busy = duplicateMutation.isPending || deleteMutation.isPending || activeMutation.isPending;
 
   return (
@@ -88,14 +105,15 @@ export const ReactionRolesListPage: React.FC = () => {
           <button
             className="btn primary"
             disabled={stats ? stats.remaining <= 0 : false}
-            onClick={() => navigate(`/server/${guildId}/reaction-roles/new`)}
+            onClick={() => navigate(`/server/${guildId}/reaction-roles/new?setup=1`)}
           >
             <Plus size={16} style={{ verticalAlign: '-0.15em' }} /> Create Reaction Role
           </button>
         </div>
       </div>
 
-      {stats && <SavedFeaturePlan guildId={guildId!} saved={stats.total} stats={stats} noun="reaction roles" />}
+      {statsQuery.isError && <p role="alert">Couldn’t check plan limits. <button className="btn" onClick={()=>void statsQuery.refetch()}>Retry</button></p>}
+      {stats && <SavedFeaturePlan task="reaction-roles" guildId={guildId!} saved={stats.total} stats={stats} noun="reaction roles" />}
 
       {items.length === 0 ? (
         <div className="dashboard-open-section text-center">
@@ -108,7 +126,9 @@ export const ReactionRolesListPage: React.FC = () => {
           {items.map((rr) => {
             const channelName = channels.find((c) => String(c.id) === String(rr.channel_id))?.name ?? 'Unknown Channel';
             const TypeIcon = TYPE_ICONS[rr.interaction_type] ?? Smile;
-            const count = mappingsCount(rr);
+            const mappings = savedMappings(rr);
+            const count = mappings.length;
+            const roleIds = [...new Set(mappings.flat().map(String))];
             const previewText = rr.text_content || rr.embed_config?.title || rr.embed_config?.description || 'No content';
             return (
               <article key={rr.id} className="dashboard-record-row" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
@@ -137,6 +157,12 @@ export const ReactionRolesListPage: React.FC = () => {
                   <span><InlineIcon icon={Target} /> {count} mapping{count !== 1 ? 's' : ''}</span>
                 </div>
 
+                {!!roleIds.length && (
+                  <div style={{ fontSize: 13, overflowWrap: 'anywhere' }}>
+                    Roles · <RoleNames ids={roleIds} />
+                  </div>
+                )}
+
                 <button
                   onClick={() => setPreviewing(rr)}
                   style={{
@@ -150,16 +176,20 @@ export const ReactionRolesListPage: React.FC = () => {
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
                   <SavedFeatureToggle name={rr.name} active={Boolean(rr.enabled)} busy={busy}
                     full={!stats || (stats.active_limit > 1 && stats.active_count >= stats.active_limit)}
-                    onChange={() => activeMutation.mutate(rr)} />
+                    onChange={() => {
+                      if (!rr.enabled && stats?.active_limit === 1 && current &&
+                        !window.confirm(`Activate ${rr.name}? This will pause ${current.name}.`)) return;
+                      activeMutation.mutate(rr);
+                    }} />
                   <button className="btn btn-sm" disabled={busy}
                     style={{ border: '1px solid var(--border-light)', color: 'var(--text-primary)', background: 'transparent' }}
                     onClick={() => navigate(`/server/${guildId}/reaction-roles/edit/${rr.id}`)}>
-                    Edit
+                    {rr.is_sent ? 'Edit' : 'Resume draft'}
                   </button>
                   <button className="btn btn-sm" disabled={busy}
                     style={{ border: '1px solid var(--border-light)', color: 'var(--text-primary)', background: 'transparent' }}
                     onClick={() => duplicateMutation.mutate(rr.id)}>
-                    Duplicate
+                    Duplicate as draft
                   </button>
                   <button className="btn btn-sm" disabled={busy}
                     style={{ border: '1px solid var(--error-color, #FF4444)', color: 'var(--error-color, #FF4444)', background: 'transparent' }}

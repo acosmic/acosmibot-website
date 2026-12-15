@@ -34,7 +34,7 @@ export function useBannedUsersConfig(guildId: string) {
   return {
     data,
     isLoading: query.isLoading,
-    save: mutation.mutate,
+    save: mutation.mutateAsync,
     isSaving: mutation.isPending,
     saveError: mutation.error as Error | null,
   };

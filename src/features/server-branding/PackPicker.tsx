@@ -68,7 +68,7 @@ export const PackPicker: React.FC<{
             </button>
           )) : <span className="pack-picker__empty">No packs yet. Create one above.</span>}
         </span>,
-        document.querySelector('.dashboard-shell') ?? document.body,
+        button.current?.closest('dialog') ?? document.querySelector('.dashboard-shell') ?? document.body,
       )}
     </>
   );

@@ -1,8 +1,10 @@
 import { Link } from 'react-router-dom';
+import type { Task } from '@/features/setup/tasks';
+import { upgradePath } from '@/lib/plans';
 import './SavedFeaturePlan.css';
 
-export function UpgradeRestoreLink({ guildId }: { guildId: string }) {
-  return <Link className="saved-feature-upgrade" to={`/server/${guildId}/billing`}>Upgrade to restore all</Link>;
+export function UpgradeRestoreLink({ guildId, task, count }: { guildId: string; task: Task; count: number }) {
+  return <Link className="saved-feature-upgrade" to={upgradePath(guildId) + `&task=${task}&capacity=${count}`}>Upgrade to restore all</Link>;
 }
 
 export interface SavedFeatureStats {
@@ -12,8 +14,8 @@ export interface SavedFeatureStats {
   saved_limit: number;
 }
 
-export function SavedFeaturePlan({ guildId, saved, stats, noun }: {
-  guildId: string; saved: number; stats: SavedFeatureStats; noun: string;
+export function SavedFeaturePlan({ guildId, saved, stats, noun, task }: {
+  guildId: string; saved: number; stats: SavedFeatureStats; noun: string; task: Task;
 }) {
   return (
     <div className="mb-4" aria-label={`${noun} plan allowance`}>
@@ -28,7 +30,7 @@ export function SavedFeaturePlan({ guildId, saved, stats, noun }: {
       </p>
       {stats.tier === 'free' && saved > stats.active_limit && (
         <p className="mb-0">
-          <UpgradeRestoreLink guildId={guildId} />
+          <UpgradeRestoreLink guildId={guildId} task={task} count={saved} />
           {' — '}Plus lets you activate all your saved {noun} together.
         </p>
       )}

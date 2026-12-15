@@ -168,13 +168,10 @@ export const HeistSection: React.FC<HeistSectionProps> = ({ guildId, value, onCh
 
   return (
     <>
-      <VaultWidget guildId={guildId} />
-      <Leaderboard guildId={guildId} />
-
-      <FeatureToggle
+      <FeatureToggle label="Bank Heist"
         enabled={value.enabled}
         onChange={(v) => onChange({ enabled: v })}
-        description="Enable /heist start in this server."
+        description="Let members start a heist with /heist start."
       />
 
       <div className="dashboard-workflow-section">
@@ -188,7 +185,7 @@ export const HeistSection: React.FC<HeistSectionProps> = ({ guildId, value, onCh
             <NumberInput className="form-control" min={10}
               value={value.join_window_seconds} onValueChange={(next) => num('join_window_seconds', next, 10)} />
           </Field>
-          <Field label="Max Crew" hint="Largest lobby allowed (recommended 5, hard cap 20).">
+          <Field label="Max Crew" hint="Up to 20 players. We suggest 5.">
             <NumberInput className="form-control" min={1} max={20}
               value={value.max_crew} onValueChange={(next) => num('max_crew', next, 1)} />
           </Field>
@@ -201,13 +198,13 @@ export const HeistSection: React.FC<HeistSectionProps> = ({ guildId, value, onCh
 
       <div className="dashboard-workflow-section">
         <h3 style={{ margin: '0 0 16px 0', fontSize: 18 }}>Active Phase (Minigames)</h3>
-        <FeatureToggle
+        <FeatureToggle label="Crew minigames"
           enabled={value.minigames_enabled}
           onChange={(v) => onChange({ minigames_enabled: v })}
-          description="After the lobby closes, the crew takes turns on a shared message — everyone watches each member play a random minigame. Passing jobs raises the crew's success; botching or stalling lowers it. Turn off for a pure RNG heist."
+          description="Each turn changes the odds. Turn this off to leave the heist to chance."
         />
         <div className="mt-3" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 16 }}>
-          <Field label="Briefing Length (seconds)" hint="Job-reveal + ready-up window before the jobs start. Begins early once everyone's ready. 10–120s.">
+          <Field label="Briefing Length (seconds)" hint="Allow 10–120 seconds to get ready.">
             <NumberInput className="form-control" min={10} max={120}
               value={value.briefing_seconds} onValueChange={(next) => num('briefing_seconds', next, 10, 120)} />
           </Field>
@@ -263,12 +260,17 @@ export const HeistSection: React.FC<HeistSectionProps> = ({ guildId, value, onCh
             <NumberInput className="form-control" min={0} max={100} step={0.5}
               value={value.max_loot_percent} onValueChange={(next) => num('max_loot_percent', next)} />
           </Field>
-          <Field label="Fine (% of wallet)" hint="Charged to each member when caught; paid into the vault.">
+          <Field label="Fine (% of wallet)" hint="Goes to the vault when a member gets caught.">
             <NumberInput className="form-control" min={0} max={100} step={0.5}
               value={value.fine_percent} onValueChange={(next) => num('fine_percent', next)} />
           </Field>
         </div>
       </div>
+      <details className="guide-preview">
+        <summary>Vault and leaderboard</summary>
+        <VaultWidget guildId={guildId} />
+        <Leaderboard guildId={guildId} />
+      </details>
     </>
   );
 };

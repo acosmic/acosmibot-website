@@ -1,3 +1,6 @@
+import { SavedChannel, SavedSettings } from '@/features/setup/SavedSettings';
+import { useDirtyState } from '@/hooks/useDirtyState';
+import { Guide, step, toggle, choice, RoleNames } from '@/features/setup/Guide';
 import React from 'react';
 import { createPortal } from 'react-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -6,7 +9,6 @@ import {
   AlertTriangle,
   ArrowRight,
   CalendarClock,
-  Check,
   CreditCard,
   ExternalLink,
   Info,
@@ -35,6 +37,7 @@ import {
 } from '@/components/ui';
 import { showToast } from '@/utils/toast';
 import './BillingPage.css';
+import { LoadFailed } from '@/components/ui/LoadFailed';
 
 type PaidTier = Exclude<PremiumTier, 'free'>;
 
@@ -314,6 +317,9 @@ const GuildAICreditsPanel: React.FC<{ guildId: string; guildName: string }> = ({
   const queryClient = useQueryClient();
   const [searchParams, setSearchParams] = useSearchParams();
   const purchaseId = searchParams.get('purchase');
+  React.useEffect(() => {
+    if (purchaseId) document.getElementById('server-credit-settings')?.scrollIntoView();
+  }, [purchaseId]);
   const creditsQuery = useQuery({
     queryKey: ['guild', guildId, 'ai-credits'],
     queryFn: () => aiCreditsApi.getGuild(guildId),
@@ -342,12 +348,12 @@ const GuildAICreditsPanel: React.FC<{ guildId: string; guildName: string }> = ({
       return status === 'pending' || status === 'processing' || status === 'checkout_created' ? 2500 : false;
     },
   });
-  const [policyDraft, setPolicyDraft] = React.useState(creditPolicyDefaults());
-  const [selectedPack, setSelectedPack] = React.useState<CreditPack | null>(null);
 
-  React.useEffect(() => {
-    if (creditsQuery.data?.policy) setPolicyDraft(creditPolicyDefaults(creditsQuery.data.policy));
-  }, [creditsQuery.data?.policy]);
+  const defaults = creditPolicyDefaults(creditsQuery.data?.policy);
+  const { form: policyDraft = defaults, setForm: updatePolicy, isDirty: policyDirty, review, resetForm } = useDirtyState(defaults);
+  const setPolicyDraft: React.Dispatch<React.SetStateAction<typeof defaults>> = (change) =>
+    updatePolicy(typeof change === 'function' ? change(policyDraft) : change);
+  const [selectedPack, setSelectedPack] = React.useState<CreditPack | null>(null);
 
   React.useEffect(() => {
     if (purchaseQuery.data?.purchase.status !== 'fulfilled') return;
@@ -467,67 +473,218 @@ const GuildAICreditsPanel: React.FC<{ guildId: string; guildName: string }> = ({
       </div>
       {!salesEnabled && <p className="billing-ai-credits__notice"><Info aria-hidden="true" /> Sales are paused until the Stripe catalog passes readiness checks.</p>}
 
-      <div className="billing-ai-credits__policy">
-        <div className="billing-ai-credits__policy-heading">
-          <div><strong>How this server uses credits</strong><span>The server’s included AI allowance is always used first. Nothing is spent until someone buys credits.</span></div>
-          <ShieldCheck aria-hidden="true" />
-        </div>
-        <div className="billing-ai-credits__switches">
-          <label><input type="checkbox" role="switch" checked={policyDraft.server_pool_enabled} onChange={(event) => setPolicyDraft((draft) => ({ ...draft, server_pool_enabled: event.target.checked }))} /><span>Use the server’s credits</span></label>
-          <label><input type="checkbox" role="switch" checked={policyDraft.personal_fallback_allowed} onChange={(event) => setPolicyDraft((draft) => ({ ...draft, personal_fallback_allowed: event.target.checked }))} /><span>Members may use their own credits here</span></label>
-        </div>
-        <div className="billing-ai-credits__switches">
-          <label><input type="checkbox" role="switch" checked={policyDraft.member_contributions_enabled} onChange={(event) => setPolicyDraft((draft) => ({ ...draft, member_contributions_enabled: event.target.checked }))} /><span>Allow member Fuel Cell contributions</span></label>
-          <label><input type="checkbox" role="switch" checked={policyDraft.public_contribution_log_enabled} onChange={(event) => setPolicyDraft((draft) => ({ ...draft, public_contribution_log_enabled: event.target.checked }))} /><span>Show the public Server Boost Log</span></label>
-        </div>
-        <p className="billing-ai-credits__muted">Credits can pay for every AI feature below. Switch one off to keep credits from paying for it.</p>
-        <div className="billing-ai-credits__operations" aria-label="AI features credits can pay for">
-          {Object.entries(policyDraft.allowed_operations).map(([operation, enabled]) => (
-            <label key={operation}><input type="checkbox" checked={enabled} onChange={(event) => setPolicyDraft((draft) => ({ ...draft, allowed_operations: { ...draft.allowed_operations, [operation]: event.target.checked } }))} /><span>{operationLabels[operation] ?? operation}</span></label>
-          ))}
-        </div>
-        <div className="billing-ai-credits__caps">
-          <label><span>Server daily cap</span><input type="number" min="0" max="10000000" value={policyDraft.guild_daily_credit_cap} onChange={(event) => setPolicyDraft((draft) => ({ ...draft, guild_daily_credit_cap: Math.max(0, Number(event.target.value) || 0) }))} /></label>
-          <label><span>Member daily cap</span><input type="number" min="0" max="10000000" value={policyDraft.member_daily_credit_cap} onChange={(event) => setPolicyDraft((draft) => ({ ...draft, member_daily_credit_cap: Math.max(0, Number(event.target.value) || 0) }))} /></label>
-          <label><span>Max per request</span><input type="number" min="0" max="10000000" value={policyDraft.maximum_credits_per_request} onChange={(event) => setPolicyDraft((draft) => ({ ...draft, maximum_credits_per_request: Math.max(0, Number(event.target.value) || 0) }))} /></label>
-        </div>
-        <div className="billing-ai-credits__scope-grid">
-          <div>
-            <label className="billing-ai-credits__field-label" htmlFor="credit-role-mode">Role access</label>
-            <select id="credit-role-mode" className="form-control" value={policyDraft.role_mode} onChange={(event) => setPolicyDraft((draft) => ({ ...draft, role_mode: event.target.value as CreditGuildPolicy['role_mode'] }))}>
-              <option value="all">All roles</option>
-              <option value="allow">Only selected roles</option>
-              <option value="deny">All except selected roles</option>
-            </select>
-            {policyDraft.role_mode !== 'all' && (
-              <RoleMultiSelect guildId={guildId} label="Selected roles" value={policyDraft.role_ids} onChange={(role_ids) => setPolicyDraft((draft) => ({ ...draft, role_ids }))} />
-            )}
-          </div>
-          <div>
-            <label className="billing-ai-credits__field-label" htmlFor="credit-channel-mode">Channel access</label>
-            <select id="credit-channel-mode" className="form-control" value={policyDraft.channel_mode} onChange={(event) => setPolicyDraft((draft) => ({ ...draft, channel_mode: event.target.value as CreditGuildPolicy['channel_mode'] }))}>
-              <option value="all">All allowed AI channels</option>
-              <option value="allow">Only selected channels</option>
-              <option value="deny">All except selected channels</option>
-            </select>
-            {policyDraft.channel_mode !== 'all' && (
-              <ChannelMultiSelect guildId={guildId} label="Selected channels" value={policyDraft.channel_ids} onChange={(channel_ids) => setPolicyDraft((draft) => ({ ...draft, channel_ids }))} maxSelections={100} />
-            )}
-          </div>
-        </div>
-        <div className="billing-ai-credits__notifications">
-          <label><input type="checkbox" role="switch" checked={policyDraft.notifications_enabled} onChange={(event) => setPolicyDraft((draft) => ({ ...draft, notifications_enabled: event.target.checked }))} /><span>Low-balance alerts</span></label>
-          <label><span>Alert below</span><input type="number" min="0" max="10000000" value={policyDraft.low_balance_threshold} onChange={(event) => setPolicyDraft((draft) => ({ ...draft, low_balance_threshold: Math.max(0, Number(event.target.value) || 0) }))} /></label>
-          {policyDraft.notifications_enabled && (
-            <ChannelSelect guildId={guildId} label="Notification channel" value={policyDraft.notification_channel_id} onChange={(notification_channel_id) => setPolicyDraft((draft) => ({ ...draft, notification_channel_id }))} placeholder="Choose an alert channel" />
-          )}
-        </div>
-        <button type="button" className="btn billing-ai-credits__save" disabled={policyMutation.isPending} onClick={() => policyMutation.mutate()}>
-          {policyMutation.isPending ? 'Saving…' : 'Save credit settings'}
-          {!policyMutation.isPending && <Check aria-hidden="true" />}
-        </button>
+        <Guide
+          review={review}
+          summary="The server’s included allowance is used first. Nothing is spent until someone buys credits."
+          name="AI credit policy"
+          overview={<SavedSettings items={[
+            ['Server credits', defaults.server_pool_enabled],
+            ['Personal fallback', defaults.personal_fallback_allowed],
+            ['Member contributions', defaults.member_contributions_enabled],
+            ['Public contributions log', defaults.public_contribution_log_enabled],
+            ['Allowed uses', Object.entries(defaults.allowed_operations).filter(([, allowed]) => allowed)
+              .map(([key]) => operationLabels[key] || key).join(', ') || 'None'],
+            ['Daily server cap', defaults.guild_daily_credit_cap || 'No cap'],
+            ['Daily member cap', defaults.member_daily_credit_cap || 'No cap'],
+            ['Per request', defaults.maximum_credits_per_request || 'No cap'],
+            ['Role access', defaults.role_mode === 'all' ? 'All roles' : <>
+              {defaults.role_mode === 'allow' ? 'Only ' : 'Except '}<RoleNames ids={defaults.role_ids} /></>],
+            ['Channel access', defaults.channel_mode === 'all' ? 'All AI channels' : <>
+              {defaults.channel_mode === 'allow' ? 'Only ' : 'Except '}
+              {defaults.channel_ids.map(id => <div key={id}><SavedChannel id={id} /></div>)}</>],
+            ['Low balance alerts', defaults.notifications_enabled
+              ? <>Below {defaults.low_balance_threshold} · <SavedChannel id={defaults.notification_channel_id} /></> : false],
+          ]} />}
+          action="Review spending"
+          auto={false}
+          finish="Save credit settings"
+          busy={policyMutation.isPending}
+          onDiscard={resetForm}
+          onApply={() => policyMutation.mutateAsync()}
+          unchanged={!policyDirty}
+          note="This saves all pending credit policy changes, including limits and access restrictions. It does not purchase credits or change your subscription."
+          steps={[
+            toggle(
+              'Use the server balance?',
+              'Eligible requests can use credits after your plan allowance runs out.',
+              policyDraft.server_pool_enabled,
+              (server_pool_enabled) => setPolicyDraft({ ...policyDraft, server_pool_enabled }),
+              'Allow server credits',
+              'Keep balance unused',
+            ),
+            toggle(
+              'May members spend their credits?',
+              'Members may use their own credits here if their personal settings allow it.',
+              policyDraft.personal_fallback_allowed,
+              (personal_fallback_allowed) => setPolicyDraft({ ...policyDraft, personal_fallback_allowed }),
+              'Allow',
+              'Disable',
+            ),
+            toggle(
+              'Accept Fuel Cell contributions?',
+              'Members can contribute credits to the server’s shared balance.',
+              policyDraft.member_contributions_enabled,
+              (member_contributions_enabled) => setPolicyDraft({ ...policyDraft, member_contributions_enabled }),
+              'Accept',
+              'Disable',
+            ),
+
+            toggle(
+              'Show the public Server Boost Log?',
+              'Choose whether members can see contributions.',
+              policyDraft.public_contribution_log_enabled,
+              (public_contribution_log_enabled) =>
+                setPolicyDraft({ ...policyDraft, public_contribution_log_enabled }),
+              'Show',
+              'Hide',
+            ),
+            step(
+              'What can credits pay for?',
+              'Select the features that can use server credits.',
+              Object.values(policyDraft.allowed_operations).filter(Boolean).length + ' enabled',
+              <div className="guide-choices" role="group" aria-label="AI features credits can pay for">
+                {Object.entries(policyDraft.allowed_operations).map(([operation, enabled]) => (
+                  <button type="button" key={operation} aria-pressed={enabled} onClick={() =>
+                    setPolicyDraft((draft) => ({
+                      ...draft,
+                      allowed_operations: { ...draft.allowed_operations, [operation]: !enabled },
+                    }))
+                  }>
+                    {operationLabels[operation] ?? operation}
+                  </button>
+                ))}
+              </div>,
+            ),
+            step(
+              'What spending limits apply?',
+              'Set limits for the server, each member and individual requests.',
+              policyDraft.guild_daily_credit_cap +
+                ' daily · ' +
+                policyDraft.member_daily_credit_cap +
+                ' per member · ' +
+                policyDraft.maximum_credits_per_request +
+                ' per request',
+              <>
+                {' '}
+                <div className="billing-ai-credits__caps">
+                  <label>
+                    <span>Server daily cap</span>
+                    <input
+                      type="number"
+                      min="0"
+                      max="10000000"
+                      value={policyDraft.guild_daily_credit_cap}
+                      onChange={(event) =>
+                        setPolicyDraft((draft) => ({
+                          ...draft,
+                          guild_daily_credit_cap: Math.max(0, Number(event.target.value) || 0),
+                        }))
+                      }
+                    />
+                  </label>
+                  <label>
+                    <span>Member daily cap</span>
+                    <input
+                      type="number"
+                      min="0"
+                      max="10000000"
+                      value={policyDraft.member_daily_credit_cap}
+                      onChange={(event) =>
+                        setPolicyDraft((draft) => ({
+                          ...draft,
+                          member_daily_credit_cap: Math.max(0, Number(event.target.value) || 0),
+                        }))
+                      }
+                    />
+                  </label>
+                  <label>
+                    <span>Max per request</span>
+                    <input
+                      type="number"
+                      min="0"
+                      max="10000000"
+                      value={policyDraft.maximum_credits_per_request}
+                      onChange={(event) =>
+                        setPolicyDraft((draft) => ({
+                          ...draft,
+                          maximum_credits_per_request: Math.max(0, Number(event.target.value) || 0),
+                        }))
+                      }
+                    />
+                  </label>
+                </div>
+              </>,
+            ),
+            step(
+              'Where can members spend credits?',
+              'Limit spending by role or AI channel.',
+              'Roles · ' + policyDraft.role_mode + ' / Channels · ' + policyDraft.channel_mode,
+              <>
+                <fieldset className="guide-options">
+                  <legend>Role access</legend>
+                  {choice(policyDraft.role_mode, (role_mode) => setPolicyDraft((draft) => ({ ...draft, role_mode })), [
+                    ['all', 'All roles'], ['allow', 'Only selected'], ['deny', 'Except selected'],
+                  ])}
+                    {policyDraft.role_mode !== 'all' && (
+                      <RoleMultiSelect
+                        guildId={guildId}
+                        label="Selected roles"
+                        value={policyDraft.role_ids}
+                        onChange={(role_ids) => setPolicyDraft((draft) => ({ ...draft, role_ids }))}
+                      />
+                    )}
+                </fieldset>
+                <fieldset className="guide-options">
+                  <legend>Channel access</legend>
+                  {choice(policyDraft.channel_mode, (channel_mode) => setPolicyDraft((draft) => ({ ...draft, channel_mode })), [
+                    ['all', 'All AI channels'], ['allow', 'Only selected'], ['deny', 'Except selected'],
+                  ])}
+                    {policyDraft.channel_mode !== 'all' && (
+                      <ChannelMultiSelect
+                        guildId={guildId}
+                        label="Selected channels"
+                        value={policyDraft.channel_ids}
+                        onChange={(channel_ids) => setPolicyDraft((draft) => ({ ...draft, channel_ids }))}
+                        maxSelections={100}
+                      />
+                    )}
+                </fieldset>
+              </>,
+            ),
+            step(
+              'Send low-balance alerts?',
+              'Tell admins when server credits run low.',
+              policyDraft.notifications_enabled ? 'Below ' + policyDraft.low_balance_threshold : 'Off',
+              <div className="credit-alerts">
+                <label className="credit-switch">
+                  Low-balance alerts
+                  <input className="form-check-input" type="checkbox" role="switch"
+                    checked={policyDraft.notifications_enabled}
+                    onChange={(event) => setPolicyDraft((draft) => ({ ...draft, notifications_enabled: event.target.checked }))}
+                  />
+                </label>
+                {policyDraft.notifications_enabled && (
+                  <div className="credit-destination">
+                    <label>
+                      <span className="form-label">Alert below</span>
+                      <input type="number" min="0" max="10000000" value={policyDraft.low_balance_threshold}
+                        onChange={(event) => setPolicyDraft((draft) => ({
+                          ...draft, low_balance_threshold: Math.max(0, Number(event.target.value) || 0),
+                        }))}
+                      />
+                    </label>
+                    <ChannelSelect guildId={guildId} label="Notification channel"
+                      value={policyDraft.notification_channel_id}
+                      onChange={(notification_channel_id) => setPolicyDraft((draft) => ({ ...draft, notification_channel_id }))}
+                      placeholder="Choose a channel"
+                    />
+                  </div>
+                )}
+              </div>,
+            ),
+          ]}
+        />
         <small className="billing-ai-credits__version">Settings version {policy.version} · mode {wallet.stripe_mode}</small>
-      </div>
       <div className="billing-ai-credits__ledger">
         <div className="billing-ai-credits__ledger-heading"><strong>Recent wallet activity</strong><span>Charges and reservations never expose member personal-wallet details.</span></div>
         {ledgerQuery.isLoading ? <LoadingSpinner /> : ledgerQuery.error ? (
@@ -702,6 +859,17 @@ export const BillingPage: React.FC = () => {
   }, [guildId, navigate, queryClient]);
 
   if (subscription.isLoading) return <LoadingSpinner />;
+  if (subscription.isError) {
+    return (
+      <div className="feature-page">
+        <LoadFailed
+          title="Billing details didn't load"
+          message="We couldn't confirm this server's plan, so plan changes are paused. Nothing was changed. Try again in a moment."
+          onRetry={() => subscription.refetch()}
+        />
+      </div>
+    );
+  }
 
   const status = subscription.data?.status ?? 'active';
   const record = subscription.data?.subscription ?? null;
@@ -800,7 +968,7 @@ export const BillingPage: React.FC = () => {
 
       <div className="row g-4">
         <div className="col-lg-8">
-          {guildId && <GuildAICreditsPanel guildId={guildId} guildName={currentGuild?.name || 'this server'} />}
+          <a href="#server-credit-settings" className="d-inline-block mb-3">Manage AI Credits separately ↓</a>
           <div className="card p-4 mb-4">
             <div className="d-flex justify-content-between align-items-start gap-3 flex-wrap">
               <div>
@@ -962,6 +1130,9 @@ export const BillingPage: React.FC = () => {
               })}
             </div>
           </section>}
+          <div id="server-credit-settings">
+          {guildId && <GuildAICreditsPanel guildId={guildId} guildName={currentGuild?.name || 'this server'} />}
+          </div>
         </div>
 
         <div className="col-lg-4">

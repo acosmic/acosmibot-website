@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import test from 'node:test';
+import { groupTools } from '../src/features/ai/toolGroups.ts';
 import { AI_TABS, dirtyAiTabs, resolveAiTab } from '../src/features/ai/aiTabs.ts';
 
 const require = createRequire(import.meta.url);
@@ -36,7 +37,19 @@ function loadAiModule(name: string): Record<string, any> {
   return load(name);
 }
 
-const { basicAiPayload, advancedAiPayload } = loadAiModule('useAiConfig.ts');
+const { basicAiPayload, advancedAiPayload, AI_TOOL_CATALOG, BASIC_AI_TOOLS } = loadAiModule('useAiConfig.ts');
+
+test('AI tool categories expose every available switch once and omit empty categories', () => {
+  const all = AI_TOOL_CATALOG.map(({ name }: { name: string }) => name);
+  for (const tools of [all, BASIC_AI_TOOLS]) {
+    const groups = groupTools(tools);
+    assert.ok(groups.every((group) => group.tools.length > 0));
+    assert.equal(new Set(groups.map((group) => group.title)).size, groups.length);
+    assert.deepEqual(groups.flatMap((group) => group.tools).sort(), [...tools].sort());
+  }
+  assert.deepEqual(groupTools([]), []);
+  assert.deepEqual(groupTools(['image_generation']).map((group) => group.title), ['Media']);
+});
 
 const baseForm = () => ({
   enabled: false,
@@ -122,10 +135,10 @@ test('a Free or Plus save never sends a takeover key', () => {
 });
 
 test('unknown or missing tab values fall back to Personality', () => {
-  assert.deepEqual(AI_TABS.map(tab => tab.id), ['personality', 'memory', 'behavior']);
-  assert.equal(resolveAiTab(null), 'personality');
+  assert.deepEqual(AI_TABS.map(tab => tab.id), ['behavior', 'personality', 'memory']);
+  assert.equal(resolveAiTab(null), 'behavior');
   assert.equal(resolveAiTab('shop'), 'personality', 'old Member shop links land on Personality');
-  assert.equal(resolveAiTab('bogus'), 'personality');
+  assert.equal(resolveAiTab('bogus'), 'behavior');
   assert.equal(resolveAiTab('memory'), 'memory');
 });
 
@@ -147,15 +160,17 @@ test('each tab reports only its own unsaved changes', () => {
   assert.deepEqual(dirtyAiTabs(undefined, saved), none);
 });
 
-test('the page keeps one form, a ?tab= search param and one Save bar', async () => {
+test('AI deep links lead to the same editor and save action', async () => {
   const page = await read('src/features/ai/AiPage.tsx');
   assert.match(page, /useDirtyState<AiConfig>\(data\)/);
   assert.match(page, /resolveAiTab\(params\.get\('tab'\)\)/);
-  assert.match(page, /setParams\(next === DEFAULT_AI_TAB \? \{\} : \{ tab: next \}, \{ replace: true \}\)/);
-  assert.equal((page.match(/<SaveBar/g) ?? []).length, 1);
+  assert.match(page, /startOpen=\{tab !== 'behavior'\}/);
+  assert.equal((page.match(/<Guide\b/g) ?? []).length, 1);
+  assert.doesNotMatch(page, /<SaveBar|<TabPanel/);
+  assert.match(page, /onApply=\{saveAiConfig\}/);
   assert.match(page, /locked \? basicAiPayload\(form\) : advancedAiPayload\(form\)/);
   assert.match(page, /const takeoverProblems = locked \? \{\} : takeoverErrors\(form\)/);
-  assert.match(page, /saveDisabled=\{takeoverInvalid\}/);
+  assert.match(page, /takeoverInvalid \? 'Check the takeover price and duration\.' : undefined/);
   assert.doesNotMatch(page, /MemberShop/);
   assert.doesNotMatch(page, /Unlock advanced AI customization/);
 });
@@ -165,11 +180,11 @@ test('the locked personality picker never writes to the form', async () => {
   assert.match(tab, /const choose = \(id: string\) => \{ if \(!locked\) setForm/);
   assert.match(tab, /const customize = \(sourceId: string\) => \{\s*if \(locked\) return;/);
   assert.match(tab, /const create = \(\) => \{\s*if \(locked\) return;/);
-  assert.match(tab, /to=\{`\/pricing\?guild=\$\{guildId\}`\}[^>]*>Unlock with Pro/);
+  assert.match(tab, /to=\{upgradePath\(guildId\)\+"&task=ai"\}[^>]*>Unlock with Pro/);
   const card = await read('src/features/ai/TakeoverCard.tsx');
   assert.match(card, /const enabled = !locked && form\.personality_takeover_enabled;/);
-  assert.match(card, /\{locked \? \(\s*<Link to=\{`\/pricing\?guild=\$\{guildId\}`\} className="btn primary">Unlock with Pro<\/Link>/);
-  assert.match(tab, /<TakeoverCard form=\{form\} setForm=\{setForm\} chosenName=\{chosen\.name\} locked=\{locked\}/);
+  assert.match(card, /\{locked \? \(\s*<Link to=\{upgradePath\(guildId\)\} className="btn primary">Unlock with Pro<\/Link>/);
+  assert.match(await read('src/features/ai/AiPage.tsx'), /<TakeoverCard\s+form=\{form\}\s+setForm=\{setForm\}\s+chosenName=\{voice\}\s+locked=\{locked\}/);
 });
 
 test('page text says takeover and personality, not shop, listing, trait, permanent, effect or persona', async () => {
@@ -181,6 +196,6 @@ test('page text says takeover and personality, not shop, listing, trait, permane
     assert.doesNotMatch(visible(source), /\b(shop|listings?|traits?|permanent|effects?|personas?)\b/i, file);
   }
   const card = await read('src/features/ai/TakeoverCard.tsx');
-  assert.match(card, /On for this server: any member can run <code>\/ai personality<\/code> in Discord and pay/);
-  assert.match(card, /then \{chosenName\} comes back \(one at a time\)\. Turn it off with the\s+switch above, or end one early from the strip at the top of the page, with no refund\./);
+  assert.match(card, /Members pay \{coins\(form.takeover_price_acosmicoins\)\} Acosmicoins with <code>\/ai personality<\/code>/);
+  assert.match(card, /After \{form.takeover_duration_minutes\} minutes, \{chosenName\} returns\. Ending early gives no refund\./);
 });

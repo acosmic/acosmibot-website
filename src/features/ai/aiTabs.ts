@@ -4,16 +4,17 @@ import type { AiConfig } from './useAiConfig';
 
 export type AiTab = 'personality' | 'memory' | 'behavior';
 
-export const DEFAULT_AI_TAB: AiTab = 'personality';
+export const DEFAULT_AI_TAB: AiTab = 'behavior';
 
 export const AI_TABS: ReadonlyArray<{ id: AiTab; label: string }> = [
+  { id: 'behavior', label: 'Behavior' },
   { id: 'personality', label: 'Personality' },
   { id: 'memory', label: 'Memory' },
-  { id: 'behavior', label: 'Behavior' },
 ];
 
-/** The tab named by `?tab=`; anything unknown (including the retired `shop`) falls back to Personality. */
+/** The tab named by `?tab=`; legacy shop links still open Personality. */
 export function resolveAiTab(value: string | null | undefined): AiTab {
+  if (value === 'shop') return 'personality';
   return AI_TABS.some(tab => tab.id === value) ? value as AiTab : DEFAULT_AI_TAB;
 }
 

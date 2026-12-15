@@ -1,9 +1,10 @@
+import { SavedChannel } from '@/features/setup/SavedSettings';
 import { SavedFeaturePlan, SavedFeatureToggle } from '@/components/ui/SavedFeaturePlan';
 import React, { useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { Navigate, useSearchParams, useNavigate, useParams } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { FileText, Plus } from 'lucide-react';
-import { LoadingSpinner } from '@/components/ui';
+import { LoadingSpinner, LoadFailed } from '@/components/ui';
 import { DiscordEmbedPreview } from '@/components/ui/DiscordEmbedPreview';
 import { embedsApi, type GuildEmbed } from '@/api/embeds';
 import { showToast } from '@/utils/toast';
@@ -11,6 +12,7 @@ import { showToast } from '@/utils/toast';
 export const EmbedsListPage: React.FC = () => {
   const { guildId } = useParams<{ guildId: string }>();
   const navigate = useNavigate();
+  const [params] = useSearchParams();
   const queryClient = useQueryClient();
   const [previewing, setPreviewing] = useState<GuildEmbed | null>(null);
   const [deleting, setDeleting] = useState<GuildEmbed | null>(null);
@@ -47,16 +49,31 @@ export const EmbedsListPage: React.FC = () => {
   });
 
   if (embedsQuery.isLoading) return <LoadingSpinner />;
+  if (embedsQuery.isError) {
+    return (
+      <div className="feature-page">
+        <LoadFailed
+          title="Your embeds didn't load"
+          message="We couldn't reach your saved embeds. They haven't been changed. Try again in a moment."
+          onRetry={() => Promise.all([embedsQuery.refetch(), statsQuery.refetch()])}
+        />
+      </div>
+    );
+  }
 
   const embeds = embedsQuery.data ?? [];
+  if (params.get('setup') === '1' && !embeds.length && !embedsQuery.isFetching && !statsQuery.isFetching && (statsQuery.data?.saved_limit ?? 0) > 0) {
+    return <Navigate replace to={`/server/${guildId}/embeds/new?setup=1`}/>;
+  }
   const stats = statsQuery.data;
+  const current = embeds.find(item => item.is_enabled);
   const busy = duplicateMutation.isPending || deleteMutation.isPending || activeMutation.isPending;
 
   return (
     <div className="feature-page">
       <div className="page-header text-start mt-0 mb-4" style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12 }}>
         <div>
-          <h1>Better Embeds</h1>
+          <h1>Message builder</h1>
           <p>Build rich Discord embed messages and send them to your channels.</p>
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
@@ -71,19 +88,20 @@ export const EmbedsListPage: React.FC = () => {
           <button
             className="btn primary"
             disabled={stats ? !stats.can_create_more : false}
-            onClick={() => navigate(`/server/${guildId}/embeds/new`)}
+            onClick={() => navigate(`/server/${guildId}/embeds/new?setup=1`)}
           >
-            <Plus size={16} style={{ verticalAlign: '-0.15em' }} /> Create Embed
+            <Plus size={16} style={{ verticalAlign: '-0.15em' }} /> Create message
           </button>
         </div>
       </div>
 
-      {stats && <SavedFeaturePlan guildId={guildId!} saved={stats.total} stats={stats} noun="embeds" />}
+      {statsQuery.isError && <p role="alert">Couldn’t check plan limits. <button className="btn" onClick={()=>void statsQuery.refetch()}>Retry</button></p>}
+      {stats && <SavedFeaturePlan task="embeds" guildId={guildId!} saved={stats.total} stats={stats} noun="embeds" />}
 
       {embeds.length === 0 ? (
         <div className="dashboard-open-section text-center">
           <div style={{ color: 'var(--text-muted)', marginBottom: 12 }}><FileText size={40} /></div>
-          <h3 style={{ color: 'var(--text-primary)', fontSize: 18 }}>No Embeds Yet</h3>
+          <h3 style={{ color: 'var(--text-primary)', fontSize: 18 }}>No messages yet</h3>
           <p className="text-muted mb-0">Create your first embed to send rich messages to your server.</p>
         </div>
       ) : (
@@ -106,7 +124,11 @@ export const EmbedsListPage: React.FC = () => {
                 fontSize: 13, color: 'var(--text-secondary)', flex: 1,
                 display: '-webkit-box', WebkitLineClamp: 3, WebkitBoxOrient: 'vertical', overflow: 'hidden',
               }}>
-                {embed.embed_config?.description || embed.embed_config?.title || 'No content'}
+                {embed.message_text || embed.embed_config?.description || embed.embed_config?.title || 'No content'}
+              </div>
+              <div style={{ fontSize: 13, color: 'var(--text-secondary)', overflowWrap: 'anywhere' }}>
+                <SavedChannel id={embed.channel_id} empty="No channel selected" />
+                {!!embed.buttons?.length && (' · ' + embed.buttons.length + (embed.buttons.length === 1 ? ' button' : ' buttons'))}
               </div>
 
               <button
@@ -122,11 +144,15 @@ export const EmbedsListPage: React.FC = () => {
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
                   <SavedFeatureToggle name={embed.name} active={Boolean(embed.is_enabled)} busy={busy}
                     full={!stats || (stats.active_limit > 1 && stats.active_count >= stats.active_limit)}
-                    onChange={() => activeMutation.mutate(embed)} />
+                    onChange={() => {
+                      if (!embed.is_enabled && stats?.active_limit === 1 && current &&
+                        !window.confirm(`Activate ${embed.name}? This will pause ${current.name}.`)) return;
+                      activeMutation.mutate(embed);
+                    }} />
                 <button className="btn btn-sm" disabled={busy}
                   style={{ border: '1px solid var(--border-light)', color: 'var(--text-primary)', background: 'transparent' }}
                   onClick={() => navigate(`/server/${guildId}/embeds/edit/${embed.id}`)}>
-                  Edit
+                  {embed.is_sent ? 'Edit' : 'Resume draft'}
                 </button>
                 <button className="btn btn-sm" disabled={busy}
                   style={{ border: '1px solid var(--border-light)', color: 'var(--text-primary)', background: 'transparent' }}

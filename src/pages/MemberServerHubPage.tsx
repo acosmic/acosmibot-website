@@ -81,6 +81,7 @@ export const MemberServerHubPage: React.FC = () => {
           <div className="member-hub__hero-actions">
             <a href="#fuel" className="member-hub__primary"><Sparkles aria-hidden="true" /> {canContribute ? 'Contribute AI Credits' : 'View AI Fuel'}</a>
             <Link to={`/leaderboard/${guildId}`} className="member-hub__quiet">View leaderboard <ArrowRight aria-hidden="true" /></Link>
+            <Link to="/docs/commands" className="member-hub__quiet">Find a command <ArrowRight aria-hidden="true" /></Link>
             {data.is_admin && <Link to={`/server/${guildId}/overview`} className="member-hub__manage"><ShieldCheck aria-hidden="true" /> Manage server</Link>}
           </div>
         </section>
@@ -93,7 +94,7 @@ export const MemberServerHubPage: React.FC = () => {
         )}
 
         <section className="member-hub__your-place" aria-labelledby="your-place-title">
-          <header><p className="member-hub__kicker">Your place</p><h2 id="your-place-title">{data.viewer.display_name}, you’re part of the signal.</h2></header>
+          <header><p className="member-hub__kicker">Your place</p><h2 id="your-place-title">{data.viewer.display_name}, here’s your progress.</h2></header>
           <div className="member-hub__personal-grid">
             <Metric icon={<Medal />} label="Server rank" value={data.viewer.rank ? `#${data.viewer.rank}` : '—'} detail={`Level ${format(data.viewer.level)} · ${format(data.viewer.exp)} XP`} />
             <Metric icon={<CircleDollarSign />} label="Server balance" value={format(data.viewer.currency)} detail="Available in this community" />
@@ -104,7 +105,7 @@ export const MemberServerHubPage: React.FC = () => {
 
         <div className="member-hub__content-grid">
           <section className="member-hub__pulse" aria-labelledby="pulse-title">
-            <header><p className="member-hub__kicker">Community pulse</p><h2 id="pulse-title">The shared activity field.</h2></header>
+            <header><p className="member-hub__kicker">Community pulse</p><h2 id="pulse-title">What’s happening in this server</h2></header>
             <div className="member-hub__pulse-grid">
               <Metric icon={<Users />} label="Active members" value={format(data.community.active_members)} detail="Members with a current server record" />
               <Metric icon={<MessageSquareText />} label="Messages" value={format(data.community.messages)} detail="Recorded community messages" />

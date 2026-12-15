@@ -1,3 +1,4 @@
+import { taskFrom } from '../features/setup/tasks';
 import { useEffect } from 'react';
 import { useAuthStore } from '@/store/auth';
 import { trackEvent } from '@/lib/analytics';
@@ -13,9 +14,9 @@ export const apiBase = (): string =>
  */
 export const startLogin = (): void => {
   try {
-    // Persist only a same-origin path. Query strings can contain identifiers or
-    // callback credentials and are never needed to restore the intended page.
-    localStorage.setItem('postLoginRedirect', window.location.pathname);
+    // Persist only a same-origin path. Only allow known setup actions through login.
+    const task = window.location.pathname === '/servers' && taskFrom(new URLSearchParams(window.location.search).get('task'));
+    localStorage.setItem('postLoginRedirect', task ? '/servers?task=' + task : window.location.pathname);
   } catch { /* ignore storage errors */ }
   trackEvent('login_start', { method: 'discord' });
   window.location.href = `${apiBase()}/auth/login`;

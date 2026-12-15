@@ -25,10 +25,13 @@ export function useBetterEmbedsConfig(guildId: string) {
     mutationFn: (betterEmbeds: BetterEmbedsConfig) =>
       configApi.upsertHybridSections(guildId, {
         better_embeds: { ...betterEmbeds, enabled: true },
-      }),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['guild', guildId, 'config-hybrid'] });
+      }, query.data?.data?.section_versions),
+    onError: (error) => {
+      if ('status' in error && error.status === 409) {
+        void queryClient.invalidateQueries({ queryKey: ['guild', guildId, 'config-hybrid'] });
+      }
     },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['guild', guildId, 'config-hybrid'] }),
   });
 
   const raw = query.data?.data?.settings?.better_embeds;
@@ -63,7 +66,7 @@ export function useBetterEmbedsConfig(guildId: string) {
   return {
     data,
     isLoading: query.isLoading,
-    save: mutation.mutate,
+    save: mutation.mutateAsync,
     isSaving: mutation.isPending,
     saveError: mutation.error as Error | null,
   };

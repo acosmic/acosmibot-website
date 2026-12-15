@@ -21,10 +21,13 @@ export function useModerationConfig(guildId: string) {
 
   const mutation = useMutation({
     mutationFn: (moderation: Partial<ModerationConfig>) =>
-      configApi.upsertHybridSections(guildId, { moderation }),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['guild', guildId, 'config-hybrid'] });
+      configApi.upsertHybridSections(guildId, { moderation }, query.data?.data?.section_versions),
+    onError: (error) => {
+      if ('status' in error && error.status === 409) {
+        void queryClient.invalidateQueries({ queryKey: ['guild', guildId, 'config-hybrid'] });
+      }
     },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['guild', guildId, 'config-hybrid'] }),
   });
 
   const raw = query.data?.data?.settings?.moderation;
@@ -39,7 +42,7 @@ export function useModerationConfig(guildId: string) {
     isFetching: query.isFetching,
     error: query.error as Error | null,
     refetch: query.refetch,
-    save: mutation.mutate,
+    save: mutation.mutateAsync,
     isSaving: mutation.isPending,
     saveError: mutation.error as Error | null,
   };

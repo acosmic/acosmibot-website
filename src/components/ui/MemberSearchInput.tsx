@@ -193,7 +193,7 @@ export const MemberSearchInput: React.FC<MemberSearchInputProps> = ({
             </div>
           ))}
         </div>,
-        document.body,
+        containerRef.current?.closest('dialog') ?? document.body,
       )}
     </div>
   );

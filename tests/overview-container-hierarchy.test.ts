@@ -11,6 +11,17 @@ const channelSelect = await readFile(new URL('../src/components/ui/ChannelSelect
 const collapsibleSection = await readFile(new URL('../src/components/ui/CollapsibleSection.tsx', import.meta.url), 'utf8');
 const dashboardCss = await readFile(new URL('../src/styles/dashboard.css', import.meta.url), 'utf8');
 
+test('setup switches retain a full track even in a shrink-to-fit Bootstrap wrapper', async () => {
+  const setup = await readFile(new URL('../src/features/setup/setup.css', import.meta.url), 'utf8');
+  const track = dashboardCss.match(/\.dashboard-shell \.form-check-input\[role="switch"\] \{([^}]+)\}/)?.[1] ?? '';
+  assert.match(track, /min-width: 44px;/);
+  assert.match(track, /height: 24px;/);
+  assert.match(track, /margin: 0;/);
+  assert.match(track, /flex: none;/);
+  assert.match(dashboardCss, /\.form-check\.form-switch \{[^}]*padding-left: 0;/);
+  assert.doesNotMatch(setup, /\.guide-field :where\(input,select,textarea,img\)/);
+});
+
 test('server overview uses earned containers instead of a card stack', () => {
   assert.doesNotMatch(overview, /className="card/);
   assert.match(overview, /className="overview-server-summary"/);

@@ -76,11 +76,14 @@ export function useLevelingConfig(guildId: string) {
   });
 
   const mutation = useMutation({
-    mutationFn: (data: { leveling: Partial<LevelingConfig>; roles: Partial<RolesConfig> }) =>
-      configApi.upsertHybridSections(guildId, data),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['guild', guildId, 'config-hybrid'] });
+    mutationFn: (data: { leveling?: Partial<LevelingConfig>; roles?: Partial<RolesConfig> }) =>
+      configApi.upsertHybridSections(guildId, data, query.data?.data?.section_versions),
+    onError: (error) => {
+      if ('status' in error && error.status === 409) {
+        void queryClient.invalidateQueries({ queryKey: ['guild', guildId, 'config-hybrid'] });
+      }
     },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['guild', guildId, 'config-hybrid'] }),
   });
 
   const settings = query.data?.data?.settings;
@@ -89,7 +92,16 @@ export function useLevelingConfig(guildId: string) {
     [query.data, settings?.leveling],
   );
   const roles = useMemo<RolesConfig | undefined>(
-    () => query.data ? { ...DEFAULT_ROLES, ...(settings?.roles || {}) } : undefined,
+    () => {
+      if (!query.data) return undefined;
+      const stored = settings?.roles ?? {};
+      const entries = Object.entries(stored.role_mappings ?? {}) as [string, string[] | RolesConfig['role_mappings'][string]][];
+      const role_mappings = Object.fromEntries(entries.map(([key, value]) => {
+        const mapping = Array.isArray(value) ? { role_ids: value } : value;
+        return [key, { ...mapping, role_ids: (mapping?.role_ids ?? []).map(String) }];
+      }));
+      return { ...DEFAULT_ROLES, ...stored, role_mappings };
+    },
     [query.data, settings?.roles],
   );
 
@@ -97,7 +109,7 @@ export function useLevelingConfig(guildId: string) {
     leveling,
     roles,
     isLoading: query.isLoading,
-    save: mutation.mutate,
+    save: mutation.mutateAsync,
     isSaving: mutation.isPending,
     saveError: mutation.error as Error | null,
   };

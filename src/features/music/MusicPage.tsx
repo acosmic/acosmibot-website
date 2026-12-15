@@ -1,8 +1,9 @@
+import { Guide, toggle } from '@/features/setup/Guide';
 import React from 'react';
 import { useParams, Link } from 'react-router-dom';
 // SPOTIFY OAUTH DEFERRED — Check/Minus were only used by the commented-out TierCard comparison.
 import { Music, Users, Eye, Shield, type LucideIcon } from 'lucide-react';
-import { FeatureToggle, SaveBar, LoadingSpinner } from '@/components/ui';
+import { LoadingSpinner, LoadFailed } from '@/components/ui';
 import { useDirtyState } from '@/hooks/useDirtyState';
 import { useMusicGuildConfig, type MusicGuildConfig } from './useMusicGuildConfig';
 
@@ -15,11 +16,11 @@ import { useMusicGuildConfig, type MusicGuildConfig } from './useMusicGuildConfi
  */
 export const MusicPage: React.FC = () => {
   const { guildId } = useParams<{ guildId: string }>();
-  const { data, isLoading, save, isSaving, saveError } = useMusicGuildConfig(guildId!);
-  const { form, setForm, isDirty, resetForm } = useDirtyState<MusicGuildConfig>(data);
+  const { data, isLoading, save, isSaving } = useMusicGuildConfig(guildId!);
+  const { form, setForm, isDirty, resetForm, review } = useDirtyState<MusicGuildConfig>(data);
 
   if (isLoading) return <LoadingSpinner />;
-  if (!form) return <div>No data found.</div>;
+  if (!form || !data) return <LoadFailed title="Music settings didn't load" />;
 
   return (
     <div className="feature-page">
@@ -28,11 +29,27 @@ export const MusicPage: React.FC = () => {
         <p>Turn your server into a music leaderboard — track what members listen to and power WhoKnows.</p>
       </div>
 
-      <FeatureToggle
-        label="Scrobble tracking"
-        enabled={form.scrobble_enabled}
-        onChange={(v) => setForm({ scrobble_enabled: v })}
-        description="Record members' Spotify listening (from Discord presence) for WhoKnows leaderboards and stats."
+      <Guide
+        onDiscard={resetForm}
+        review={review}
+        name="Music tracking"
+        action="Manage tracking"
+        finish="Save tracking"
+        busy={isSaving}
+        unchanged={!isDirty}
+        onApply={() => save(form)}
+        state={data.scrobble_enabled ? 'On' : 'Off'}
+        summary={data.scrobble_enabled ? 'Recording visible Spotify plays for members who participate.' : 'Recording paused. Listening history is preserved.'}
+        steps={[
+          toggle(
+            'Record visible Spotify plays?',
+            'Members can opt out with /music privacy. Pausing keeps their listening history.',
+            form.scrobble_enabled,
+            (scrobble_enabled) => setForm({ scrobble_enabled }),
+            'Record plays',
+            'Pause tracking',
+          ),
+        ]}
       />
 
       <section className="dashboard-open-section">
@@ -61,9 +78,8 @@ export const MusicPage: React.FC = () => {
         </div>
 
         <p style={{ fontSize: '13px', color: 'var(--text-muted)', margin: '16px 0 0' }}>
-          Members manage their listening privacy on their{' '}
-          <Link to="/settings">account settings</Link> page. See the{' '}
-          <Link to="/docs/music">Music docs</Link> for the full command list.
+          Members manage their listening privacy on their <Link to="/settings">account settings</Link> page. See
+          the <Link to="/docs/music">Music docs</Link> for the full command list.
         </p>
       </section>
 
@@ -106,23 +122,11 @@ export const MusicPage: React.FC = () => {
         </div>
       </div>
       */}
-
-      <SaveBar
-        isDirty={isDirty}
-        onSave={() => save(form)}
-        onDiscard={resetForm}
-        isSaving={isSaving}
-        saveError={saveError}
-      />
     </div>
   );
 };
 
-const InfoRow: React.FC<{ icon: LucideIcon; title: string; text: string }> = ({
-  icon: Icon,
-  title,
-  text,
-}) => (
+const InfoRow: React.FC<{ icon: LucideIcon; title: string; text: string }> = ({ icon: Icon, title, text }) => (
   <div style={{ display: 'flex', gap: '12px', alignItems: 'flex-start' }}>
     <Icon size={18} color="var(--primary-color)" />
     <div>

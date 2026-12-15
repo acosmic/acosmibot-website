@@ -106,11 +106,14 @@ export function useGamesConfig(guildId: string) {
         heist: cfg.heist,
         good_deeds: cfg.good_deeds,
         event_horizon: cfg.event_horizon,
-      });
+      }, query.data?.data?.section_versions);
     },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['guild', guildId, 'config-hybrid'] });
+    onError: (error) => {
+      if ('status' in error && error.status === 409) {
+        void queryClient.invalidateQueries({ queryKey: ['guild', guildId, 'config-hybrid'] });
+      }
     },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['guild', guildId, 'config-hybrid'] }),
   });
 
   return {
@@ -118,7 +121,7 @@ export function useGamesConfig(guildId: string) {
     availableEmojis,
     isLoading: query.isLoading,
     isError: query.isError,
-    save: mutation.mutate,
+    save: mutation.mutateAsync,
     isSaving: mutation.isPending,
     saveError: mutation.error as Error | null,
   };

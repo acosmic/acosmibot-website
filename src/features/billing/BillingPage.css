@@ -511,9 +511,8 @@
 .billing-ai-credits__notifications .form-control { min-height: 44px; color: var(--text-primary); border-color: var(--credits-border); background: var(--credits-node); font-size: 12px; }
 .billing-ai-credits__notifications { display: grid; grid-template-columns: minmax(150px, .75fr) minmax(120px, .55fr) minmax(220px, 1fr); align-items: start; gap: 12px; margin-top: 12px; padding: 12px; border-radius: 8px; background: rgba(17, 28, 38, .72); }
 .billing-ai-credits__notifications > label { display: grid; gap: 6px; color: var(--text-secondary); font-size: 11px; }
-.billing-ai-credits__notifications > label:first-child { display: flex; align-items: center; min-height: 44px; }
+.billing-ai-credits__notifications > label:first-child { display: flex; align-items: center; min-height: 44px; gap: 10px; cursor: pointer; }
 .billing-ai-credits__notifications input[type="number"] { min-height: 44px; padding: 8px 10px; color: var(--text-primary); border: 1px solid var(--credits-border); border-radius: 8px; background: var(--credits-node); }
-.billing-ai-credits__notifications input[type="checkbox"] { margin-right: 8px; accent-color: var(--credits-cyan); }
 .billing-ai-credits__ledger { margin-top: 22px; padding-top: 19px; border-top: 1px solid var(--credits-border); }
 .billing-ai-credits__ledger-heading { display: flex; justify-content: space-between; gap: 16px; }
 .billing-ai-credits__ledger-heading strong { color: var(--text-primary); font-size: 13px; }

@@ -22,6 +22,6 @@ test('Jail role pickers never offer @everyone, which the API rejects', () => {
   // A brand-new server often has only @everyone plus the bot role; offering it
   // as a staff choice made every setup attempt fail (TrashRoom, 2026-11-17).
   const pickers = page.match(/<RoleMultiSelect[\s\S]*?\/>/g) ?? [];
-  assert.equal(pickers.length, 2);
+  assert.equal(pickers.length, 2); // One staff selector and one protected role selector.
   for (const picker of pickers) assert.match(picker, /\bexcludeEveryone\b/);
 });

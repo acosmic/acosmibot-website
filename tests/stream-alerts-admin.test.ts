@@ -57,7 +57,7 @@ test('the admin page no longer has a stream alerts tab, only a link to the page'
 });
 
 test('every alert the overlay draws can be previewed and sent from the dashboard', () => {
-  const overlayKinds = [...overlay.matchAll(/^    (\w+): \{ kicker: /gm)].map((match) => match[1]).sort();
+  const overlayKinds = [...overlay.matchAll(/^ {4}(\w+): \{ kicker: /gm)].map((match) => match[1]).sort();
   const dashboardKinds = [...tab.matchAll(/\{ type: '(\w+)', label: /g)].map((match) => match[1]).sort();
   assert.deepEqual(dashboardKinds, overlayKinds);
   assert.deepEqual(dashboardKinds, ['cheer', 'donation', 'follow', 'gift', 'hypetrain', 'raid', 'resub', 'sub']);
@@ -97,7 +97,7 @@ test('dashboard calls go through the stream alert accounts API, on the selected 
   assert.match(api, /removeEditor: \(accountId: number, discordId: string\) =>[\s\S]*?\/editors\/\$\{encodeURIComponent\(discordId\)\}`, \{ method: 'DELETE' \}/);
   assert.match(api, /deleteAccount: \(accountId: number\) =>[\s\S]*?account\(accountId\), \{ method: 'DELETE' \}/);
   // Every function for a route under an account takes the account id first.
-  const functions = [...api.matchAll(/^  (\w+): \(([^)]*)\)/gm)].map((match) => [match[1], match[2]]);
+  const functions = [...api.matchAll(/^ {2}(\w+): \(([^)]*)\)/gm)].map((match) => [match[1], match[2]]);
   assert.equal(functions.length, 36);
   for (const [name, args] of functions) {
     if (name === 'getMe' || name === 'createAccount') assert.equal(args, '', name);

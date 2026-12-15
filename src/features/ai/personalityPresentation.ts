@@ -26,8 +26,6 @@ export function personalityExample(id: string, intensity: PersonalityIntensity):
   return [preset.samples.subtle, ...preset.middle, preset.samples.full][intensity - 1];
 }
 
-export const FEATURED_PERSONALITY_IDS = ['default', 'cowboy', 'shakespearean', 'mission-control', 'goblin-consultant'];
-
 export const CATEGORY_LABELS: Record<string, string> = {
   mood: 'Mood', register: 'Vocabulary', brevity: 'Reply length', imagination: 'Imagination', attitude: 'Attitude', delivery: 'Delivery',
 };

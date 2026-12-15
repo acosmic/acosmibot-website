@@ -26,13 +26,14 @@ const ICONS: Record<string, string> = {
 
 let container: HTMLDivElement | null = null;
 
-function getContainer(): HTMLDivElement {
-  if (container && document.body.contains(container)) return container;
+function getContainer(type:ToastType): HTMLDivElement {
+  const host = type!=='error'?document.body:document.querySelector('dialog.setup-guide[open]') ?? document.body;
+  if (container?.parentElement === host) return container;
   container = document.createElement('div');
   container.style.cssText =
     'position:fixed;bottom:20px;left:20px;right:20px;z-index:1100;' +
     'display:flex;flex-direction:column;gap:8px;pointer-events:none;';
-  document.body.appendChild(container);
+  host.appendChild(container);
   return container;
 }
 
@@ -56,7 +57,7 @@ export function showToast(message: string, type: ToastType = 'info'): void {
   msgEl.textContent = message;
   toast.append(iconEl, msgEl);
 
-  getContainer().appendChild(toast);
+  getContainer(type).appendChild(toast);
   requestAnimationFrame(() => {
     toast.style.opacity = '1';
     toast.style.transform = 'translateY(0)';

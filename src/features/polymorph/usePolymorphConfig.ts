@@ -37,16 +37,19 @@ export function usePolymorphConfig(guildId: string) {
 
   const mutation = useMutation({
     mutationFn: (polymorph: PolymorphConfig) =>
-      configApi.upsertHybridSections(guildId, { polymorph }),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['guild', guildId, 'config-hybrid'] });
+      configApi.upsertHybridSections(guildId, { polymorph }, query.data?.data?.section_versions),
+    onError: (error) => {
+      if ('status' in error && error.status === 409) {
+        void queryClient.invalidateQueries({ queryKey: ['guild', guildId, 'config-hybrid'] });
+      }
     },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['guild', guildId, 'config-hybrid'] }),
   });
 
   return {
     data,
     isLoading: query.isLoading,
-    save: mutation.mutate,
+    save: mutation.mutateAsync,
     isSaving: mutation.isPending,
     saveError: mutation.error as Error | null,
   };

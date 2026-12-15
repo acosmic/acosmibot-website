@@ -1,3 +1,6 @@
+import { PlanFinder } from '@/features/setup/PlanFinder';
+import '@/features/setup/setup.css';
+import { pricingContext, setupUrl, taskFrom, taskTitle } from '@/features/setup/tasks';
 /**
  * THESIS: Pricing is an orbit-selection instrument, not a stack of isolated sales cards.
  * OWN-WORLD: Observatory void, cyan trajectories, compact telemetry, and four plan stations.
@@ -175,7 +178,14 @@ export const PricingPage: React.FC = () => {
 
   const [pickerTier, setPickerTier] = useState<Exclude<PremiumTier, 'free'> | null>(null);
   const [billingInterval, setBillingInterval] = useState<BillingInterval>('monthly');
-  const preselectGuildId = searchParams.get('guild');
+  const context = pricingContext(searchParams);
+  const preselectGuildId = context.get('guild');
+  const task = taskFrom(context.get('task'));
+  const sections = context.get('sections');
+  const capacity = Number(context.get('capacity'));
+  const returnToList = capacity > 0 && !!task;
+  const returnLabel = task === 'reaction-roles' ? 'Reaction Roles' : task === 'embeds' ? 'Message builder'
+    : task === 'custom-commands' ? 'Custom Commands' : task ? taskTitle(task) : 'server overview';
 
   const catalogQuery = useQuery({
     queryKey: ['subscription-catalog'],
@@ -235,21 +245,13 @@ export const PricingPage: React.FC = () => {
   // Stripe return params
   useEffect(() => {
     if (searchParams.get('success') === 'true') {
-      showToast('Upgrade successful! Your server subscription is active.', 'success');
-      setSearchParams({}, { replace: true });
+      showToast('Checkout returned. Check your server plan for activation.', 'info');
+      setSearchParams(pricingContext(searchParams), { replace: true });
     } else if (searchParams.get('canceled') === 'true') {
       showToast('Upgrade canceled. You can upgrade anytime!', 'info');
-      setSearchParams({}, { replace: true });
+      setSearchParams(pricingContext(searchParams), { replace: true });
     }
   }, [searchParams, setSearchParams]);
-
-  // ?guild= deep link (e.g. from the AI page upsell) opens the picker directly.
-  useEffect(() => {
-    if (preselectGuildId && isAuthenticated && !pickerTier) {
-      setPickerTier('pro');
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [preselectGuildId, isAuthenticated]);
 
   return (
     <div className="pricing-page">
@@ -275,6 +277,7 @@ export const PricingPage: React.FC = () => {
           <PricingOrbit interval={billingInterval} plans={displayTiers} />
         </section>
 
+        {preselectGuildId && <Link className="setup-cta mb-3" to={returnToList ? `/server/${preselectGuildId}/${task}` : setupUrl(preselectGuildId,task)+(sections?'&sections='+sections:'')}>Return to {returnLabel}</Link>}
         <section className="pricing-control-deck" aria-label="Billing interval">
           <div>
             <span className="pricing-control-deck__label">Billing frequency</span>
@@ -327,6 +330,8 @@ export const PricingPage: React.FC = () => {
           </div>
         </section>
 
+        <PlanFinder key={context.toString()} task={task} capacity={capacity} />
+
         <section className="pricing-briefing" aria-labelledby="pricing-briefing-title">
           <div className="pricing-briefing__intro">
             <span>Signal briefing</span>
@@ -369,7 +374,6 @@ export const PricingPage: React.FC = () => {
                 plans={displayTiers}
           onClose={() => {
             setPickerTier(null);
-            if (preselectGuildId) setSearchParams({}, { replace: true });
           }}
         />
       )}
@@ -429,6 +433,9 @@ const TierCard: React.FC<{
   return (
   <article
     ref={cardRef}
+    id={`plan-${def.tier}`}
+    tabIndex={-1}
+    aria-label={`${TIER_LABELS[def.tier]} plan`}
     className={`pricing-tier pricing-tier--${def.tier}${def.popular ? ' is-primary' : ''}${hasTierBanner ? ' has-tier-banner' : ''}${hasLaunchOffer ? ' has-launch-offer' : ''}${isLaunchSignalActive ? ' is-launch-visible' : ''}`}
   >
     {showFreeBanner && (
@@ -747,12 +754,14 @@ const ServerPickerModal: React.FC<{
   const checkout = useMutation({
     mutationFn: (guild: Guild) => {
       trackEvent('begin_checkout', { plan: tier, interval, currency: 'usd' });
+      const context = pricingContext(new URLSearchParams(window.location.search), guild.id);
+      const suffix = context.size ? '&' + context.toString() : '';
       return subscriptionsApi.createCheckout({
         guild_id: guild.id,
         tier,
         interval,
-        success_url: `${window.location.origin}/pricing?success=true`,
-        cancel_url: `${window.location.origin}/pricing?canceled=true`,
+        success_url: `${window.location.origin}/pricing?success=true${suffix}`,
+        cancel_url: `${window.location.origin}/pricing?canceled=true${suffix}`,
       });
     },
     onSuccess: (data) => {

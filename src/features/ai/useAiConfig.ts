@@ -42,13 +42,13 @@ export interface AiConfig {
   ambient_cooldown_seconds: number;
   /** Max ambient replies per server per day (tier-capped). */
   ambient_daily_limit: number;
-  /** Opt-in: ambient replies may occasionally generate a meme/image. */
+  /** Opt-in: ambient replies may occasionally generate an image. */
   ambient_images_enabled: boolean;
   /** Share (0.01–0.25) of ambient replies that may include a generated image. */
   ambient_image_chance: number;
-  /** Per-channel quiet period after an ambient meme image, in seconds. */
+  /** Per-channel quiet period after an unprompted image, in seconds. */
   ambient_image_cooldown_seconds: number;
-  /** Max ambient meme images per server per day (tier-capped). */
+  /** Max unprompted images per server per day (tier-capped). */
   ambient_image_daily_limit: number;
   /** Guild default IANA timezone for the AI's date/time awareness. */
   timezone: string;
@@ -102,22 +102,22 @@ export type AiToolName = 'ai_credit_settings' | 'image_analysis' | 'image_genera
 
 export const AI_TOOL_CATALOG: { name: AiToolName; label: string; description: string }[] = [
   { name: 'web_search', label: 'Web Search', description: 'Look up current information on the public web.' },
-  { name: 'image_search', label: 'Image Search', description: 'Find an existing image on the live web and attach it to the reply.' },
-  { name: 'channel_summary', label: 'Channel Summaries', description: 'Summarize bounded recent history from the current Discord channel within the monthly summary allowance.' },
-  { name: 'weather', label: 'Weather', description: 'Fetch live forecasts and weather cards.' },
-  { name: 'wow_character', label: 'WoW Characters', description: 'Look up Retail, Classic, and WoW Forever Blizzard profiles with visual character cards, PvP records, and PvE progress.' },
-  { name: 'lol_lookup', label: 'League of Legends Lookups', description: 'Look up public League profiles and recent matches on request. Results can be delayed; custom and private matches are excluded.' },
-  { name: 'docs_search', label: 'Acosmibot Help', description: 'Ground answers in official feature and command documentation.' },
+  { name: 'image_search', label: 'Image Search', description: 'Find an image on the web and attach it to the reply.' },
+  { name: 'channel_summary', label: 'Channel Summaries', description: 'Summarize recent messages in this channel within your monthly summary limit.' },
+  { name: 'weather', label: 'Weather', description: 'Show local forecasts and weather cards.' },
+  { name: 'wow_character', label: 'WoW Characters', description: 'Show character cards, PvP records and PvE progress for Retail, Classic and WoW Forever.' },
+  { name: 'lol_lookup', label: 'League of Legends Lookups', description: 'Show public profiles and recent matches. Results may lag and exclude custom and private matches.' },
+  { name: 'docs_search', label: 'Acosmibot Help', description: 'Answer questions using the official Acosmibot guides.' },
   { name: 'server_stats', label: 'Server Stats', description: 'Read member, economy, leveling, and game statistics.' },
-  { name: 'discord_info', label: 'Discord Info', description: 'Read live channels, roles, events, and member metadata.' },
+  { name: 'discord_info', label: 'Discord Info', description: 'Look up channels, roles, events and member details.' },
   { name: 'manage_reminders', label: 'Reminders', description: 'Create and manage member reminders.' },
-  { name: 'member_memory', label: 'Member Memory', description: 'Retrieve stored member memories when explicitly relevant.' },
-  { name: 'ai_credit_settings', label: 'AI Credit Settings', description: 'Read the requester’s own AI Credit status and preferences.' },
-  { name: 'image_analysis', label: 'Image Analysis', description: 'Inspect trusted images attached to the current conversation.' },
-  { name: 'image_generation', label: 'Image Generation', description: 'Generate or edit images after the normal confirmation flow.' },
+  { name: 'member_memory', label: 'Member Memory', description: 'Use saved details about a member when relevant to their question.' },
+  { name: 'ai_credit_settings', label: 'AI Credit Settings', description: 'Show members their own AI Credit status and preferences.' },
+  { name: 'image_analysis', label: 'Image Analysis', description: 'Analyze trusted images attached to this conversation.' },
+  { name: 'image_generation', label: 'Image Generation', description: 'Create or edit images after confirmation.' },
   { name: 'create_emote', label: 'Emote Creation', description: 'Create a Discord emote after confirmation.' },
-  { name: 'emote_info', label: 'Emote Inspection', description: 'Inspect custom emote artwork and metadata.' },
-  { name: 'bird_of_the_day', label: 'Bird of the Day', description: 'Fetch the daily bird feature.' },
+  { name: 'emote_info', label: 'Emote Inspection', description: 'Show custom emote artwork and details.' },
+  { name: 'bird_of_the_day', label: 'Bird of the Day', description: 'Show today’s featured bird.' },
   { name: 'bird_audio', label: 'Bird Audio', description: 'Find and attach bird calls.' },
   { name: 'clip_generation', label: 'Clip Generation', description: 'Generate short looping video clips after confirmation.' },
 ];
@@ -259,8 +259,10 @@ function normalizeAiConfig(raw?: Partial<AiConfig>, tier = 'free'): AiConfig {
     personality_takeover_enabled: normalizeTakeoverEnabled(merged.personality_takeover_enabled),
     takeover_price_acosmicoins: normalizeTakeoverPrice(merged.takeover_price_acosmicoins),
     takeover_duration_minutes: normalizeTakeoverDuration(merged.takeover_duration_minutes),
-    takeover_excluded_personality_ids: normalizeTakeoverExcluded(merged.takeover_excluded_personality_ids),
-    active_personality_effect: merged.active_personality_effect || null,
+    takeover_excluded_personality_ids: normalizeTakeoverExcluded(merged.takeover_excluded_personality_ids)
+      .filter(id => personalities.some(p => p.id === id)),
+    active_personality_effect: personalities.some(p => p.id === merged.active_personality_effect?.personality_id)
+      ? merged.active_personality_effect : null,
     active_trait_effects: Array.isArray(merged.active_trait_effects) ? merged.active_trait_effects : [],
     channel_mode: merged.channel_mode === 'include' ? 'specific' : merged.channel_mode,
     active_personality_id: active.id,
@@ -347,10 +349,13 @@ export function useAiConfig(guildId: string) {
 
   const mutation = useMutation({
     mutationFn: (ai: Partial<AiConfig>) =>
-      configApi.upsertHybridSections(guildId, { ai }),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['guild', guildId, 'config-hybrid'] });
+      configApi.upsertHybridSections(guildId, { ai }, query.data?.data?.section_versions),
+    onError: (error) => {
+      if ('status' in error && error.status === 409) {
+        void queryClient.invalidateQueries({ queryKey: ['guild', guildId, 'config-hybrid'] });
+      }
     },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['guild', guildId, 'config-hybrid'] }),
   });
 
   const raw = query.data?.data?.settings?.ai;
@@ -369,9 +374,10 @@ export function useAiConfig(guildId: string) {
   return {
     data,
     hasAccess,
+    configured: query.data?.data?.configured_sections?.includes('ai') ?? Object.hasOwn(query.data?.data?.settings ?? {}, 'ai'),
     tier,
     isLoading: query.isLoading,
-    save: mutation.mutate,
+    save: mutation.mutateAsync,
     endEffect: endEffectMutation.mutateAsync,
     isSaving: mutation.isPending,
     saveError: mutation.error as Error | null,

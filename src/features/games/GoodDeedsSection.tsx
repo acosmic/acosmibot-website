@@ -59,11 +59,10 @@ export const GoodDeedsSection: React.FC<GoodDeedsSectionProps> = ({
 
   return (
     <>
-      <FeatureToggle
-        label="Good Deeds Enabled"
+      <FeatureToggle label="Good Deeds"
         enabled={value.enabled}
         onChange={(enabled) => onChange({ enabled })}
-        description="Post commandless mystery drops that reward the first member who claims and completes a public challenge."
+        description="Reward the first member to claim and finish a challenge."
       />
 
       <div className="dashboard-workflow-section">

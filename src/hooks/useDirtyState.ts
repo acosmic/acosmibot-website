@@ -1,40 +1,39 @@
-import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import { useCallback, useMemo, useState } from 'react';
+import { useUnsavedChanges } from '@/store/unsavedChanges';
+import { changesBetween, reconcile, same, type Review } from './formChanges';
 
-export function useDirtyState<T>(initialState: T | undefined) {
-  const [form, setFormState] = useState<T | undefined>(initialState);
+export function useDirtyState<T>(initialState: T | undefined, section = '') {
+  const [draft, setDraft] = useState({
+    base: initialState,
+    form: initialState,
+    conflicts: [] as string[],
+  });
 
-  const isDirty = useMemo(() => {
-    if (!initialState || !form) return false;
-    return JSON.stringify(initialState) !== JSON.stringify(form);
-  }, [initialState, form]);
-  const isDirtyRef = useRef(isDirty);
-  isDirtyRef.current = isDirty;
+  if (initialState !== undefined && !same(draft.base, initialState)) {
+    setDraft(reconcile(draft.base, draft.form, initialState, draft.conflicts));
+  }
 
-  useEffect(() => {
-    // Queries may revalidate when the browser regains focus or after another
-    // cache event. Hydrate clean forms with that fresh data, but never replace
-    // a local draft the user has not saved yet.
-    setFormState((current) => isDirtyRef.current ? current : initialState);
-  }, [initialState]);
+  const changes = useMemo(() => changesBetween(draft.base, draft.form), [draft.base, draft.form]);
+  const isDirty = changes.length > 0;
+  useUnsavedChanges(isDirty);
 
   const setForm = useCallback((updates: Partial<T>) => {
-    setFormState(prev => prev ? { ...prev, ...updates } : prev);
+    setDraft(current => {
+      const form = current.form ? { ...current.form, ...updates } : current.form;
+      const pending = changesBetween(current.base, form);
+      return { ...current, form, conflicts: current.conflicts.filter(path => pending.some(c => c.path === path)) };
+    });
   }, []);
 
-  // Warn before the tab is closed/reloaded while there are unsaved changes.
-  useEffect(() => {
-    if (!isDirty) return;
-    const handler = (e: BeforeUnloadEvent) => {
-      e.preventDefault();
-      e.returnValue = '';
-    };
-    window.addEventListener('beforeunload', handler);
-    return () => window.removeEventListener('beforeunload', handler);
-  }, [isDirty]);
-
   const resetForm = useCallback(() => {
-    setFormState(initialState);
-  }, [initialState]);
+    setDraft(current => ({ ...current, form: current.base, conflicts: [] }));
+  }, []);
 
-  return { form, setForm, isDirty, resetForm };
+  const review: Review = {
+    changes: changes.map(c => section ? {...c, path: section + '.' + c.path} : c),
+    conflicts: changes.filter(c => draft.conflicts.includes(c.path)),
+    keepDraft: () => setDraft(current => ({...current, conflicts: []})),
+  };
+
+  return { form: draft.form, setForm, isDirty, resetForm, review };
 }

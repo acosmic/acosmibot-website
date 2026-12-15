@@ -1,3 +1,4 @@
+import { QuickStart } from '@/features/setup/Discovery';
 import React from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
@@ -14,6 +15,7 @@ import {
 import { analyticsApi } from '@/api/analytics';
 import { subscriptionsApi } from '@/api/subscriptions';
 import { MemberFlowChart } from '@/features/analytics/charts';
+import { upgradePath } from '@/lib/plans';
 
 const formatStat = (value: number | null | undefined) => value?.toLocaleString() ?? '—';
 
@@ -71,10 +73,6 @@ export const OverviewPage: React.FC = () => {
 
   return (
     <div className="overview-page">
-      <div className="page-header text-start mt-0">
-        <h1>Server Overview</h1>
-        <p>Your stats and server activity at a glance.</p>
-      </div>
 
       {currentGuild && (
         <section className="overview-server-summary" aria-label="Current server and subscription">
@@ -108,13 +106,15 @@ export const OverviewPage: React.FC = () => {
               <button type="button" className="btn" onClick={() => navigate(`/server/${guildId}`)}>
                 <Eye aria-hidden="true" /> View member page
               </button>
-              <button type="button" className="btn btn-primary" onClick={() => navigate(`/server/${guildId}/billing`)}>
+              <button type="button" className="btn btn-primary" onClick={() => navigate(tier === 'free' ? upgradePath(guildId) : `/server/${guildId}/billing`)}>
                 {manageLabel}
               </button>
             </div>
           </div>
         </section>
       )}
+
+      <QuickStart guildId={guildId!} />
 
       {statsError && (
         <div className="overview-inline-state is-error" role="alert">
