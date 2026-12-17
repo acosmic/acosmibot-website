@@ -215,7 +215,7 @@ export const EmbedBuilderPage: React.FC = () => {
   const sendEmbed = async () => {
     if (!validate(true)) return false;
     setSaving(true);
-    let createdDraft = false;
+    let draftSaved = false;
     try {
       let id: string | number | undefined = embedId;
       if (isEditing) {
@@ -225,7 +225,6 @@ export const EmbedBuilderPage: React.FC = () => {
       } else {
         const created = await embedsApi.create(guildId!, buildPayload());
         id = created.id;
-        createdDraft = true;
         if (!created.is_enabled) {
           showToast(
             'Saved but not sent: this server is at its active embed limit, so the embed was saved paused. Activate it from your saved list, then send it.',
@@ -237,13 +236,15 @@ export const EmbedBuilderPage: React.FC = () => {
           return;
         }
       }
-      await embedsApi.send(guildId!, id!);
+      draftSaved = true;
+      const sent = await embedsApi.send(guildId!, id!);
+      if (!sent.success) throw new Error('Failed to send to Discord');
       showToast('Embed sent to Discord!', 'success');
       void invalidate();
       allowNextNavigation();
       navigate(`/server/${guildId}/embeds`);
     } catch (e) {
-      if (createdDraft) {
+      if (draftSaved) {
         showToast('Draft saved. Check Discord before retrying delivery from your saved list.', 'error');
         void invalidate();
         allowNextNavigation();

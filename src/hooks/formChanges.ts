@@ -8,6 +8,7 @@ export interface Review {
   changes: Change[];
   conflicts: Change[];
   keepDraft: () => void;
+  saved?: () => void;
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -47,10 +48,18 @@ export function reconcile<T>(base: T, draft: T, latest: T, previous: string[] = 
   return {form, base: latest, conflicts: [...conflicts]};
 }
 
+// The server can normalize the submitted values. Only edits made after
+// submission belong on top of its response, even if the refetch arrived first.
+export function acknowledgeSave<T>(submitted: T, current: T, latest: T) {
+  const { form } = reconcile(submitted, current, latest);
+  return { form, base: latest, conflicts: [] as string[] };
+}
+
 export function combineReviews(...reviews: Review[]): Review {
   return {
     changes: reviews.flatMap(r => r.changes),
     conflicts: reviews.flatMap(r => r.conflicts),
+    saved: () => reviews.forEach(r => r.saved?.()),
     keepDraft: () => reviews.forEach(r => r.keepDraft()),
   };
 }

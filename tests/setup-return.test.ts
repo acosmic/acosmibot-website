@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { changesBetween, reconcile } from '../src/hooks/formChanges.ts';
+import { acknowledgeSave, changesBetween, reconcile } from '../src/hooks/formChanges.ts';
 import { pricingContext, setupUrl, suggestedPlan } from '../src/features/setup/tasks.ts';
 
 test('a clean form accepts another admin’s saved rate', () => {
@@ -31,4 +31,16 @@ test('capacity links preserve the destination and recommend the first sufficient
   assert.equal(context('20').has('capacity'),false);
   assert.equal(context('x').has('capacity'),false);
   assert.equal(setupUrl('42','event-horizon'),'/server/42/games?setup=1&section=event-horizon');
+});
+
+test('successful normalized save rebases only edits made during the request', () => {
+  const base = { personalities: ['original'], enabled: false };
+  const mine = { ...base, personalities: ['two\nlines'] };
+  const latest = { ...base, personalities: ['two lines'] };
+  const refreshed = reconcile(base, mine, latest);
+  assert.deepEqual(refreshed.conflicts, ['personalities']);
+  const saved = acknowledgeSave(mine, refreshed.form, refreshed.base);
+  assert.deepEqual(saved, { form: latest, base: latest, conflicts: [] });
+  assert.deepEqual(acknowledgeSave(mine, {...mine, enabled:true}, latest).form, {...latest, enabled:true});
+  assert.deepEqual(reconcile(saved.base, {...latest, enabled:true}, latest).conflicts, []);
 });

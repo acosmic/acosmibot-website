@@ -306,6 +306,7 @@ export function Guide({
         setFailure('Could not save. Check your settings and try again.');
         return;
       }
+      if (fn === onApply) review?.saved?.();
       setSaved(!library);
       close(true);
     } catch (error) {

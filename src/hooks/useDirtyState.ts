@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useState } from 'react';
 import { useUnsavedChanges } from '@/store/unsavedChanges';
-import { changesBetween, reconcile, same, type Review } from './formChanges';
+import { acknowledgeSave, changesBetween, reconcile, same, type Review } from './formChanges';
 
 export function useDirtyState<T>(initialState: T | undefined, section = '') {
   const [draft, setDraft] = useState({
@@ -32,6 +32,7 @@ export function useDirtyState<T>(initialState: T | undefined, section = '') {
   const review: Review = {
     changes: changes.map(c => section ? {...c, path: section + '.' + c.path} : c),
     conflicts: changes.filter(c => draft.conflicts.includes(c.path)),
+    saved: () => setDraft(current => acknowledgeSave(draft.form, current.form, current.base)),
     keepDraft: () => setDraft(current => ({...current, conflicts: []})),
   };
 
