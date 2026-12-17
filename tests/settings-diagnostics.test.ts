@@ -59,6 +59,11 @@ test('failed saves preserve the original response and report only bounded metada
   observeSettingsRequest('/api/notifications/unread-count').result(502, null, {});
   assert.equal(reports.length, 1);
 
+  Object.assign(location, { hostname: 'test.acosmibot.com', pathname: '/servers' });
+  assert.deepEqual(observeSettingsRequest('/api/user/guilds').headers, {});
+  assert.deepEqual(observeSettingsRequest(path, 'PUT').headers, {});
+  Object.assign(location, { hostname: 'acosmibot.com', pathname: '/server/123/custom-commands' });
+
   const upload = observeSettingsRequest(path, 'POST', true);
   assert.deepEqual(upload.headers, {});
   location.pathname = '/server/678/embeds';

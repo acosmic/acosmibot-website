@@ -98,7 +98,10 @@ export function observeSettingsRequest(path: string, method = 'GET', upload = fa
   const read = method.toUpperCase() === 'GET' || /\/(validate-[a-z-]+|check-live|personality-preview)(?:\?|$)/.test(path);
   const kind = upload ? 'upload' : read ? 'load' : 'save';
   const headers: Record<string, string> = {};
-  if (context && !upload) {
+  // Cloudflare Access answers preflights on the isolated site. Optional
+  // correlation headers there block the entire request, including plain GETs.
+  // Keep browser error reports and the existing production correlation.
+  if (context && !upload && window.location.hostname !== 'test.acosmibot.com') {
     headers['X-Setup-Feature'] = context.feature;
     if (context.step !== undefined) headers['X-Setup-Step'] = String(context.step);
   }
