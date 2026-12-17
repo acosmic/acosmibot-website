@@ -44,9 +44,10 @@ export const JailPage: React.FC = () => {
   const [emojiPickerOpen, setEmojiPickerOpen] = useState(false);
   const [setupChannelName, setSetupChannelName] = useState('jail');
   const [setupRoleName, setSetupRoleName] = useState('Inmate');
-  const [enableAfterSetup, setEnableAfterSetup] = useState(false);
+  const [enableOverride, setEnableAfterSetup] = useState<boolean>();
+  const enableAfterSetup = enableOverride ?? data?.enabled ?? false;
 
-  const resourceEdits = enableAfterSetup || setupChannelName !== 'jail' || setupRoleName !== 'Inmate';
+  const resourceEdits = enableAfterSetup !== (data?.enabled ?? false) || setupChannelName !== 'jail' || setupRoleName !== 'Inmate';
   useUnsavedChanges(resourceEdits);
   const [mode, setMode] = useState<'resources' | 'votes'>();
 
@@ -94,7 +95,7 @@ export const JailPage: React.FC = () => {
     setEmojiPickerOpen(false);
     setSetupChannelName('jail');
     setSetupRoleName('Inmate');
-    setEnableAfterSetup(false);
+    setEnableAfterSetup(undefined);
   }
   const handleSetup = async () => {
     const response = await setup({
@@ -153,7 +154,7 @@ export const JailPage: React.FC = () => {
           ['Separate log', <SavedChannel id={data.mod_log_channel_id} />],
         ]} />}
         action={connected ? 'Review voting' : 'Set up Jail'}
-        review={review}
+        review={resources ? { ...review, saved: undefined } : review}
         summary={
           connected
             ? data?.required_votes + ' votes · ' + formatDuration(data!.vote_window_seconds) + ' ballot'
@@ -266,7 +267,7 @@ export const JailPage: React.FC = () => {
 
                 toggle(
                   'Enable Jail after setup?',
-                  'Leave voting paused until you have checked protections and release permissions.',
+                  'Repair keeps the current voting setting unless you change it. Check protections before enabling voting.',
                   enableAfterSetup,
                   setEnableAfterSetup,
                   'Start voting',

@@ -168,7 +168,7 @@ export const StreamPlatformFeature: React.FC<StreamPlatformFeatureProps> = ({ pl
     if (formRef.current) {
       formRef.current = { ...formRef.current, tracked_streamers };
     }
-    setForm({ tracked_streamers, ...(!tracked_streamers.some((s) => s.enabled) && { enabled: false }) });
+    setForm({ tracked_streamers });
   };
 
   const updateStreamer = (index: number, updates: Partial<Streamer>) => {

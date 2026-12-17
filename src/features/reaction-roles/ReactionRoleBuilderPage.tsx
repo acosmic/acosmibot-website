@@ -319,10 +319,10 @@ export const ReactionRoleBuilderPage: React.FC = () => {
   const sendToDiscord = async () => {
     if (!validate()) return false;
     setSaving(true);
-    let createdDraft = false;
+    let draftSaved = false;
     try {
       const id = await persist();
-      createdDraft = !isEditing && !!id;
+      draftSaved = !!id;
       if (!id) throw new Error('Failed to save reaction role');
       const saved = await reactionRolesApi.get(guildId!, id);
       if (!saved.enabled) {
@@ -342,7 +342,7 @@ export const ReactionRoleBuilderPage: React.FC = () => {
       allowNextNavigation();
       navigate(`/server/${guildId}/reaction-roles`);
     } catch (e) {
-      if (createdDraft) {
+      if (draftSaved) {
         showToast('Draft saved. Check Discord before retrying delivery from your saved list.', 'error');
         void invalidate();
         allowNextNavigation();
