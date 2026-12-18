@@ -1,7 +1,8 @@
 import {Geometry,Mesh,Shader} from 'pixi.js';
 import {RIDERS,HEAT_ANGLE} from './rocket-art.mjs';
 // Four retained Bezier strips reproduce drawNoseHeat's swept fills. Geometry is
-// evaluated on the GPU; heat animation never uploads a bitmap per frame.
+// evaluated on the GPU; heat animation never uploads a bitmap per frame. The nose is a
+// uniform, so every rider and ship shares one program (setNose moves it, no relink).
 export function createHeatMesh(nose=RIDERS.rocket.nose){
   const positions=[],shapes=[],indices=[];
   for(let shape=0;shape<4;shape++){
@@ -14,7 +15,7 @@ export function createHeatMesh(nose=RIDERS.rocket.nose){
 precision highp float;
 attribute vec2 aPosition;attribute float aShape;
 uniform mat3 uProjectionMatrix;uniform mat3 uWorldTransformMatrix;uniform mat3 uTransformMatrix;
-uniform float uSize;uniform float uHeat;uniform float uTime;uniform float uReduced;
+uniform float uSize;uniform float uHeat;uniform float uTime;uniform float uReduced;uniform vec2 uNose;
 varying float vX;varying float vShape;varying float vLength;varying float vIntensity;varying float vLevel;
 void main(){
  float level=clamp(uHeat/100.,0.,1.);
@@ -29,7 +30,7 @@ void main(){
  float t=aPosition.x,s=1.-t;vec2 p=s*s*s*p0+3.*s*s*t*p1+3.*s*t*t*p2+t*t*t*p3;
  vX=p.x;vShape=aShape;vLength=length;vLevel=level;vIntensity=min(1.,pow(level,.4)*pulse);
  float c=cos(${HEAT_ANGLE}),sn=sin(${HEAT_ANGLE});
- p=mat2(c,sn,-sn,c)*(p-vec2(tip,0.))+uSize*vec2(${nose[0]},${nose[1]});
+ p=mat2(c,sn,-sn,c)*(p-vec2(tip,0.))+uSize*uNose;
  vec3 projected=uProjectionMatrix*uWorldTransformMatrix*uTransformMatrix*vec3(p,1.);
  gl_Position=vec4(projected.xy,0.,1.);
 }`;
@@ -48,7 +49,8 @@ void main(){
  }else{vec4 a=vec4(1.,15./255.,0.,0.),b=vec4(1.,40./255.,15./255.,.35*vIntensity),c=vec4(1.,floor(90.+70.*vLevel+.5)/255.,80./255.,.85*vIntensity);color=x<.65?mix(a,b,x/.65):mix(b,c,(x-.65)/.35);}
  gl_FragColor=vec4(color.rgb*color.a,color.a);
 }`;
-  const shader=Shader.from({gl:{vertex,fragment},resources:{heatUniforms:{uSize:{value:84,type:'f32'},uHeat:{value:0,type:'f32'},uTime:{value:0,type:'f32'},uReduced:{value:0,type:'f32'}}}});
+  const shader=Shader.from({gl:{vertex,fragment},resources:{heatUniforms:{uSize:{value:84,type:'f32'},uHeat:{value:0,type:'f32'},uTime:{value:0,type:'f32'},uReduced:{value:0,type:'f32'},uNose:{value:new Float32Array(nose),type:'vec2<f32>'}}}});
   const mesh=new Mesh({geometry,shader});mesh.blendMode='screen';
-  return {mesh,update(size,heat,time,reduced){const u=shader.resources.heatUniforms.uniforms;u.uSize=size;u.uHeat=heat;u.uTime=time;u.uReduced=reduced?1:0;mesh.visible=heat>0;},destroy(){mesh.destroy();geometry.destroy(true);shader.destroy();}};
+  const nosePoint=shader.resources.heatUniforms.uniforms.uNose;
+  return {mesh,setNose(next){nosePoint[0]=next[0];nosePoint[1]=next[1];},update(size,heat,time,reduced){const u=shader.resources.heatUniforms.uniforms;u.uSize=size;u.uHeat=heat;u.uTime=time;u.uReduced=reduced?1:0;mesh.visible=heat>0;},destroy(){mesh.destroy();geometry.destroy(true);shader.destroy();}};
 }

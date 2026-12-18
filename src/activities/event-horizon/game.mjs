@@ -6,7 +6,7 @@ import { createRun, step, DT, clamp, specialState, thrustActive, isInverted, res
 import { createPhaseBackdrop, drawSpecial, phaseNames, phaseBlock } from './phases-fx.mjs';
 import { flightCamera, rocketSize, obstacleSize } from './camera.mjs';
 import { drawNoseHeat, drawPhaseReady, visualHeat, rocketTremble } from './heat-fx.mjs';
-import { riderArt } from './rocket-art.mjs';
+import { riderArt, pickRider, RIDERS } from './rocket-art.mjs';
 import { flightError, needsReconnect, errorText } from './errors.mjs';
 import { DiscordSDK, patchUrlMappings } from '@discord/embedded-app-sdk';
 import { api, refreshBoard, renderBoard, boardReady, currentBoard, setRankedAvailable, setSession, verifiedBest, dailyReset, setDailyPrizes, dailyPrizeHeadline, fetchWeekly, fetchDaily, onDailyCourse } from './leaderboard.mjs';
@@ -66,10 +66,26 @@ const darkCues=createDarkCues();
 const DARK_SOUNDS={omen:'omen',lead:'darkLead',arrival:'darkArrival',ignite:'darkIgnite',breach:'darkBreach',defeat:'darkDefeat','claw-warn':'clawWarn','claw-fire':'clawFire','spear-warn':'spearWarn','spear-fire':'spearFire'};
 const DARK_HAPTICS={arrival:[90,50,140],ignite:[40,30,80],defeat:[60,40,60,40,160]};
 const riderImages=new Map();
-// Each season's ride loads on first use; the Classic rocket stands in until it is ready.
-function riderImage(id){let image=riderImages.get(id);if(!image){image=new Image();image.src=`/activities/event-horizon/assets/${riderArt(id).src}`;riderImages.set(id,image);}return image;}
-const rocket = riderImage('rocket');
-function pilotArt(){const image=riderImage(seasonTheme(season).rider);return image.complete&&image.naturalWidth?image:rocket;}
+// Rider art (rocket-art.mjs) loads on first use, one request per file per session: the
+// season's ride for the ship being shown. Until it is ready, or if it is missing, the
+// rider's ship-0 art and then the Classic rocket stand in (pickRider).
+function riderImage(src){let image=riderImages.get(src);if(!image){image=new Image();image.addEventListener('error',()=>{image.failed=true;},{once:true});image.src=`/activities/event-horizon/assets/${src}`;riderImages.set(src,image);}return image;}
+function riderStatus(src){const image=riderImage(src);return image.complete&&image.naturalWidth?'ready':image.failed?'failed':'loading';}
+const rocket = riderImage(RIDERS.rocket.src);
+// The ship on screen: the picker's in the lobby, the flight's (course.ship) otherwise.
+function pilotShip(){return (watching?(watchedCourse?run.course?.ship:shipPicker.ship):['intro','preparing'].includes(mode)&&!killcam?shipPicker.ship:run.course?.ship)|0;}
+// {image, art}: what the renderers draw and the anchors measured on it. Once a flight is
+// under way its art is kept: a file that finishes loading mid-flight waits for the next
+// flight (no texture upload, no anchor change in flight).
+let pilotPick=null;
+function pilotArt(){
+  const riderId=seasonTheme(season).rider,ship=pilotShip(),key=`${riderId}:${ship}`,best=riderArt(riderId,ship);
+  const flying=!!killcam||!['intro','preparing','ready'].includes(mode);
+  if(pilotPick?.key===key&&pilotPick.art&&(flying||pilotPick.art===best||riderStatus(best.src)==='failed'))return pilotPick;
+  const art=pickRider(riderId,ship,riderStatus);
+  return pilotPick={key,art,image:art?riderImage(art.src):rocket};
+}
+const pilotRider=()=>pilotArt().art??riderArt(seasonTheme(season).rider);
 const seasonalStorage=(()=>{try{return localStorage;}catch{return null;}})();
 // Until server configuration arrives, only Classic is available.
 let seasonAvailability=normalizeAvailability(null);
@@ -609,7 +625,7 @@ const victoryClock=createVictoryClock();
 function victoryTrail(){
   const age=victoryClock(won(run),visualTime);
   if(age<0||reduced||Math.random()>.7)return age;
-  const p=point(pilotRadius(run)),size=rocketSize(geo().r),[sx,sy]=riderArt(seasonTheme(season).rider).sparks,dy=victoryPose(age,geo().r).dy;
+  const p=point(pilotRadius(run)),size=rocketSize(geo().r),[sx,sy]=pilotRider().sparks,dy=victoryPose(age,geo().r).dy;
   particles.push({x:p.x+size*sx,y:p.y+dy+size*sy,vx:-150-Math.random()*110,vy:20+Math.random()*50,life:.45,max:.45,color:Math.random()<.5?COLORS.finish:'#fff6d8',size:1+Math.random()*1.6,kind:'spark',drag:1});
   return age;
 }
@@ -874,7 +890,7 @@ function object(o) {
   ctx.restore();
 }
 function ship(t) {
-  const p=point(drawRadius(run,mode)), size=rocketSize(geo().r), rider=riderArt(seasonTheme(season).rider);
+  const p=point(drawRadius(run,mode)), size=rocketSize(geo().r), rider=pilotRider();
   if(mode==='playing') {
     if(thrustActive(run,watching?!!(watchedInput&1):boosting())&&Math.random()<.7){particles.push({x:p.x-size*.28,y:p.y+size*.12,vx:-80-Math.random()*90,vy:25+Math.random()*30,life:.3,max:.3,color:'#53eaff',size:1.2+Math.random()*2});}
   }
@@ -897,7 +913,7 @@ function ship(t) {
     const [nx,ny]=rider.nozzle;
     ctx.fillStyle='#a0faff';ctx.beginPath();ctx.moveTo(size*(nx-.055),size*(ny-.04));ctx.lineTo(size*(nx-.415-Math.sin(t*60)*.05),size*(ny+.28));ctx.lineTo(size*(nx+.055),size*(ny+.04));ctx.closePath();ctx.fill();
   }
-  const art=pilotArt();
+  const art=pilotArt().image;
   if(art.complete&&art.naturalWidth)ctx.drawImage(art,-size/2,-size/2,size,size);
   else{ctx.fillStyle='#75efff';ctx.beginPath();ctx.moveTo(size*.4,0);ctx.lineTo(-size*.3,-size*.2);ctx.lineTo(-size*.2,size*.2);ctx.closePath();ctx.fill();}
   drawNoseHeat(ctx,size,visualHeat(run.heat,run.multiplier),run.time,reduced,rider.nose);
@@ -912,10 +928,10 @@ function renderPixi(rawDt){
   if(mode==='intro')run.radius=.83+Math.sin(visualTime*.7)*.025;
   const flying=mode==='playing'||!!killcam||(watching&&watchedStatus==='playing');
   const boost=thrustActive(run,killcam?!!(killcam.input&1):watching?!!(watchedInput&1):boosting());
-  victoryTrail();
-  if(flying&&boost&&!reduced&&Math.random()<.45){const p=point(pilotRadius(run)),size=rocketSize(geo().r),[sx,sy]=riderArt(seasonTheme(season).rider).sparks;particles.push({x:p.x+size*sx,y:p.y+size*sy,vx:-110-Math.random()*90,vy:30+Math.random()*40,life:.3,max:.3,color:seasonTheme(season).exhaust,size:1+Math.random()*1.4,kind:'spark',drag:1});}
+  victoryTrail();const pilot=pilotArt();
+  if(flying&&boost&&!reduced&&Math.random()<.45){const p=point(pilotRadius(run)),size=rocketSize(geo().r),[sx,sy]=pilotRider().sparks;particles.push({x:p.x+size*sx,y:p.y+size*sy,vx:-110-Math.random()*90,vy:30+Math.random()*40,life:.3,max:.3,color:seasonTheme(season).exhaust,size:1+Math.random()*1.4,kind:'spark',drag:1});}
   for(const p of particles){p.life-=dt;if(p.drag){const k=Math.exp(-p.drag*dt);p.vx*=k;p.vy*=k;}p.x+=p.vx*dt;p.y+=p.vy*dt;}
-  gpu.render({run,mode:killcam?(killcam.ended?'dead':'playing'):mode,watching,boost,flying,t:visualTime,dt,frameMs,phase:specialState(run),particles,comboUntil,comboText,comboTitle,rocket:pilotArt(),darkImages,juice,death,season,course:lobbyCourse(),lobby:lobbyView()});
+  gpu.render({run,mode:killcam?(killcam.ended?'dead':'playing'):mode,watching,boost,flying,t:visualTime,dt,frameMs,phase:specialState(run),particles,comboUntil,comboText,comboTitle,rocket:pilot.image,rider:pilot.art??undefined,hitstop:mode==='playing'&&performance.now()<hitstopUntil,darkImages,juice,death,season,course:lobbyCourse(),lobby:lobbyView()});
   compactParticles(particles,particleCap());
   if(mode!=='playing'&&!killcam)comboUntil=0;
   if(visualTime>toastUntil)setText('toast','');
