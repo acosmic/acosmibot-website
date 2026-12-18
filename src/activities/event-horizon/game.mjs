@@ -39,6 +39,7 @@ import { controlCopy, phaseCueLine } from './course-copy.mjs';
 import { eventFeedback, createFlightLog, logEvent, COLORS } from './course-events.mjs';
 import { createCourseHud } from './course-hud.mjs';
 import { createFlightHud, showToast, toastTone } from './hud-fx.mjs';
+import { warmHud } from './hud-warm.mjs';
 import { applyHudTheme } from './hud-theme.mjs';
 import { courseCardModel, showCourseCard, hideCourseCard } from './course-card.mjs';
 import { resultHeading, resultLines, renderResultLines, weeklyStanding, completeDescription, completed } from './flight-results.mjs';
@@ -206,7 +207,7 @@ function liveMessage(message){
   }
   if(message.type==='watching'){
     watchedStats=message.stats||null;
-    const continuing=watching;
+    const continuing=watching;stopHudWarm();
     particles=[];death=null;revealPending=false;gpu?.resetTransient(visualTime);
     run=createRun(LOBBY_SEED,0);playback.reset();interp.reset();courseHud.reset();flightHud.reset();watchedCourse=false;watching=true;watchAlive=true;mode='watching';watchedStatus='connecting';lastWatchFrame=performance.now();accumulator=0;
     $('watch-name').textContent=`Watching ${message.name}`;$('watch-status').textContent='Joining flight…';
@@ -480,6 +481,7 @@ async function start(nextMode='standard') {
   if(usePixi&&(!gpu||gpu.lost))return;
   if(profileBusy)return;
   if(mode==='preparing')return;
+  stopHudWarm();
   if(watching)stopWatching();
   sound.unlock();
   revealPending=false;death=null;hideBanner();endKillcam(false);
@@ -988,6 +990,7 @@ function frame(now) {
     if(now-lastWatchFrame>3000&&['playing','ready','paused'].includes(watchedStatus)){$('watch-status').textContent='Live view delayed · reconnecting…';watchedStatus='reconnecting';}
   }
   if(revealPending&&mode==='dead'&&now>=revealAt)revealResults();
+  if(!hudWarmed&&mode==='intro'&&now>=hudWarmAt)startHudWarm();
   if(killcam)advanceKillcam(dt);
   // Darkn1de's sound follows the run itself, so spectators hear what the pilot hears.
   if(mode!=='intro'){const played=new Set();for(const [cue,index] of darkCues(run)){if(played.has(cue))continue;played.add(cue);sound.play(DARK_SOUNDS[cue],{index});if(DARK_HAPTICS[cue]&&!watching)haptic(DARK_HAPTICS[cue],!reduced);}}
@@ -1050,6 +1053,15 @@ function frame(now) {
 const devAlphas=[];
 // DEV: the hitch harness (dev/eh13-hitch.mjs) flies with a per-tick pilot and reads tick events.
 const devHooks={pilot:null,tick:null};
+// Static HUD tier (software rendering or Low): paint the flight HUD once while the lobby is up,
+// so a software GPU builds its raster pipelines before Launch (hud-warm.mjs). Once per page.
+let hudWarm=null,hudWarmed=false,hudWarmAt=Infinity;
+const HUD_WARM_DELAY_MS=2500;
+function startHudWarm(){
+  if(hudWarmed||mode!=='intro'||watching||$('game').dataset.hudFx!=='static')return;
+  hudWarmed=true;hudWarm=warmHud({game:$('game'),run,onDone:()=>{hudWarm=null;}});
+}
+function stopHudWarm(){hudWarm?.cancel();hudWarm=null;}
 // Freeze the simulation for a moment of impact (for example 45 ms on a close
 // call). The picture holds the current blend; nothing is skipped or replayed.
 function hitstop(ms=45){if(!reduced)hitstopUntil=Math.max(hitstopUntil,performance.now()+ms);}
@@ -1112,6 +1124,7 @@ async function bootRenderer(){
     if(disposed){gpu?.destroy();return;}
     stage='scene';
     resize();applyQuality();syncGraphicsStatus();animationFrame=requestAnimationFrame(frame);void connectDiscord();
+    if(usePixi)hudWarmAt=performance.now()+HUD_WARM_DELAY_MS;
     if(usePixi)setTimeout(()=>$('overlay').classList.add('live'),900);
   }catch(error){
     const messages={loading:'Game files could not load. Close and reopen the Activity. (EH-LOAD)',initializing:'The game renderer could not initialize. Close and reopen the Activity. (EH-RENDER)',scene:'The game scene could not start. Close and reopen the Activity. (EH-SCENE)'};
