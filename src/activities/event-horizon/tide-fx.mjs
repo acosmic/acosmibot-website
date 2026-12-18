@@ -3,7 +3,9 @@ const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
 export function tideStrength(run,reduced=false){
   const tide=run?.specials.find(p=>p.kind==='tide');
   if(!tide)return 0;
-  const age=Math.max(0,run.time-tide.start)%7;
+  // Phase windows are in field time (v13 `clock`); it runs slower than `time` under Slow Time.
+  const now=Number.isFinite(run.clock)?run.clock:run.time;
+  const age=Math.max(0,now-tide.start)%7;
   if(age>=4)return 0;
   if(reduced)return .65;
   // Fade within the actual pull window; no flicker or misleading recovery glow.
