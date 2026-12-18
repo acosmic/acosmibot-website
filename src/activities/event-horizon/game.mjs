@@ -7,9 +7,9 @@ import { createPhaseBackdrop, drawSpecial, phaseNames, phaseBlock } from './phas
 import { flightCamera, rocketSize, obstacleSize } from './camera.mjs';
 import { drawNoseHeat, drawPhaseReady, visualHeat, rocketTremble } from './heat-fx.mjs';
 import { riderArt } from './rocket-art.mjs';
-import { flightError, needsReconnect } from './errors.mjs';
+import { flightError, needsReconnect, errorText } from './errors.mjs';
 import { DiscordSDK, patchUrlMappings } from '@discord/embedded-app-sdk';
-import { api, refreshBoard, renderBoard, boardReady, currentBoard, setRankedAvailable, setSession, verifiedBest, dailyReset, setDailyPrizes, dailyPrizeHeadline, fetchWeekly, onDailyCourse } from './leaderboard.mjs';
+import { api, refreshBoard, renderBoard, boardReady, currentBoard, setRankedAvailable, setSession, verifiedBest, dailyReset, setDailyPrizes, dailyPrizeHeadline, fetchWeekly, fetchDaily, onDailyCourse } from './leaderboard.mjs';
 import { dailyOffered, attemptedFromAuth, utcDay } from './daily-lobby.mjs';
 import { createReactionUI } from './reaction-ui.mjs';
 import { predictPlacement, verifiedPlacement, placementCopy } from './placement.mjs';
@@ -33,7 +33,7 @@ import { createQualityController, configure as configureQuality, sampleFrame, se
 import { createPerfSampler, recordFrame, resetPerfSampler, perfBody, sendPerfSample } from './perf-sample.mjs';
 import { pipeline, updatePipeline } from './pipeline.mjs';
 // v13 course presentation (new modules; game.mjs only calls into them).
-import { ENGINE_VERSION, LOBBY_SEED, casualSeed, runArgs, runRequest } from './flight-setup.mjs';
+import { ENGINE_VERSION, LOBBY_SEED, casualSeed, runArgs, runRequest, engineMismatch } from './flight-setup.mjs';
 import { FLIGHT_FIELDS, createSingleBlender } from './flight-fields.mjs';
 import { controlCopy, phaseCueLine } from './course-copy.mjs';
 import { eventFeedback, createFlightLog, logEvent, COLORS } from './course-events.mjs';
@@ -42,7 +42,7 @@ import { createFlightHud, showToast, toastTone } from './hud-fx.mjs';
 import { applyHudTheme } from './hud-theme.mjs';
 import { courseCardModel, showCourseCard, hideCourseCard } from './course-card.mjs';
 import { resultHeading, resultLines, renderResultLines, weeklyStanding, completeDescription, completed } from './flight-results.mjs';
-import { renderForecast } from './daily-card.mjs';
+import { renderForecast, createForecastStore } from './daily-card.mjs';
 import { createShipPicker } from './ship-picker.mjs';
 import chakra600 from '@fontsource/chakra-petch/files/chakra-petch-latin-600-normal.woff2';
 import chakra700 from '@fontsource/chakra-petch/files/chakra-petch-latin-700-normal.woff2';
@@ -108,12 +108,12 @@ let muted = false, best = 0, savedBest = 0, shake = 0, toastUntil = 0;
 // Presentation-only feel and sound. Neither ever feeds back into the simulation.
 const juice=createJuice(), sound=createAudio();
 sound.setSeason(season);
-let death=null, revealPending=false, revealAt=0, frameMs=16.7, shownScore=0, hudTier='cool', watchAlive=true;
+let death=null, revealPending=false, revealAt=0, frameMs=16.7, shownScore=0, watchAlive=true;
 let finalTarget=0, finalAnim=0, bannerTimer=0;
 // The tier's particle multiplier (pipeline.mjs) scales the cap; the Canvas fallback stays at high.
 const particleCap=()=>reduced?240:Math.round(600*(usePixi?pipeline.features.particles:1));
 let heatWarning = 0;
-let comboUntil = 0, comboText = '', comboTitle = 'CLOSE CALL', shownCombo = -1, comboTier = '';
+let comboUntil = 0, comboText = '', comboTitle = 'CLOSE CALL';
 // 'standard' or 'daily'. Only the Daily button starts a Daily flight; Launch flight,
 // New run and R always start an ordinary flight.
 let flightMode='standard', runMaxCombo=0;
@@ -126,7 +126,7 @@ const COMBO_MILESTONES=[10,25,50,100];
 let ticket=null, replay=[], runGeneration=0, pendingSubmission=null;
 // v13 course presentation state. The flight log feeds the results screen (live events only).
 let devLab=null; // dev-tools.mjs hooks (DEV builds only; stays null in production)
-let flightLog=createFlightLog(), dailyCourse=null, controlsKey='', controls=controlCopy(null), cardTimer=0, watchedCourse=false;
+let flightLog=createFlightLog(), controlsKey='', controls=controlCopy(null), cardTimer=0, watchedCourse=false;
 const courseHud=createCourseHud({root:$('course-hud'),feed:$('course-feed'),reduced:()=>reduced});
 const flightHud=createFlightHud({root:$('game'),reduced:()=>reduced});
 const shipPicker=createShipPicker({root:$('ship-picker'),storage:(()=>{try{return localStorage;}catch{return null;}})(),onChange:()=>sound.play('click')});
@@ -189,7 +189,7 @@ function beginWatching(runId){
 function stopWatching(){
   live?.unwatch();playback.reset();watching=false;mode='intro';watchedStatus='connecting';run=createRun(LOBBY_SEED,0);courseHud.reset();flightHud.reset();
   $('watch-controls').hidden=true;$('viewer-count').hidden=true;$('watch-viewers').hidden=true;syncReactionBar();
-  controlsKey='';$('best').hidden=false;canvas.setAttribute('aria-label','Flight area. Hold Space, W, Arrow Up, or hold the flight area to boost outward. Release to dive inward. Shift activates Phase Shift.');
+  controlsKey='';$('best').hidden=false;canvas.setAttribute('aria-label',controlCopy(null).canvasLabel);
 }
 function liveMessage(message){
   if(message.type==='flights'){liveFlights=message.flights;renderPilots();return;}
@@ -270,10 +270,21 @@ function updateDailyButton(){
 }
 // Today's forecast under the Daily button; the server may send no course (null).
 let shownForecast;
-function renderDailyForecast(){if(shownForecast===dailyCourse)return;shownForecast=dailyCourse;renderForecast($('daily-forecast'),dailyCourse);}
-onDailyCourse(course=>{dailyCourse=course;updateDailyButton();});
+function renderDailyForecast(){const course=forecast.current;if(shownForecast===course)return;shownForecast=course;renderForecast($('daily-forecast'),course);}
+// The forecast is kept with its UTC day; after 00:00 UTC it is dropped and today's is fetched.
+const forecast=createForecastStore({refresh:()=>{if(rankedConnected)fetchDaily().catch(()=>{});}});
+onDailyCourse(course=>{forecast.set(course);updateDailyButton();});
 // The Daily button returns at 00:00 UTC without reopening the Activity.
-setInterval(()=>{if(['intro','dead'].includes(mode))updateDailyButton();},30_000);
+setInterval(()=>{forecast.tick();if(['intro','dead'].includes(mode))updateDailyButton();},30_000);
+// The API verifies with its own engine copy: a different version or engine hash
+// means ranked flights could not be verified, so only casual play is offered and
+// no ranked or Daily ticket is ever requested.
+function applyEngineCheck(config){
+  const mismatch=engineMismatch(config);if(!mismatch||casualAvailable)return false;
+  rankedConnected=false;setRankedAvailable(false);casualAvailable=true;
+  setConnectionState('outdated',errorText('invalid_version'));
+  return true;
+}
 function setConnectionState(state, detail = '') {
   $('install-bot').hidden=!['install','casual'].includes(state);
   if(state!=='ready'){$('daily-setting').hidden=true;$('launch').hidden=false;}
@@ -288,6 +299,7 @@ function setConnectionState(state, detail = '') {
   }
   if (state === 'ready') { $('leaderboard').hidden=false;$('connection-note').textContent=''; $('launch').disabled=false; $('launch').textContent=launchLabel(); $('connection-retry').hidden=true; updateDailyButton(); return; }
   if (state === 'external') { $('connection-note').textContent='Launch Event Horizon from Discord to start a flight.'; $('launch').disabled=true; $('launch').textContent='Launch from Discord'; $('connection-retry').hidden=true; return; }
+  if (state === 'outdated') { $('connection-note').textContent=detail; $('launch').disabled=false; $('launch').textContent='Fly for fun'; $('connection-retry').hidden=true; $('install-bot').hidden=true; $('leaderboard').hidden=true; return; }
   if (state === 'error') { $('connection-note').textContent=detail || 'Could not verify your Discord session. Retry the connection to rank flights.'; $('launch').disabled=true; $('launch').textContent='Ranked flight unavailable'; $('connection-retry').hidden=false; return; }
   $('connection-note').textContent='Verifying your Discord session and server standings…'; $('launch').disabled=true; $('launch').textContent='Connecting to Discord…';
 }
@@ -322,8 +334,8 @@ async function connectDiscord(approvedAuthorization=null) {
     const auth=await response.json(); if(!auth?.accessToken||(!auth?.sessionToken&&auth.playMode!=='casual'))throw new Error('Discord verification returned an incomplete session.');
     const discordAuth=await discordSdk.commands.authenticate({access_token:auth.accessToken});
     casualAvailable=auth.playMode==='casual';setSession(auth.sessionToken);setRankedAvailable(!casualAvailable);rankedConnected=!casualAvailable;
-    dailyAttemptedDay=attemptedFromAuth(auth.daily);dailyCourse=auth.daily?.course??null;
-    setConnectionState(casualAvailable?'casual':'ready');$('load-error').hidden=true;if(!casualAvailable)await refreshBoard();
+    dailyAttemptedDay=attemptedFromAuth(auth.daily);forecast.set(auth.daily?.course??null,auth.daily?.challengeDate);
+    if(!applyEngineCheck(config)){setConnectionState(casualAvailable?'casual':'ready');$('load-error').hidden=true;if(!casualAvailable)await refreshBoard();}
     if(discordAuth?.scopes?.includes('rpc.activities.write'))presence=new Presence(discordSdk);
     $('live-lobby').hidden=!config.watchEnabled||casualAvailable;
     if(config.watchEnabled&&!casualAvailable){live=new LiveClient({api,onMessage:liveMessage,onStatus:setLiveStatus});live.start();}
@@ -386,7 +398,6 @@ function showBanner(kicker,title,cue,kind){
   clearTimeout(bannerTimer);bannerTimer=setTimeout(()=>{node.hidden=true;node.classList.remove('show');},2700);
 }
 function hideBanner(){clearTimeout(bannerTimer);$('phase-banner').hidden=true;$('phase-banner').classList.remove('show');}
-function phaseCue(state){return state.beam!==null?'Climb outward ahead of the ring':state.gravity>1?'Strong pull · +15% gravity':state.kinds.length>1?'Double pressure':state.kind==='convoy'?'Ride the staircase':state.kind==='tide'?'The hole surges · hold altitude':'Stay sharp';}
 function countUpFinal(value){
   finalTarget=value;const started=performance.now(),token=++finalAnim,duration=reduced?0:900;
   const tick=now=>{if(token!==finalAnim)return;const p=duration?Math.min(1,(now-started)/duration):1;
@@ -728,7 +739,7 @@ $('back-title').addEventListener('click',()=>{
   $('results').hidden=true;$('instructions').hidden=false;$('retry').hidden=true;
   $('back-title').hidden=true;$('leaderboard').hidden=casualAvailable;
   $('toast').textContent='';$('launch').focus({preventScroll:true});void refreshBoard();
-  setProp('mode-badge','hidden',true);
+  setProp('mode-badge','hidden',true);controlsKey='';canvas.setAttribute('aria-label',controlCopy(null).canvasLabel);
   renderPilots();updateDailyButton();
 });
 $('pause').addEventListener('click',pause);
@@ -819,7 +830,7 @@ function background(t) {
 // watcher waits for the first snapshot: those show the lobby look, which takes today's
 // Daily sector while the Daily is on offer (and drops it once it is used).
 function lobbyView(){return mode==='intro'||mode==='preparing'||(watching&&!watchedCourse);}
-function lobbyCourse(){return lobbyView()&&dailyAvailable()?dailyCourse:null;}
+function lobbyCourse(){return lobbyView()&&dailyAvailable()?forecast.current:null;}
 function blackHole(t,holeText=null) {
   const look=beginCanvasWorld(ctx,geo(),run,mode,lobbyCourse(),lobbyView());
   drawBlackHole(ctx,t,geo(),reduced,holeCache??={},{lane:false},tideStrength(run,reduced),run.time,seasonTheme(season).hole);
@@ -970,13 +981,6 @@ function frame(now) {
     if(now>=hitstopUntil)accumulator+=dt;
     while(accumulator>=DT&&mode==='playing') {
       const input={boost:boosting(),dash:dashQueued};
-      if(replay.length>=ticket.maxTicks){
-        if(ticket.casual){finish(true);showOverlay('FLIGHT COMPLETE','Ten-minute flight complete.','Fly again');break;}
-        abandonTicket(); mode='intro'; clearInput();
-        showOverlay('FLIGHT LIMIT REACHED','This verified flight reached its replay limit and was not submitted. Start a new flight.',launchLabel());
-        $('results').hidden=true;$('instructions').hidden=false;$('retry').hidden=true;$('leaderboard').hidden=false;$('back-title').hidden=false;
-        break;
-      }
       replay.push((input.boost?1:0)|(input.dash?2:0));
       interp.capture(run);step(run,input);dashQueued=false;accumulator-=DT;
       if(run.combo>runMaxCombo){for(const mark of COMBO_MILESTONES)if(runMaxCombo<mark&&run.combo>=mark){message(`${mark}× CHAIN · +${Math.round(comboBonus(run.combo)*100)}% SCORE`,1.8,'gold');sound.play('milestone',{combo:mark});haptic([20,20,40],!reduced);}runMaxCombo=run.combo;}
@@ -1114,14 +1118,18 @@ if(import.meta.env.DEV)void import('./dev-tools.mjs').then(labs=>{
   Object.assign(window.__eventHorizonDev,{
     labs,
     // Fake a ranked lobby: mock server, Daily course ('auto' or null), weekly league.
-    ranked({daily='open',course='auto',weekday,seed,dayIndex}={}){
-      const server=labs.createMockServer({weekday,dailySeed:seed,course,dailyUsed:daily==='used',dayIndex});
+    // configVersion/configHash: what the mock /config reports (a mismatch blocks ranked play).
+    ranked({daily='open',course='auto',weekday,seed,dayIndex,configVersion,configHash}={}){
+      const server=labs.createMockServer({weekday,dailySeed:seed,course,dailyUsed:daily==='used',dayIndex,configVersion,configHash});
       labs.installMockFetch(server);setSession('dev-mock-session');
-      rankedConnected=true;casualAvailable=false;dailyAttemptedDay=daily==='used'?utcDay():null;dailyCourse=server.dailyCourse;
-      setConnectionState('ready');void refreshBoard();updateDailyButton();
+      rankedConnected=true;casualAvailable=false;dailyAttemptedDay=daily==='used'?utcDay():null;forecast.set(server.dailyCourse);
+      // The same order as connectDiscord: the engine check runs before any board or ticket request.
+      if(!applyEngineCheck(server.config)){setConnectionState('ready');void refreshBoard();updateDailyButton();}
       return server;
     },
-    dailyCard(course){dailyCourse=course;updateDailyButton();return dailyCourse;},
+    dailyCard(course,day){forecast.set(course,day);updateDailyButton();return forecast.current;},
+    // Run the 30 s lobby timer's Daily check now (with Date.now shifted to cross 00:00 UTC).
+    dailyTick(){const changed=forecast.tick();updateDailyButton();return changed;},
     weekly(){$('board-weekly').click();},
     courseCard(){showLaunchCard();},
     emit(event){presentCourseEvent(event,true);},

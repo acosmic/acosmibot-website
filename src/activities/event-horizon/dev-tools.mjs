@@ -7,7 +7,8 @@
 //   a mock /api/event-horizon server (fetch interceptor) so ranked flows, the Daily
 //   card, the weekly league and the results screen run without a server.
 import { createRun, step, describeCourse, pilotRadius, isInverted, resonanceReady, ANOMALIES, FORMATS, SHIPS } from './sim.mjs';
-import { casualSeed, dailyFlags, utcWeekday, ENGINE_VERSION } from './flight-setup.mjs';
+import { casualSeed, dailyFlags, utcWeekday, ENGINE_VERSION, ENGINE_HASH } from './flight-setup.mjs';
+import { laneToGeo } from './course-geometry.mjs';
 
 // ---- ?eh= course override --------------------------------------------------------
 export function parseCourseParam(search) {
@@ -48,14 +49,14 @@ export function parseWarp(search) {
   const raw = new URLSearchParams(search).get('warp');
   if (raw === 'gate') return 'gate';
   const seconds = Number(raw);
-  return Number.isFinite(seconds) && seconds > 0 ? Math.min(590, seconds) : null;
+  return Number.isFinite(seconds) && seconds > 0 ? Math.min(599, seconds) : null;
 }
 
 // ---- auto-pilot --------------------------------------------------------------------
 // Follows the engine's guaranteed corridor (s.knots, lane units), chases Resonance
 // Shards in a Breachstorm, and uses Phase Shift on anything about to touch it. Good
 // enough to reach a late moment for screenshots; deaths are rewound in warp().
-const LOOK_AHEAD = .35, LANE_SUM = .465 + 1.065;
+const LOOK_AHEAD = .35;
 function corridorLane(s, t) {
   const k = s.knots;
   if (!k?.length) return .8;
@@ -65,7 +66,8 @@ function corridorLane(s, t) {
   }
   return k[k.length - 1].c;
 }
-const toLane = (s, geo) => s.rules.whitehole ? LANE_SUM - geo : geo;
+// The white-hole mirror is its own inverse, so laneToGeo also maps geometry back to lanes.
+const toLane = (s, geo) => laneToGeo(geo, s.rules.whitehole);
 function threatened(s) {
   const R = pilotRadius(s);
   const near = o => o.angle > -.02 && o.angle < .14 && Math.abs(o.radius - R) < (o.size ?? .04) + .05;
@@ -95,7 +97,7 @@ export function warp(state, target, { maxTicks = 36000, maxRewinds = 240 } = {})
   const done = target === 'gate' ? s => s.clock >= Math.max(0, s.plan.firstGate - .6) : s => s.time >= target;
   let s = structuredClone(state), rewinds = 0, bias = 0;
   const inputs = [], events = [], snaps = [{ state: structuredClone(s), len: 0 }];
-  while (s.alive && !done(s) && inputs.length < maxTicks - 600) {
+  while (s.alive && !done(s) && inputs.length < maxTicks - 60) {
     if (s.tick % 90 === 0 && snaps.at(-1).len !== inputs.length) { snaps.push({ state: structuredClone(s), len: inputs.length }); if (snaps.length > 16) snaps.shift(); }
     const input = autopilot(s, bias);
     inputs.push((input.boost ? 1 : 0) | (input.dash ? 2 : 0));
@@ -120,17 +122,26 @@ const PILOTS = ['Nova', 'Orbit Kid', 'Pulsar Pete', 'Vega', 'Halley', 'Quasar Qu
 const entry = (i, extra) => ({ playerId: `p${i}`, name: PILOTS[i % PILOTS.length], avatar: null, rank: i + 1, ...extra });
 function json(body, status = 200) { return new Response(status === 204 ? null : JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } }); }
 
-export function createMockServer({ weekday = utcWeekday(), dailySeed = 2813285858, course = 'auto', dailyUsed = false, dayIndex = utcWeekday() } = {}) {
+export function createMockServer({ weekday = utcWeekday(), dailySeed = 2813285858, course = 'auto', dailyUsed = false, dayIndex = utcWeekday(),
+  configVersion = ENGINE_VERSION, configHash = ENGINE_HASH } = {}) {
+  const config = { enabled: true, version: configVersion, engineHash: configHash, watchEnabled: false };
   const flags = dailyFlags(weekday), state = { dailyUsed, runs: new Map(), next: 1, attempts: 12, deaths: 11, best: 61234, dailyBest: null,
     weekly: { score: 214500, days: 3 } };
-  const today = new Date().toISOString().slice(0, 10);
-  const dailyCourse = course === null ? null : lobbyCourse(describeCourse(dailySeed, flags));
+  // Date.now (not new Date()) so a dev clock shift can walk the mock across 00:00 UTC:
+  // a later day gets its own seed and that day's weekday.
+  const dayNow = () => new Date(Date.now()).toISOString().slice(0, 10), today = dayNow();
+  const courseNow = () => {
+    if (course === null) return null;
+    const later = dayNow() !== today;
+    return lobbyCourse(describeCourse(later ? (dailySeed + 1) >>> 0 : dailySeed, later ? dailyFlags(utcWeekday()) : flags));
+  };
+  const dailyCourse = courseNow();
   const scores = () => ({ kind: 'scores', scope: 'Discord server standings', verification: 'Verified Discord flights',
     entries: Array.from({ length: 10 }, (_, i) => entry(i, { score: 180000 - i * 13000, survival: 400 - i * 25 })),
     self: { playerId: 'me', name: 'You', rank: 14, score: state.best, survival: 210 }, nearest: { gap: 4100, name: 'Lumen' } });
-  const daily = () => ({ kind: 'daily', scope: `Daily Challenge · ${today}`, verification: 'Verified Daily flights', pilots: 9,
+  const daily = () => ({ kind: 'daily', scope: `Daily Challenge · ${dayNow()}`, verification: 'Verified Daily flights', pilots: 9,
     entries: Array.from({ length: 6 }, (_, i) => entry(i, { score: 120000 - i * 11000, survival: 200 - i * 12, maxCombo: 30 - i * 3 })),
-    self: state.dailyBest ? { playerId: 'me', name: 'You', rank: 4, score: state.dailyBest, survival: 150, maxCombo: 18 } : null, course: dailyCourse });
+    self: state.dailyBest ? { playerId: 'me', name: 'You', rank: 4, score: state.dailyBest, survival: 150, maxCombo: 18 } : null, course: courseNow() });
   const resets = () => { const d = new Date(); d.setUTCHours(0, 0, 0, 0); d.setUTCDate(d.getUTCDate() + (7 - (d.getUTCDay() + 6) % 7)); return d.toISOString().replace('.000', ''); };
   const weekly = () => ({ kind: 'weekly', weekStart: today, weekEnd: today, scope: 'Weekly league · this week', verification: 'Sum of Daily Challenge scores this week · resets Monday 00:00 UTC',
     entries: Array.from({ length: 10 }, (_, i) => entry(i, { score: 540000 - i * 41000, days: Math.max(1, 6 - (i % 5)), bestDay: 150000 - i * 9000, survival: 900, maxCombo: 40 - i })),
@@ -139,6 +150,7 @@ export function createMockServer({ weekday = utcWeekday(), dailySeed = 281328585
   const board = kind => ({ kind, scope: 'Discord server standings', verification: 'Verified Discord flights', entries: Array.from({ length: 5 }, (_, i) => entry(i, { deaths: 50 - i, attempts: 60 - i, averageScore: 9000 - i * 500, bestCombo: 44 - i * 3 })), self: null });
 
   async function route(method, path, body) {
+    if (method === 'GET' && path === '/config') return json(config);
     if (method === 'GET' && path === '/leaderboard') return json(scores());
     if (method === 'GET' && ['/failures', '/averages', '/combos'].includes(path)) return json(board(path.slice(1)));
     if (method === 'GET' && path === '/daily') return json(daily());
@@ -178,7 +190,7 @@ export function createMockServer({ weekday = utcWeekday(), dailySeed = 281328585
     return json({ error: `Mock has no route for ${method} ${path}`, code: 'not_found' }, 404);
   }
 
-  return { route, dailyCourse, state, flags };
+  return { route, dailyCourse, state, flags, config };
 }
 
 // Route /api/event-horizon/* through the mock; everything else goes to the network.

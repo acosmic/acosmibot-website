@@ -1,7 +1,7 @@
 // Results screen copy for v13: a format-aware heading, the course summary,
 // bounties, gates and power-ups. Pure model plus a small DOM renderer.
-import { ANOMALY_COPY, BOUNTY_COPY, FORMAT_COPY, GATE_COPY, POWERUP_COPY, anomalyBonus, bountyProgress,
-  curseBonus, gateKind, percent, points, shipName } from './course-copy.mjs';
+import { ANOMALY_COPY, BOUNTY_COPY, FINISH_COPY, FORMAT_COPY, GATE_COPY, POWERUP_COPY, anomalyBonus, bountyProgress,
+  curseBonus, finishKind, gateKind, percent, points, shipName } from './course-copy.mjs';
 import { courseIcon } from './course-icons.mjs';
 
 export const completed = run => !run.alive && run.cause === 'complete';
@@ -9,7 +9,7 @@ export const completed = run => !run.alive && run.cause === 'complete';
 // lost: the season's usual crash headline (for example "ORBIT LOST").
 export function resultHeading(run, lost) {
   const format = run.course?.format;
-  if (completed(run)) return format === 'sprint' ? 'SPRINT COMPLETE' : 'FLIGHT COMPLETE';
+  if (completed(run)) return FINISH_COPY[finishKind(run)].heading;
   if (format === 'bossrush') return (run.bossRound || 0) > 0 ? `BOSS RUSH · ${run.bossRound} ROUND${run.bossRound === 1 ? '' : 'S'} CLEARED` : 'BOSS RUSH OVER';
   if (format === 'sprint') return 'SPRINT CUT SHORT';
   if (format === 'depth') return 'DEPTH RUN OVER';
@@ -17,8 +17,9 @@ export function resultHeading(run, lost) {
 }
 
 export function completeDescription(run, log) {
-  const bonus = log?.finishBonus ? ` Finish bonus +${points(log.finishBonus)}.` : '';
-  return `Three minutes flown to the end.${bonus}`;
+  // Only a sprint has a finish bonus; the ten-minute limit never says "+0".
+  const bonus = log?.finishBonus > 0 ? ` Finish bonus +${points(log.finishBonus)}.` : '';
+  return `${FINISH_COPY[finishKind(run)].text}${bonus}`;
 }
 
 // Lines for the course summary list: [{term, text, kind?, icon?, items?}]. `icon` is a

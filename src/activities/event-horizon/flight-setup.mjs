@@ -41,3 +41,18 @@ export function saveShip(storage, id) {
   try { storage?.setItem(SHIP_KEY, String(ship)); } catch { /* webview storage is optional */ }
   return ship;
 }
+
+// SHA-256 of this build's sim.mjs, injected by vite.config.ts. The API's /config
+// reports the hash of the engine file it verifies with; the two files are kept
+// byte-identical by the sync script, so a different hash means ranked flights
+// could not be verified. Undefined outside Vite (node tests), so the check is skipped.
+export const ENGINE_HASH = typeof __EH_ENGINE_HASH__ === 'string' ? __EH_ENGINE_HASH__ : null;
+
+// 'version' | 'engine' when this client cannot fly ranked against the API's
+// /config, otherwise null. Missing fields (older APIs) are not a mismatch.
+export function engineMismatch(config, { version = ENGINE_VERSION, hash = ENGINE_HASH } = {}) {
+  if (!config || typeof config !== 'object') return null;
+  if (typeof config.version === 'string' && config.version !== version) return 'version';
+  if (hash && typeof config.engineHash === 'string' && config.engineHash !== hash) return 'engine';
+  return null;
+}
