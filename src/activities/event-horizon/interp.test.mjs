@@ -143,3 +143,21 @@ test('the default table covers every moving list of the current engine', () => {
   interp.view(state, .3);
   assert.equal(JSON.stringify(state), before);
 });
+
+test('v13 lists and single entities are interpolated; a portal jump snaps', () => {
+  const close = (a, b) => Math.abs(a - b) < 1e-9;
+  for (const name of ['gates', 'powerups', 'mines', 'wells', 'portals', 'comets']) assert.ok(SIM_FIELDS.lists[name], `missing ${name}`);
+  const interp = createInterpolator();
+  const s = { tick: 0, time: 0, radius: .6, velocity: 0, clock: 0, flare: { id: 1, angle: 1 }, jets: { id: 2, eta: 1 },
+    gates: [], powerups: [], mines: [], wells: [], portals: [{ id: 5, radius: .7, angle: .5 }], comets: [], objects: [], crossers: [], attacks: [] };
+  interp.capture(s);
+  s.tick = 1; s.flare.angle = .9; s.portals[0].angle = .48; s.radius = .6 + .24; // a portal teleport
+  const view = interp.view(s, .5);
+  assert.ok(close(view.flare.angle, .95));
+  assert.ok(close(view.portals[0].angle, .49));
+  assert.equal(view.radius, .84, 'the pilot snaps through a portal');
+  assert.equal(s.flare.angle, .9, 'the view never writes the sim state');
+  s.flare = { id: 9, angle: 3 }; // a new flare (new id) is drawn where it is
+  interp.capture(s); s.flare.angle = 2.9;
+  assert.ok(close(interp.view(s, .5).flare.angle, 2.95));
+});

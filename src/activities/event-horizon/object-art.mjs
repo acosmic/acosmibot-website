@@ -1,5 +1,7 @@
 import { drawSeasonalObject } from './seasonal.mjs';
 import { seeded } from './vfx-art.mjs';
+// v13 crystal rocks (entity-art imports drawRockAlbedo back; the cycle is call-time only).
+import { drawCrystalRock } from './entity-art.mjs';
 // Local artwork is shared by the retained GPU sprites and Canvas rollback renderer.
 // Silhouettes stay within the collision radius `rr`; detail is seeded by shape.
 // `lit` asks for albedo only (no painted light): the GPU light rig shades it instead.
@@ -12,6 +14,7 @@ export function drawObjectArt(ctx,o,rr,reduced,theme='classic',{lit=false}={}){
     ctx.scale(.5,.5);drawShard(ctx,rr,reduced||lit);ctx.restore();
   }else if(o.type==='shard') drawShard(ctx,rr,reduced||lit);
   else if(o.type==='plasma') drawPlasma(ctx,rr,reduced,o.shape);
+  else if(o.type==='crystal') drawCrystalRock(ctx,rr,o.shape);
   else if(lit) drawRockAlbedo(ctx,rr,o.shape);
   else drawRock(ctx,rr,o.shape);
 }

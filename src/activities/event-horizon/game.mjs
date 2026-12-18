@@ -2,14 +2,14 @@ import { SEASONS, readSeason, saveSeason, seasonalCopy, seasonEnabled, seasonSta
 import { seasonBitCount } from './seasonal-art.mjs';
 import { seasonIcon } from './season-icons.mjs';
 import {drawDarkn1de,createDarkCues,POSE_NAMES} from './darkn1de-fx.mjs';
-import { createRun, step, DT, clamp, specialState, thrustActive, isInverted, resonanceReady, comboBonus, comboWindow } from './sim.mjs';
+import { createRun, step, DT, clamp, specialState, thrustActive, isInverted, resonanceReady, comboBonus, comboWindow, pilotRadius } from './sim.mjs';
 import { createPhaseBackdrop, drawSpecial, phaseNames } from './phases-fx.mjs';
 import { flightCamera, rocketSize, obstacleSize } from './camera.mjs';
 import { drawNoseHeat, drawPhaseReady, visualHeat, rocketTremble } from './heat-fx.mjs';
 import { riderArt } from './rocket-art.mjs';
 import { flightError, needsReconnect } from './errors.mjs';
 import { DiscordSDK, patchUrlMappings } from '@discord/embedded-app-sdk';
-import { api, refreshBoard, renderBoard, boardReady, currentBoard, setRankedAvailable, setSession, verifiedBest, dailyReset, setDailyPrizes, dailyPrizeHeadline } from './leaderboard.mjs';
+import { api, refreshBoard, renderBoard, boardReady, currentBoard, setRankedAvailable, setSession, verifiedBest, dailyReset, setDailyPrizes, dailyPrizeHeadline, fetchWeekly, onDailyCourse } from './leaderboard.mjs';
 import { dailyOffered, attemptedFromAuth, utcDay } from './daily-lobby.mjs';
 import { createReactionUI } from './reaction-ui.mjs';
 import { predictPlacement, verifiedPlacement, placementCopy } from './placement.mjs';
@@ -19,6 +19,8 @@ import { compactParticles, cachedLabel } from './render-cache.mjs';
 import { drawObjectArt } from './object-art.mjs';
 import { tideStrength, debrisOpacity } from './tide-fx.mjs';
 import { drawBlackHole } from './black-hole.mjs';
+import { beginCanvasWorld, drawCourseLanes, drawCourseCanvas } from './canvas-course.mjs';
+import { drawRadius } from './course-geometry.mjs';
 import { SnapshotPlayback } from './playback.mjs';
 import { renderViewers } from './viewers.mjs';
 import { Presence } from './presence.mjs';
@@ -30,6 +32,16 @@ import { createQualityController, configure as configureQuality, sampleFrame, se
   createRefreshMeter, sampleRefresh, resetRefresh, frameDivisor, frameBudget, frameDue, QUALITY_MODES, FPS_TARGETS } from './quality.mjs';
 import { createPerfSampler, recordFrame, resetPerfSampler, perfBody, sendPerfSample } from './perf-sample.mjs';
 import { pipeline, updatePipeline } from './pipeline.mjs';
+// v13 course presentation (new modules; game.mjs only calls into them).
+import { ENGINE_VERSION, LOBBY_SEED, casualSeed, runArgs, runRequest } from './flight-setup.mjs';
+import { FLIGHT_FIELDS, createSingleBlender } from './flight-fields.mjs';
+import { controlCopy, phaseCueLine } from './course-copy.mjs';
+import { eventFeedback, createFlightLog, logEvent, COLORS } from './course-events.mjs';
+import { createCourseHud } from './course-hud.mjs';
+import { courseCardModel, showCourseCard, hideCourseCard } from './course-card.mjs';
+import { resultHeading, resultLines, renderResultLines, weeklyStanding, completeDescription, completed } from './flight-results.mjs';
+import { renderForecast } from './daily-card.mjs';
+import { createShipPicker } from './ship-picker.mjs';
 import chakra600 from '@fontsource/chakra-petch/files/chakra-petch-latin-600-normal.woff2';
 import chakra700 from '@fontsource/chakra-petch/files/chakra-petch-latin-700-normal.woff2';
 
@@ -86,7 +98,7 @@ function updateSeason(){
   $('season-rule').textContent=seasonTheme(season).rule;$('game').dataset.season=season;
 }
 updateSeason();
-let mode = 'intro', run = createRun(42), width = 0, height = 0, ratio = 1;
+let mode = 'intro', run = createRun(LOBBY_SEED, 0), width = 0, height = 0, ratio = 1;
 let last = performance.now(), accumulator = 0, visualTime = 0, dashQueued = false;
 let reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
 let muted = false, best = 0, savedBest = 0, shake = 0, toastUntil = 0;
@@ -99,7 +111,6 @@ let finalTarget=0, finalAnim=0, bannerTimer=0;
 const particleCap=()=>reduced?240:Math.round(600*(usePixi?pipeline.features.particles:1));
 let heatWarning = 0;
 let comboUntil = 0, comboText = '', comboTitle = 'CLOSE CALL', shownCombo = -1, comboTier = '';
-const ENGINE_VERSION='event-horizon-v12';
 // 'standard' or 'daily'. Only the Daily button starts a Daily flight; Launch flight,
 // New run and R always start an ordinary flight.
 let flightMode='standard', runMaxCombo=0;
@@ -110,6 +121,11 @@ let killcam=null;
 const KILLCAM_TICKS=180, KILLCAM_SPEED=.35;
 const COMBO_MILESTONES=[10,25,50,100];
 let ticket=null, replay=[], runGeneration=0, pendingSubmission=null;
+// v13 course presentation state. The flight log feeds the results screen (live events only).
+let devLab=null; // dev-tools.mjs hooks (DEV builds only; stays null in production)
+let flightLog=createFlightLog(), dailyCourse=null, controlsKey='', controls=controlCopy(null), cardTimer=0, watchedCourse=false;
+const courseHud=createCourseHud({root:$('course-hud'),feed:$('course-feed'),reduced:()=>reduced});
+const shipPicker=createShipPicker({root:$('ship-picker'),storage:(()=>{try{return localStorage;}catch{return null;}})(),onChange:()=>sound.play('click')});
 let particles = [], stars = [], backdrop;
 const keys = new Set(), pointers = new Set();
 const boostKeys = new Set(['Space', 'KeyW', 'ArrowUp']);
@@ -128,7 +144,7 @@ let liveFlights=[], liveStatus='connecting';
 const playback=new SnapshotPlayback();
 // ---- Frame pacing, interpolation and adaptive quality (presentation only) ----
 // The sim stays at a fixed 60 Hz; frames draw a blend of the last two ticks.
-const interp=createInterpolator();
+const interp=createInterpolator(FLIGHT_FIELDS), singles=createSingleBlender();
 let simAlpha=1,hitstopUntil=0;
 const refreshMeter=createRefreshMeter();
 // A different screen may refresh at a different rate: measure it afresh.
@@ -167,9 +183,9 @@ function beginWatching(runId){
   clearInput();live?.watch(runId);$('live-status').textContent='Joining the flight…';
 }
 function stopWatching(){
-  live?.unwatch();playback.reset();watching=false;mode='intro';watchedStatus='connecting';run=createRun(42);
+  live?.unwatch();playback.reset();watching=false;mode='intro';watchedStatus='connecting';run=createRun(LOBBY_SEED,0);courseHud.reset();
   $('watch-controls').hidden=true;$('viewer-count').hidden=true;$('watch-viewers').hidden=true;syncReactionBar();
-  $('best').hidden=false;canvas.setAttribute('aria-label','Flight area. Hold Space, W, Arrow Up, or hold the flight area to boost outward. Release to dive inward. Shift activates Phase Shift.');
+  controlsKey='';$('best').hidden=false;canvas.setAttribute('aria-label','Flight area. Hold Space, W, Arrow Up, or hold the flight area to boost outward. Release to dive inward. Shift activates Phase Shift.');
 }
 function liveMessage(message){
   if(message.type==='flights'){liveFlights=message.flights;renderPilots();return;}
@@ -185,7 +201,7 @@ function liveMessage(message){
     watchedStats=message.stats||null;
     const continuing=watching;
     particles=[];death=null;revealPending=false;gpu?.resetTransient(visualTime);
-    run=createRun(42);playback.reset();interp.reset();watching=true;watchAlive=true;mode='watching';watchedStatus='connecting';lastWatchFrame=performance.now();accumulator=0;
+    run=createRun(LOBBY_SEED,0);playback.reset();interp.reset();courseHud.reset();watchedCourse=false;watching=true;watchAlive=true;mode='watching';watchedStatus='connecting';lastWatchFrame=performance.now();accumulator=0;
     $('watch-name').textContent=`Watching ${message.name}`;$('watch-status').textContent='Joining flight…';
     $('overlay').hidden=true;$('hud').hidden=false;$('pause').hidden=true;$('flight-controls').hidden=true;$('watch-controls').hidden=false;
     $('best').hidden=true;canvas.setAttribute('aria-label',`Live view of ${message.name}'s flight. Use Switch pilot or Leave view to return to the lobby.`);
@@ -196,7 +212,7 @@ function liveMessage(message){
     const state=snapshotForView(message);if(!state)return;
     watchedStatus=message.status;watchedInput=message.input;lastWatchFrame=performance.now();
     playback.push(state,watchedStatus,watchedInput,lastWatchFrame);
-    run=playback.sample(lastWatchFrame).state;
+    run=playback.sample(lastWatchFrame).state;watchedCourse=true;
     $('watch-status').textContent=watchedStatus==='paused'?'Pilot paused':watchedStatus==='ready'?'Pilot preparing':watchedStatus==='dead'?`Flight ended · checking score…${live?.pilotId?' · following next run…':''}`:'Live · score awaiting verification';
     $('watch-charge').textContent=`Phase Shift ${Math.floor(run.energy)}%`;syncHUD();return;
   }
@@ -240,11 +256,18 @@ function updateDailyButton(){
   const show=lobby&&dailyAvailable();
   setProp('daily-setting','hidden',!show);
   setProp('launch','hidden',show);
+  // Ships are for standard flights; the Daily flies the ship of the day.
+  shipPicker.setVisible(mode==='intro'&&!killcam&&!watching&&!show);
   if(!show)return;
   setText('daily-title','Daily Challenge');
   setText('daily-note',`Same course for everyone in this server today · One attempt · ${dailyReset()}`);
   setText('daily-prize',dailyPrizeHeadline());setProp('daily-prize','hidden',false);
+  renderDailyForecast();
 }
+// Today's forecast under the Daily button; the server may send no course (null).
+let shownForecast;
+function renderDailyForecast(){if(shownForecast===dailyCourse)return;shownForecast=dailyCourse;renderForecast($('daily-forecast'),dailyCourse);}
+onDailyCourse(course=>{dailyCourse=course;updateDailyButton();});
 // The Daily button returns at 00:00 UTC without reopening the Activity.
 setInterval(()=>{if(['intro','dead'].includes(mode))updateDailyButton();},30_000);
 function setConnectionState(state, detail = '') {
@@ -295,7 +318,7 @@ async function connectDiscord(approvedAuthorization=null) {
     const auth=await response.json(); if(!auth?.accessToken||(!auth?.sessionToken&&auth.playMode!=='casual'))throw new Error('Discord verification returned an incomplete session.');
     const discordAuth=await discordSdk.commands.authenticate({access_token:auth.accessToken});
     casualAvailable=auth.playMode==='casual';setSession(auth.sessionToken);setRankedAvailable(!casualAvailable);rankedConnected=!casualAvailable;
-    dailyAttemptedDay=attemptedFromAuth(auth.daily);
+    dailyAttemptedDay=attemptedFromAuth(auth.daily);dailyCourse=auth.daily?.course??null;
     setConnectionState(casualAvailable?'casual':'ready');$('load-error').hidden=true;if(!casualAvailable)await refreshBoard();
     if(discordAuth?.scopes?.includes('rpc.activities.write'))presence=new Presence(discordSdk);
     $('live-lobby').hidden=!config.watchEnabled||casualAvailable;
@@ -372,18 +395,23 @@ function syncHUD() {
   const countText=statsCopy(counts)+(localDeathPending&&!watching?' · +1 pending':'')+(ticket?.casual&&!watching?' · this visit':'');
   setText('pilot-counts',countText);
   if(!watching)setText('result-counts',countText);
+  syncControls();
+  // A spectator's HUD waits for the first snapshot instead of showing the placeholder course.
+  if((watching&&!watchedCourse)||$('hud').hidden)courseHud.hide();else courseHud.update(run);
   shownScore=watching?run.score:rollToward(shownScore,run.score,frameMs/1000);
   setText('score',label('score',Math.floor(shownScore),localNumber)); setText('best',`BEST ${label('best',Math.floor(best),localNumber)}`);
   const tier=heatTier(run.multiplier);
   if(tier!==hudTier){const rising=['cool','warm','hot','blaze'].indexOf(tier)>['cool','warm','hot','blaze'].indexOf(hudTier);hudTier=tier;setAttr('multiplier','data-tier',tier);if(rising&&!reduced)retrigger('multiplier','pulse');}
-  const heatValue=String(Math.round(clamp(run.heat,0,100)));
+  // The Glass Hull curse lowers the heat limit, so the gauge and warnings read against it.
+  const heatMax=run.rules?.heatMax??100,heatPct=clamp(run.heat/heatMax*100,0,100);
+  const heatValue=String(Math.round(heatPct));
   if($('heat-gauge').style.getPropertyValue('--heat')!==heatValue)$('heat-gauge').style.setProperty('--heat',heatValue);
-  $('heat-gauge').classList.toggle('hot',run.heat>=65);$('heat-gauge').classList.toggle('critical',run.heat>=80);
+  $('heat-gauge').classList.toggle('hot',heatPct>=65);$('heat-gauge').classList.toggle('critical',heatPct>=80);
   setText('run-time',label('time',Math.floor(run.time),clockLabel));
   setText('multiplier',`${run.multiplier.toFixed(1)}×`);
   syncCombo();
-  setProp('heat','value',run.heat);setText('heat',`${Math.round(run.heat)}%`);
-  setAttr('heat','aria-label',`Heat ${Math.round(run.heat)} percent`);
+  setProp('heat','value',heatPct);setText('heat',`${Math.round(heatPct)}%`);
+  setAttr('heat','aria-label',`Heat ${Math.round(heatPct)} percent`);
   const pulseReady=resonanceReady(run),dashReady=run.energy>=100||pulseReady;
   const mobileDash=mobileControls.matches;
   setProp('dash','disabled',!dashReady);
@@ -393,13 +421,13 @@ function syncHUD() {
   if($('charge-fill').style.getPropertyValue('--dash-charge')!==charge)$('charge-fill').style.setProperty('--dash-charge',charge);
   if($('desktop-charge-fill').style.width!==`${charge}%`)$('desktop-charge-fill').style.width=`${charge}%`;
   $('boost').classList.toggle('active',boosting());
-  $('boost').classList.toggle('heat-warning',run.heat>=65);
+  $('boost').classList.toggle('heat-warning',heatPct>=65);
   $('dash').classList.toggle('ready',dashReady);
-  if(run.heat<50)heatWarning=0;
-  if(mode==='playing'&&run.heat>=80&&heatWarning<2){
-    heatWarning=2;message(isInverted(run)?'HEAT CRITICAL — RELEASE TO COOL':'HEAT CRITICAL — BOOST OUT TO COOL',2.5);sound.play('warning',{critical:true});haptic([30,40,30],!reduced);
-  }else if(mode==='playing'&&run.heat>=65&&heatWarning<1){
-    heatWarning=1;message(isInverted(run)?'Release boost to climb and cool down':'Getting hot — boost outward to cool down',2);sound.play('warning');
+  if(heatPct<50)heatWarning=0;
+  if(mode==='playing'&&heatPct>=80&&heatWarning<2){
+    heatWarning=2;message(controls.critical,2.5);sound.play('warning',{critical:true});haptic([30,40,30],!reduced);
+  }else if(mode==='playing'&&heatPct>=65&&heatWarning<1){
+    heatWarning=1;message(controls.coolHint,2);sound.play('warning');
   }
 }
 function syncCombo(){
@@ -417,6 +445,40 @@ function syncCombo(){
   const width=`${(remaining*100).toFixed(1)}%`;
   if($('combo-timer-fill').style.width!==width)$('combo-timer-fill').style.width=width;
 }
+// ---- v13 course feedback (copy and mapping live in course-events.mjs) ----
+// live=false is the crash replay: sights and sounds only, no log, toasts or haptics.
+function presentCourseEvent(e,live){
+  const fb=eventFeedback(e,run);if(!fb)return;
+  if(live)logEvent(flightLog,e);
+  if(fb.toast&&live)message(fb.toast.text,fb.toast.seconds);
+  if(fb.sound)sound.play(...fb.sound);
+  if(fb.haptic&&live&&!watching)haptic(fb.haptic,!reduced);
+  if(fb.juice){
+    const j=fb.juice;if(j.trauma)addTrauma(juice,j.trauma);
+    punch(juice,{flash:j.flash||0,color:j.color||null,chroma:j.chroma||0,zoom:j.zoom||0,speedLines:j.speedLines||0});
+    if(j.shock){const p=point(pilotRadius(run));shockwave(juice,p.x,p.y,j.shock,visualTime);}
+  }
+  if(fb.burst){const at=fb.burst.at==='pilot'?point(pilotRadius(run)):point(fb.burst.at.radius,fb.burst.at.angle);burst(at.x,at.y,fb.burst.color,fb.burst.count,{speed:200,sparks:.8,ring:fb.burst.ring});}
+  if(fb.feed&&live)courseHud.feed(fb.feed);
+  if(fb.announce&&live)$('phase-status').textContent=fb.announce;
+}
+// Control words follow the white hole and any inversion (anomaly or Darkn1de).
+function syncControls(){
+  const key=`${!!run.rules?.whitehole}|${run.rules?isInverted(run):false}`;
+  if(key===controlsKey)return;
+  controlsKey=key;controls=controlCopy(run);
+  const boost=$('boost');boost.querySelector('strong').textContent=controls.holdTitle;boost.querySelector('small').textContent=controls.holdHint;
+  $('flight-tip').replaceChildren(controls.tip,document.createElement('br'),'SHIFT · PHASE SHIFT \u00a0 ESC · PAUSE');
+  setText('zone',controls.zone);
+  if(!watching)canvas.setAttribute('aria-label',controls.canvasLabel);
+}
+function showLaunchCard(){
+  const model=courseCardModel(run.course,ticket?.casual?'casual':flightMode),seconds=showCourseCard($('course-card'),model,{reduced});
+  clearTimeout(cardTimer);cardTimer=setTimeout(hideLaunchCard,seconds*1000);
+  $('phase-status').textContent=`Course: ${model.summary}`;
+  sound.play('courseReveal');
+}
+function hideLaunchCard(){clearTimeout(cardTimer);hideCourseCard($('course-card'));}
 async function start(nextMode='standard') {
   if(usePixi&&(!gpu||gpu.lost))return;
   if(profileBusy)return;
@@ -434,9 +496,10 @@ async function start(nextMode='standard') {
   if(!rankedConnected&&!casualAvailable){mode='intro';setConnectionState('error','Reconnect to Discord before starting a flight.');return;}
   try{
     flightMode=casualAvailable||nextMode!=='daily'||!dailyAvailable()?'standard':'daily';
-    if(casualAvailable)ticket={casual:true,seed:crypto.getRandomValues(new Uint32Array(1))[0]||1,version:ENGINE_VERSION,maxTicks:36000};
+    // Casual flights roll their own seed with the picked ship in its low bits (dev ?eh= may force a course).
+    if(casualAvailable)ticket=(import.meta.env.DEV?devLab?.casualTicket(shipPicker.ship):null)??{casual:true,seed:casualSeed(shipPicker.ship,crypto.getRandomValues(new Uint32Array(1))[0]),flags:0,version:ENGINE_VERSION,maxTicks:36000};
     else{
-      await boardReady;ticket=await api('/runs',{version:ENGINE_VERSION,...(flightMode==='daily'?{mode:'daily'}:{})});
+      await boardReady;ticket=await api('/runs',runRequest(flightMode,shipPicker.ship));
       if(!ticket?.runId||ticket.version!==ENGINE_VERSION)throw new Error('The game has updated. Close and reopen the Activity before flying.');
       // Starting the Daily uses today's one attempt, even if the flight is left unfinished.
       if(flightMode==='daily')dailyAttemptedDay=ticket.challengeDate||utcDay();
@@ -453,7 +516,8 @@ async function start(nextMode='standard') {
   $('launch').disabled=false;$('retry').disabled=false;
   if(ticket.casual){casualStats.attempts++;pilotStats={...casualStats};}else pilotStats=ticket.stats||null;
   localDeathPending=false;
-  run=createRun(ticket.seed);runMaxCombo=0;shownCombo=-1;interp.reset();resetPerfSampler(perf);
+  run=createRun(...runArgs(ticket));runMaxCombo=0;shownCombo=-1;interp.reset();singles.reset();resetPerfSampler(perf);
+  flightLog=createFlightLog();courseHud.reset();controlsKey='';
   setProp('mode-badge','hidden',flightMode!=='daily');
   if(flightMode==='daily')setText('mode-badge',`DAILY CHALLENGE · ${ticket.challengeDate||new Date().toISOString().slice(0,10)}`);
   $('phase-status').textContent='';
@@ -464,25 +528,28 @@ async function start(nextMode='standard') {
   $('pause').disabled=false; syncHUD();
   message(holdPrompt(),3600);
   sound.play('launch');
+  showLaunchCard();
+  if(import.meta.env.DEV)devLab?.afterStart();
 }
 function armFlight(){
   if(mode!=='ready'||gpu?.lost)return;
   sound.unlock();
   mode='playing';accumulator=0;last=performance.now();launchGraceFrames=2;
   flightStartedAt=Math.floor(Date.now()/1000);
-  message('Release to dive. Boost to climb.',4);
+  hideLaunchCard();
+  message(controls.armed,4);
 }
 function showOverlay(title,description,action) {
   clearInput(); $('overlay').hidden=false; $('overlay').classList.add('compact'); $('overlay').classList.remove('placed','champion');
   $('screen-title').textContent=title; $('screen-description').textContent=description;
   $('launch').textContent=action; $('flight-controls').hidden=true; $('hud').hidden=true;
-  $('pause').disabled=true; $('toast').textContent=''; hideBanner();
+  $('pause').disabled=true; $('toast').textContent=''; hideBanner(); courseHud.hide(); hideLaunchCard();
   $('launch').focus({preventScroll:true});
 }
 function pause() {
   if(mode!=='playing'&&mode!=='ready')return;
   const daily=flightMode==='daily'&&!ticket?.casual;
-  mode='paused'; showOverlay('FLIGHT PAUSED',daily?'Your Daily attempt is still in the air. Leaving this flight forfeits today’s Daily Challenge.':'Take a breath. Your orbit is waiting.','Resume flight');
+  hideLaunchCard();mode='paused'; showOverlay('FLIGHT PAUSED',daily?'Your Daily attempt is still in the air. Leaving this flight forfeits today’s Daily Challenge.':'Take a breath. Your orbit is waiting.','Resume flight');
   // Restarting a Daily would forfeit it, so a paused Daily offers only Resume or Back to lobby.
   $('results').hidden=true; $('instructions').hidden=false; $('retry').hidden=daily; $('daily-setting').hidden=true; $('launch').hidden=false;
   $('leaderboard').hidden=!!ticket?.casual;$('back-title').hidden=false;
@@ -496,15 +563,17 @@ function resume() {
 // The death sequence plays for about a second before results; submission starts at once.
 function finish(immediate=false) {
   if(mode==='dead')return;
-  if(ticket?.casual){casualStats.deaths++;pilotStats={...casualStats};}else localDeathPending=true;
-  syncHUD();
-  mode='dead';crashFx();
-  haptic([60,40,90],!reduced);
+  // A finished sprint is not a death: no crash, no death count (the server agrees: completed:true).
+  const done=completed(run);
+  if(ticket?.casual){if(!done)casualStats.deaths++;pilotStats={...casualStats};}else localDeathPending=!done;
+  syncHUD();hideLaunchCard();
+  mode='dead';if(done)completeFx();else{crashFx();haptic([60,40,90],!reduced);}
   best=Math.max(best,Math.floor(run.score));
   clearInput();$('flight-controls').hidden=true;$('pause').disabled=true;
   $('final-score').textContent='0';finalTarget=run.score;
   $('run-stats').textContent=`${run.time.toFixed(1)}s survived · ${run.nearMisses} near-misses · longest chain ${runMaxCombo}× · ${run.shards} shards`;
-  $('crash-replay').hidden=replay.length<2;
+  $('crash-replay').hidden=done||replay.length<2;
+  renderResultLines($('course-summary'),resultLines(run,flightLog));$('weekly-result').hidden=true;
   $('record').textContent=Math.floor(run.score)>savedBest?'New personal best pending verification.':'Press R to fly again.';
   $('rank-result').textContent='Checking your flight replay…';
   placement=ticket?.casual?null:predictPlacement(currentBoard(),run.score);
@@ -520,7 +589,7 @@ function finish(immediate=false) {
 }
 // The crash burst for the live death and for the crash replay. Visual and audio only.
 function crashFx(){
-  const p=point(run.radius); shake=reduced?0:12;
+  const p=point(pilotRadius(run)); shake=reduced?0:12;
   const fell=/event horizon/i.test(run.cause);
   death={t0:visualTime,x:p.x,y:p.y,fell};
   const fx=seasonTheme(season).fx;
@@ -530,6 +599,11 @@ function crashFx(){
   shockwave(juice,p.x,p.y,1.2,visualTime);juice.slowUntil=reduced?0:visualTime+.9;
   sound.play('death');
 }
+// The triumphant end of a sprint: the 'finish' event already played its sound, burst and haptic.
+function completeFx(){
+  death=null;shake=0;
+  const p=point(pilotRadius(run));shockwave(juice,p.x,p.y,.8,visualTime);juice.slowUntil=reduced?0:visualTime+.6;
+}
 // Near-miss, graze, and lost-combo presentation, shared by live flight and the crash replay.
 function comboEvent(e,live){
   if(e.type==='near'||e.type==='graze'){
@@ -538,7 +612,7 @@ function comboEvent(e,live){
     comboText=`${e.combo}× COMBO${razor?' · +2':''}`;comboUntil=visualTime+1.3;
     if(e.type==='graze')sound.play('graze',{combo:e.combo});
     else{sound.play('near',{combo:e.combo});if(razor)sound.play('razor',{combo:e.combo});}
-    const p=point(run.radius);burst(p.x,p.y,e.type==='graze'?'#b9a6ff':seasonTheme(season).fx.near,razor?16:10,{speed:razor?240:180,sparks:1,bits:2});
+    const p=point(pilotRadius(run));burst(p.x,p.y,e.type==='graze'?'#b9a6ff':seasonTheme(season).fx.near,razor?16:10,{speed:razor?240:180,sparks:1,bits:2});
     punch(juice,{chroma:razor?.8:.5,speedLines:razor?1:.7});if(live)haptic(razor?[12,20,12]:12,!reduced);
   }
   if(e.type==='combo-lost'&&e.combo>=3){
@@ -548,7 +622,7 @@ function comboEvent(e,live){
 }
 function beginKillcam(){
   if(mode!=='dead'||killcam||revealPending||!ticket||replay.length<2)return;
-  const inputs=replay.slice(),start=Math.max(0,inputs.length-KILLCAM_TICKS),state=createRun(ticket.seed);
+  const inputs=replay.slice(),start=Math.max(0,inputs.length-KILLCAM_TICKS),state=createRun(...runArgs(ticket));
   for(let i=0;i<start&&state.alive;i++){const bits=inputs[i];step(state,{boost:!!(bits&1),dash:!!(bits&2)});}
   killcam={inputs,index:start,state,saved:run,savedDeath:death,acc:0,input:0,hold:0,ended:false};
   run=state;death=null;particles=[];comboUntil=0;shownCombo=-1;interp.reset();
@@ -565,8 +639,9 @@ function advanceKillcam(dt){
     for(const e of k.state.events){
       comboEvent(e,false);
       if(e.type==='shard'){const p=point(e.radius,e.angle);burst(p.x,p.y,'#7df4ff',12,{speed:120,sparks:.8,ring:46});}
-      if(e.type==='dash'){const p=point(run.radius);burst(p.x,p.y,'#b9a6ff',30,{speed:220,ring:140});sound.play('dash');}
+      if(e.type==='dash'){const p=point(pilotRadius(run));burst(p.x,p.y,'#b9a6ff',30,{speed:220,ring:140});sound.play('dash');}
       if(e.type==='death')crashFx();
+      presentCourseEvent(e,false);
     }
   }
   syncHUD();
@@ -583,14 +658,15 @@ function endKillcam(restore){
 function showPlacement(){
   const overlay=$('overlay'),was=overlay.classList.contains('champion')?1:overlay.classList.contains('placed')?2:0;
   overlay.classList.toggle('placed',placement!=null);overlay.classList.toggle('champion',placement===1);
-  if(placement==null){$('screen-title').textContent=seasonTheme(season).lost;$('screen-description').textContent=seasonalCopy(run.cause,season);return;}
+  const cause=completed(run)?completeDescription(run,flightLog):seasonalCopy(run.cause,season);
+  if(placement==null){$('screen-title').textContent=resultHeading(run,seasonTheme(season).lost);$('screen-description').textContent=cause;return;}
   const copy=placementCopy(placement);
-  $('screen-title').textContent=copy.title;$('screen-description').textContent=`${copy.lead} ${seasonalCopy(run.cause,season)}`;
+  $('screen-title').textContent=copy.title;$('screen-description').textContent=`${copy.lead} ${cause}`;
   if(!reduced)retrigger('screen-title','placed-in');
   if(placement===1&&was!==1){sound.play('champion');haptic([40,30,40,30,160],!reduced);}
 }
 function presentResults(){
-  showOverlay(seasonTheme(season).lost,seasonalCopy(run.cause,season),flightMode==='daily'?launchLabel():'Fly again');
+  showOverlay(resultHeading(run,seasonTheme(season).lost),completed(run)?completeDescription(run,flightLog):seasonalCopy(run.cause,season),flightMode==='daily'?launchLabel():'Fly again');
   showPlacement();
   $('results').hidden=false; $('instructions').hidden=true; $('retry').hidden=true;
   $('leaderboard').hidden=!!ticket?.casual;$('back-title').hidden=false;
@@ -629,6 +705,7 @@ async function submitResult(submission){
     if(result.daily){
       renderBoard(result.daily.leaderboard);
       notes.unshift(result.daily.closed?`The ${result.daily.challengeDate} Daily closed and paid out before this flight landed.`:`Daily #${result.daily.rank} of ${result.daily.leaderboard?.pilots??'—'}${result.daily.personalBest?' · new daily best':''}.`);
+      void showWeeklyStanding(submission.generation);
     }else notes.push('Ranked flight: it does not count toward today’s Daily Challenge.');
     $('rank-result').textContent=`Replay verified · server #${result.rank} · ${movement}. ${notes.filter(Boolean).join(' ')}`;
     if(result.comboRecord&&!reduced){sound.play('milestone',{combo:chain});haptic([30,30,60],!reduced);}
@@ -638,6 +715,11 @@ async function submitResult(submission){
     $('rank-result').textContent=`Score not confirmed. ${error.message||'Retry the check or fly again.'}`;
     $('resubmit').hidden=false;
   }
+}
+// After a Daily: the pilot's weekly league standing (best effort; the board may be unavailable).
+async function showWeeklyStanding(generation){
+  try{const data=await fetchWeekly();if(generation!==runGeneration)return;setText('weekly-result',weeklyStanding(data));setProp('weekly-result','hidden',false);}
+  catch{/* the Daily result stands on its own */}
 }
 $('resubmit').addEventListener('click',()=>{if(pendingSubmission)void submitResult(pendingSubmission);});
 $('launch').addEventListener('click',()=>mode==='paused'?resume():void start('standard'));
@@ -649,7 +731,7 @@ $('back-title').addEventListener('click',()=>{
   if(mode==='preparing')return;
   if(watching)stopWatching();
   endKillcam(false);
-  revealPending=false;death=null;
+  revealPending=false;death=null;hideLaunchCard();courseHud.reset();
   live?.setRun(null);$('pause').hidden=false;$('viewer-count').hidden=true;
   ++runGeneration;clearInput();if(mode==='paused')abandonTicket();mode='intro';ticket=null;replay=[];pendingSubmission=null;
   $('overlay').hidden=false;$('overlay').classList.remove('compact');
@@ -747,7 +829,9 @@ function background(t) {
   ctx.globalAlpha=1;
 }
 function blackHole(t) {
-  drawBlackHole(ctx,t,geo(),reduced,holeCache??={},undefined,tideStrength(run,reduced),run.time,seasonTheme(season).hole);
+  const look=beginCanvasWorld(ctx,geo(),run,mode);
+  drawBlackHole(ctx,t,geo(),reduced,holeCache??={},{lane:false},tideStrength(run,reduced),run.time,seasonTheme(season).hole);
+  drawCourseLanes(ctx,geo(),look);
 }
 function object(o) {
   const g=geo();
@@ -776,7 +860,7 @@ function object(o) {
   ctx.restore();
 }
 function ship(t) {
-  const p=point(run.radius), size=rocketSize(geo().r), rider=riderArt(seasonTheme(season).rider);
+  const p=point(drawRadius(run,mode)), size=rocketSize(geo().r), rider=riderArt(seasonTheme(season).rider);
   if(mode==='playing') {
     if(thrustActive(run,watching?!!(watchedInput&1):boosting())&&Math.random()<.7){particles.push({x:p.x-size*.28,y:p.y+size*.12,vx:-80-Math.random()*90,vy:25+Math.random()*30,life:.3,max:.3,color:'#53eaff',size:1.2+Math.random()*2});}
   }
@@ -811,7 +895,7 @@ function renderPixi(rawDt){
   if(mode==='intro')run.radius=.83+Math.sin(visualTime*.7)*.025;
   const flying=mode==='playing'||!!killcam||(watching&&watchedStatus==='playing');
   const boost=thrustActive(run,killcam?!!(killcam.input&1):watching?!!(watchedInput&1):boosting());
-  if(flying&&boost&&!reduced&&Math.random()<.45){const p=point(run.radius),size=rocketSize(geo().r),[sx,sy]=riderArt(seasonTheme(season).rider).sparks;particles.push({x:p.x+size*sx,y:p.y+size*sy,vx:-110-Math.random()*90,vy:30+Math.random()*40,life:.3,max:.3,color:seasonTheme(season).exhaust,size:1+Math.random()*1.4,kind:'spark',drag:1});}
+  if(flying&&boost&&!reduced&&Math.random()<.45){const p=point(pilotRadius(run)),size=rocketSize(geo().r),[sx,sy]=riderArt(seasonTheme(season).rider).sparks;particles.push({x:p.x+size*sx,y:p.y+size*sy,vx:-110-Math.random()*90,vy:30+Math.random()*40,life:.3,max:.3,color:seasonTheme(season).exhaust,size:1+Math.random()*1.4,kind:'spark',drag:1});}
   for(const p of particles){p.life-=dt;if(p.drag){const k=Math.exp(-p.drag*dt);p.vx*=k;p.vy*=k;}p.x+=p.vx*dt;p.y+=p.vy*dt;}
   gpu.render({run,mode:killcam?(killcam.ended?'dead':'playing'):mode,watching,boost,flying,t:visualTime,dt,frameMs,phase:specialState(run),particles,comboUntil,comboText,comboTitle,rocket:pilotArt(),darkImages,juice,death,season});
   compactParticles(particles,particleCap());
@@ -824,6 +908,7 @@ function render(dt) {
   const phaseView=specialState(run);
   background(visualTime);phaseBackdrop(ctx,width,height,phaseView.kinds.length?phaseView.kinds:phaseView.kind,dt,reduced);blackHole(visualTime);
   if(mode!=='intro'){for(const o of run.objects)object(o);for(const o of run.crossers)object(o);}
+  if(mode!=='intro')drawCourseCanvas(ctx,geo(),run,mode,visualTime,reduced);
   if(mode!=='intro')drawDarkn1de(ctx,geo(),run,darkImages,reduced);
   if(mode!=='intro')drawSpecial(ctx,geo(),run,phaseView,reduced,true,season);
   if(mode==='intro'){run.radius=.83+Math.sin(visualTime*.7)*.025;}
@@ -875,7 +960,7 @@ function frame(now) {
   if(watching){
     const view=playback.sample(now);
     if(view){run=view.state;watchedInput=view.input;syncHUD();setText('watch-charge',resonanceReady(run)?'Resonance Pulse ready':`Phase Shift ${Math.floor(run.energy)}%`);}
-    if(watchAlive&&!run.alive){const p=point(run.radius);burst(p.x,p.y,seasonTheme(season).fx.death,40,{speed:220,ring:150,smoke:5,bits:8});shockwave(juice,p.x,p.y,1,visualTime);addTrauma(juice,.5);}
+    if(watchAlive&&!run.alive&&!completed(run)){const p=point(pilotRadius(run));burst(p.x,p.y,seasonTheme(season).fx.death,40,{speed:220,ring:150,smoke:5,bits:8});shockwave(juice,p.x,p.y,1,visualTime);addTrauma(juice,.5);}
     watchAlive=run.alive;
     if(now-lastWatchFrame>3000&&['playing','ready','paused'].includes(watchedStatus)){$('watch-status').textContent='Live view delayed · reconnecting…';watchedStatus='reconnecting';}
   }
@@ -901,27 +986,30 @@ function frame(now) {
       for(const e of run.events){
         if(e.type==='phase-start'){
           const names=run.specials.map(p=>phaseNames[p.kind]);$('phase-status').textContent=names.join(' + ');
-          showBanner(run.specials.length>1?'PHASES STACKING':'NEW PHASE',names.join(' + '),phaseCue(specialState(run)),run.specials.at(-1)?.kind??'orbit');
+          showBanner(run.specials.length>1?'PHASES STACKING':'NEW PHASE',names.join(' + '),phaseCueLine(specialState(run),run),run.specials.at(-1)?.kind??'orbit');
           sound.play('phase');addTrauma(juice,.15);
         }
         if(e.type==='storm-start'){showBanner('60 SECONDS',seasonalCopy('ASTEROID STORM',season),'Incoming crossings · watch the warning lines','asteroids');sound.play('storm');addTrauma(juice,.2);}
         if(e.type==='incoming'&&!run.events.some(event=>event.type==='storm-start')){message(seasonalCopy('Incoming asteroid — watch the crossing path',season),1.4);sound.play('incoming');}
-        if(e.type==='dark-arrival'){$('phase-status').textContent='Darkn1de · controls inverted';}
-        if(e.type==='breach-start'){$('phase-status').textContent='Breachstorm · collect 10 Resonance Shards';message('Controls restored · collect 10 Resonance Shards',3);}
+        // Darkn1de flips the controls; on an inverted-controls day that flips them back to normal.
+        if(e.type==='dark-arrival'){$('phase-status').textContent=`Darkn1de${e.round?` · round ${e.round+1}`:''} · ${isInverted(run)?'controls inverted':'controls back to normal'}`;}
+        if(e.type==='breach-start'){$('phase-status').textContent='Breachstorm · collect 10 Resonance Shards';message(`${isInverted(run)?'Controls inverted again':'Controls restored'} · collect 10 Resonance Shards`,3);}
         if(e.type==='resonance'){const p=point(e.radius,e.angle);burst(p.x,p.y,'#8afff5',20,{speed:150,ring:70});sound.play('shard',{index:run.resonance});sound.play('darkHit');haptic(18,!reduced);if(resonanceReady(run))message('RESONANCE PULSE READY · PHASE SHIFT',3);}
         if(e.type==='resonance-pulse'){
           $('phase-status').textContent='Darkn1de disrupted';message('RESONANCE PULSE · BREACH SEALED',2.5);sound.play('dash');
-          const p=point(run.radius);burst(p.x,p.y,'#8afff5',55,{speed:270,ring:280});shockwave(juice,p.x,p.y,1.4,visualTime);
+          const p=point(pilotRadius(run));burst(p.x,p.y,'#8afff5',55,{speed:270,ring:280});shockwave(juice,p.x,p.y,1.4,visualTime);
           punch(juice,{flash:.25,color:[.4,1,.95],chroma:.6,speedLines:1,zoom:.035});addTrauma(juice,.25);
         }
         if(e.type==='dash'&&!run.events.some(event=>event.type==='resonance-pulse')){
-          message('PHASE SHIFT · DEBRIS SHIELD',.8);sound.play('dash');const p=point(run.radius);
+          message('PHASE SHIFT · DEBRIS SHIELD',.8);sound.play('dash');const p=point(pilotRadius(run));
           burst(p.x,p.y,'#b9a6ff',30,{speed:220,ring:140});shockwave(juice,p.x,p.y,.8,visualTime);
           punch(juice,{flash:.3,color:[.66,.55,1],chroma:.9,speedLines:1,zoom:.03});addTrauma(juice,.2);haptic(25,!reduced);
         }
         if(e.type==='shard'){const p=point(e.radius,e.angle);burst(p.x,p.y,'#7df4ff',12,{speed:120,sparks:.8,ring:46});sound.play('shard',{index:run.shards});}
         comboEvent(e,true);
-        if(e.type==='death')finish();
+        presentCourseEvent(e,true);
+        // A sprint ends with 'finish' (cause 'complete'), not a death.
+        if(e.type==='death'||e.type==='finish')finish();
       }
     }
     simAlpha=tickAlpha(accumulator,DT);
@@ -1009,4 +1097,37 @@ async function bootRenderer(){
 if(import.meta.env.DEV)window.__eventHorizonDev={connectLive(options){live?.stop();live=new LiveClient({...options,onMessage:liveMessage,onStatus:setLiveStatus});$('live-lobby').hidden=false;live.start();},fly(){casualAvailable=true;setConnectionState('casual');void start();},lobby(used=false){rankedConnected=true;casualAvailable=false;dailyAttemptedDay=used?utcDay():null;setConnectionState('ready');},banner(){showBanner('NEW PHASE','GRAVITY TIDE','The hole surges · hold altitude','tide');},state:()=>({mode,score:run.score,heat:run.heat,frameMs,stats:gpu?.stats(),pipeline:{tier:pipeline.tier,scale:pipeline.scale,resolution:pipeline.resolution,hdr:pipeline.hdr,refresh:refreshMeter.hz,divisor:frameDivisorNow,budget:quality?.budgetMs,changes:quality?.changes,software:pipeline.software,gpu:gpu?.caps.gpu}}),run:()=>run,
   alphas:()=>devAlphas.slice(),hitstop,lockQuality(tier,scale=1){quality=null;gpu?.setQuality({tier,scale});},gpu:()=>gpu,lastPerf:()=>lastPerfBody,perf:(seconds=run.time)=>perfBody(perf,{flightSeconds:seconds,gpu:gpu?.caps.gpu,target:fpsTarget,auto:qualityMode==='auto',mobile:mobileControls.matches})};
 window.addEventListener('pagehide',event=>{if(event.persisted)return;disposed=true;cancelAnimationFrame(animationFrame);resizeObserver.disconnect();gpu?.destroy();});
+// DEV labs: forced courses (?eh=), warp (?warp=), a mock ranked server and course hooks.
+// dev-tools.mjs is only imported here, so production builds never contain it.
+if(import.meta.env.DEV)void import('./dev-tools.mjs').then(labs=>{
+  const search=location.search,warpTo=labs.parseWarp(search);
+  devLab={
+    casualTicket:ship=>labs.casualTicket(search,ship),
+    afterStart(){if(warpTo!=null)devWarp(warpTo);},
+  };
+  function devWarp(target){
+    if(mode!=='ready'||!ticket)return null;
+    const result=labs.warp(run,target,{maxTicks:ticket.maxTicks});
+    run=result.state;replay=result.inputs;for(const e of result.events)logEvent(flightLog,e);
+    interp.reset();singles.reset();courseHud.reset();hideLaunchCard();syncHUD();
+    message(`Warped to ${run.time.toFixed(1)}s · hold to fly`,4);
+    return {time:run.time,rewinds:result.rewinds,alive:run.alive};
+  }
+  Object.assign(window.__eventHorizonDev,{
+    labs,
+    // Fake a ranked lobby: mock server, Daily course ('auto' or null), weekly league.
+    ranked({daily='open',course='auto',weekday,seed,dayIndex}={}){
+      const server=labs.createMockServer({weekday,dailySeed:seed,course,dailyUsed:daily==='used',dayIndex});
+      labs.installMockFetch(server);setSession('dev-mock-session');
+      rankedConnected=true;casualAvailable=false;dailyAttemptedDay=daily==='used'?utcDay():null;dailyCourse=server.dailyCourse;
+      setConnectionState('ready');void refreshBoard();updateDailyButton();
+      return server;
+    },
+    dailyCard(course){dailyCourse=course;updateDailyButton();return dailyCourse;},
+    weekly(){$('board-weekly').click();},
+    courseCard(){showLaunchCard();},
+    emit(event){presentCourseEvent(event,true);},
+    warp:devWarp,
+  });
+});
 void bootRenderer();
