@@ -83,12 +83,12 @@ test('anomalies: counts, exclusions and score bonus', () => {
     assert.deepEqual([...a].sort((x, y) => E.ANOMALIES.indexOf(x) - E.ANOMALIES.indexOf(y)), a);
   }
 });
-test('Daily pacing skips the quiet opening; standard openings are seeded', () => {
+test('Daily pacing skips the quiet opening; every course opens its act at 8-11 s', () => {
   for (let seed = 1; seed <= 40; seed++) {
     const d = createRun(seed, DAILY(2)), s = createRun(seed);
-    assert.ok(d.plan.firstCrosser >= 9 && d.plan.firstCrosser <= 11 && d.plan.firstPhase >= 19 && d.plan.firstPhase <= 21);
-    assert.ok(s.plan.firstCrosser >= 20 && s.plan.firstCrosser <= 45 && s.plan.firstPhase >= 30 && s.plan.firstPhase <= 50);
-    assert.ok(s.plan.phaseLen >= 35 && s.plan.phaseLen <= 45);
+    assert.ok(d.plan.firstCrosser >= 9 && d.plan.firstCrosser <= 11 && d.plan.firstPhase >= 8 && d.plan.firstPhase <= 11);
+    assert.ok(s.plan.firstCrosser >= 20 && s.plan.firstCrosser <= 45 && s.plan.firstPhase >= 8 && s.plan.firstPhase <= 11);
+    for (const p of [d.plan, s.plan]) assert.ok(p.phaseLen >= 18 && p.phaseLen <= 24 && p.firstGate >= 20 && p.firstGate <= 25);
   }
   const d = createRun(7, DAILY(0)), seen = {};
   for (let i = 0; i < 60 * 25; i++) {

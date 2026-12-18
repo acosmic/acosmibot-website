@@ -153,10 +153,10 @@ test('every gate trio offers at least one boon', () => {
   }
 });
 
-test('Daily pacing: crossers from about 0:10, first phase about 0:20; standard 20-45 s and 30-50 s', () => {
+test('pacing: crossers from about 0:10 (Daily) or 20-45 s (standard); every opening act at 8-11 s', () => {
   for (let seed = 1; seed < 400; seed++) {
     const d = E.createRun(seed, 1 | ((seed % 6) << 1)).plan, st = E.createRun(seed, 0).plan;
-    assert.ok(d.firstCrosser >= 9 && d.firstCrosser <= 11 && d.firstPhase >= 19 && d.firstPhase <= 21, JSON.stringify(d));
-    assert.ok(st.firstCrosser >= 20 && st.firstCrosser <= 45 && st.firstPhase >= 30 && st.firstPhase <= 50, JSON.stringify(st));
+    assert.ok(d.firstCrosser >= 9 && d.firstCrosser <= 11 && d.firstPhase >= 8 && d.firstPhase <= 11, JSON.stringify(d));
+    assert.ok(st.firstCrosser >= 20 && st.firstCrosser <= 45 && st.firstPhase >= 8 && st.firstPhase <= 11, JSON.stringify(st));
   }
 });
