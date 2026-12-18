@@ -83,11 +83,12 @@ export const BOUNTY_COPY = Object.freeze({
   phase: { name: 'Phase through', goal: t => `Phase through ${t} hazards` },
 });
 
+// Taglines stay short and must agree with the measured stats below (tested).
 export const SHIP_COPY = Object.freeze([
-  { name: 'Wayfarer', personality: 'The original. Balanced and honest.' },
-  { name: 'Kestrel', personality: 'Quick and eager. Runs hot.' },
-  { name: 'Glacier', personality: 'Cool hull, heavy hands.' },
-  { name: 'Wraith', personality: 'Lives inside its Phase Shift.' },
+  { name: 'Wayfarer', personality: 'The standard ship. The others are measured against it.' },
+  { name: 'Kestrel', personality: 'Climbs quicker, runs hotter.' },
+  { name: 'Glacier', personality: 'Stays cool, climbs a little slower.' },
+  { name: 'Wraith', personality: 'Longer Phase Shift that recharges sooner.' },
 ]);
 
 // Sector looks (course.sector 0..7). Matches the classic names in sectors.mjs (tested).
@@ -167,20 +168,53 @@ export function bountyProgress(run, b) {
   return { value, fraction: b.target > 0 ? Math.min(1, value / b.target) : 1, label, done: !!b.done };
 }
 
-// Ship stat bars, normalised across the engine's SHIPS table. Higher is better on
-// every bar (heat is inverted into cooling). Bars run 0.3..1 so none looks empty.
-export const SHIP_STATS = Object.freeze([
-  { key: 'thrust', label: 'Thrust', value: s => s.thrust },
-  { key: 'speed', label: 'Top speed', value: s => s.vmax },
-  { key: 'cooling', label: 'Cooling', value: s => 1 / s.heat },
-  { key: 'shift', label: 'Phase Shift', value: s => s.dash * s.recharge },
-]);
-export function shipBars(id) {
-  return SHIP_STATS.map(stat => {
-    const values = SHIPS.map(stat.value), min = Math.min(...values), max = Math.max(...values);
-    const v = stat.value(SHIPS[id]);
-    return { key: stat.key, label: stat.label, fraction: max > min ? .3 + .7 * (v - min) / (max - min) : 1 };
-  });
+// ---- ships ---------------------------------------------------------------------
+// What a ship changes, measured from the engine so the lobby can never drift from it.
+// A ship changes only three things: how fast it climbs while boosting (thrust and
+// its speed cap), how fast heat builds, and its Phase Shift (length and recharge).
+// Orbit speed, scoring and hazards are the same for every ship. Ship 0 is the
+// baseline every other ship is compared to.
+export const BASE_SHIP = 0;
+export const ENERGY_FULL = 100; // Phase Shift fires at 100 energy (sim handleDash; tested)
+const CLIMB_FROM = .5, CLIMB_TO = 1;
+const climbCache = new Map();
+// Seconds to climb from an inner lane to an outer one from rest, holding boost, in a
+// throwaway run with no anomalies (presentation only, never the live run).
+export function climbSeconds(id) {
+  if (!climbCache.has(id)) {
+    const s = createRun(1, 0, { anomalies: [], ship: id, format: 'endless' });
+    s.radius = CLIMB_FROM; s.velocity = 0;
+    let ticks = 0;
+    while (s.radius < CLIMB_TO && s.alive && ticks < 1200) { step(s, { boost: true }); ticks++; }
+    climbCache.set(id, ticks / 60);
+  }
+  return climbCache.get(id);
+}
+// Plain facts for one ship: climb seconds, heat multiplier, Phase Shift seconds, recharge seconds.
+export function shipFacts(id) {
+  const ship = SHIPS[id] ?? SHIPS[BASE_SHIP];
+  return { climb: climbSeconds(ship.id), heat: ship.heat, shift: ship.dash, recharge: ENERGY_FULL / ship.recharge };
+}
+const pct = v => `${Math.round(Math.abs(v) * 100)}%`;
+export const seconds = v => `${Math.round(v * 100) % 10 ? v.toFixed(2) : v.toFixed(1)} s`;
+// The card's stat table: four rows in a fixed order so cards compare at a glance.
+// `value` is the short number the card shows, `spoken` the same fact as words (the
+// button's accessible name), `tone` good / bad / same against the baseline ship.
+const signed = v => `${v > 0 ? '+' : '−'}${pct(v)}`;
+export function shipRows(id) {
+  const f = shipFacts(id), b = shipFacts(BASE_SHIP);
+  const tone = (better, worse) => better ? 'good' : worse ? 'bad' : 'same';
+  const climb = b.climb / f.climb - 1, heat = f.heat - b.heat;
+  const same = v => Math.round(Math.abs(v) * 100) < 1;
+  const shift = Math.round(f.shift * 100) - Math.round(b.shift * 100), refill = Math.round(f.recharge) - Math.round(b.recharge);
+  return [
+    { key: 'climb', label: 'Climb speed', value: same(climb) ? 'Standard' : signed(climb), tone: same(climb) ? 'same' : tone(climb > 0, climb < 0),
+      spoken: same(climb) ? 'standard climb speed' : `climbs ${pct(climb)} ${climb > 0 ? 'faster' : 'slower'}` },
+    { key: 'heat', label: 'Heat gain', value: same(heat) ? 'Standard' : signed(heat), tone: same(heat) ? 'same' : tone(heat < 0, heat > 0),
+      spoken: same(heat) ? 'standard heat gain' : `heat builds ${pct(heat)} ${heat > 0 ? 'faster' : 'slower'}` },
+    { key: 'shift', label: 'Phase Shift', value: seconds(f.shift), tone: tone(shift > 0, shift < 0), spoken: `Phase Shift lasts ${seconds(f.shift)}` },
+    { key: 'recharge', label: 'Recharge', value: `${Math.round(f.recharge)} s`, tone: tone(refill < 0, refill > 0), spoken: `recharges in ${Math.round(f.recharge)} s` },
+  ];
 }
 
 // Which way is "safe" on screen. Under the white hole, gravity pushes outward and

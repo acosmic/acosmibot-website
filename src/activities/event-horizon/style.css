@@ -257,22 +257,58 @@ h1 span{filter:none}
 /* Seasonal cosmetics stay next to the existing comfort controls. */
 .season-picker{border:0;padding:0;margin:20px 0 16px;min-width:0}
 .season-picker legend{font-size:14px;font-weight:700;margin-bottom:8px;color:#edf6ff}
-.season-options{display:flex;flex-wrap:wrap;gap:8px}
-.season-options button{min-height:44px;padding:8px 12px;font-size:13px;display:grid;grid-template-columns:auto 1fr;column-gap:8px;align-items:center;text-align:left}
-.season-swatch{width:28px;height:28px;border-radius:8px;grid-row:1/span 2;display:grid;place-items:center;color:var(--season,#67ecff);background:linear-gradient(135deg,color-mix(in srgb,var(--season,#67ecff) 22%,transparent),color-mix(in srgb,var(--season-to,#a98bff) 22%,transparent));box-shadow:0 0 0 1px color-mix(in srgb,var(--season,#67ecff) 45%,transparent)}
+/* Seasonal mode: banner buttons. The art fills the button (cover, around --focus);
+   the name sits left over a dark scrim. Selected = season-colour frame + check badge
+   + brighter art; disabled = desaturated art + "Coming soon"; no state is colour alone.
+   Missing art (data-art=fallback) brings back the icon-and-label button. */
+.season-picker{container:season-picker/inline-size;width:min(560px,100%)}
+.season-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.season-option{position:relative;overflow:hidden;isolation:isolate;display:flex;align-items:center;gap:10px;aspect-ratio:3/1;min-height:56px;padding:10px 14px;font-size:13px;text-align:left;border:1px solid #ffffff2e;border-radius:12px;background:linear-gradient(115deg,#070b14 30%,color-mix(in srgb,var(--season,#67ecff) 45%,#070b14) 75%,color-mix(in srgb,var(--season-to,#a98bff) 55%,#070b14));color:#f4f8fb}
+.season-art{position:absolute;inset:0;z-index:-2;opacity:0;transition:opacity .3s}
+.season-art img{display:block;width:100%;height:100%;object-fit:cover;object-position:var(--focus,78% 50%);transform:scale(1.001);transition:transform .35s var(--ease-out,ease)}
+.season-scrim{position:absolute;inset:0;z-index:-1;background:linear-gradient(90deg,#04070dd9 0%,#04070d99 38%,#04070d26 62%,transparent 80%),linear-gradient(0deg,#04070d66,transparent 55%);transition:opacity .2s}
+.season-label{display:grid;gap:1px;min-width:0}
+.season-name{font-family:var(--display);font-size:19px;font-weight:700;letter-spacing:.04em;line-height:1.1;text-shadow:0 1px 2px #000,0 0 10px #000c}
+.season-soon{font-size:11px;font-weight:600;color:#dfe8ef;text-shadow:0 1px 2px #000}
+.season-check{position:absolute;top:7px;right:7px;display:grid;place-items:center;width:22px;height:22px;border-radius:50%;font-size:13px;font-weight:900;line-height:1;color:#05080d;background:var(--season,#67ecff);box-shadow:0 0 0 2px #05080d;opacity:0;transform:scale(.6);transition:opacity .15s,transform .2s var(--ease-pop,ease)}
+.season-swatch{display:none;flex:none;width:28px;height:28px;border-radius:8px;place-items:center;color:var(--season,#67ecff);background:linear-gradient(135deg,color-mix(in srgb,var(--season,#67ecff) 22%,transparent),color-mix(in srgb,var(--season-to,#a98bff) 22%,transparent));box-shadow:0 0 0 1px color-mix(in srgb,var(--season,#67ecff) 45%,transparent)}
 .season-icon{width:18px;height:18px;display:block}
-.season-options small{grid-column:2}
-.season-options button[aria-pressed="true"]{background:#263b48;color:#f1f8fc;border-color:var(--season,#67ecff);box-shadow:0 0 0 1px var(--season,#67ecff) inset}
-.season-options button:disabled{opacity:1;color:#abb7c0;background:#18202a;border-color:#34404b;cursor:not-allowed}
-.season-options button:disabled .season-swatch{opacity:.45}
-.season-options small{font-size:11px;font-weight:400;color:inherit}
+.season-option[data-art=ready] .season-art{opacity:.72}
+.season-option:hover:not(:disabled){border-color:#ffffffb3;box-shadow:0 0 0 1px #ffffff59}
+.season-option:hover:not(:disabled) .season-art{opacity:.95}
+.season-option:hover:not(:disabled) .season-art img{transform:scale(1.05)}
+.season-option[aria-pressed=true],.season-option[aria-pressed=true]:hover{border-color:var(--season,#67ecff);box-shadow:0 0 0 2px var(--season,#67ecff),0 6px 22px color-mix(in srgb,var(--season,#67ecff) 30%,transparent)}
+.season-option[aria-pressed=true] .season-art{opacity:1}
+.season-option[aria-pressed=true] .season-check{opacity:1;transform:none}
+.season-option[aria-pressed=true] .season-scrim{opacity:.85}
+.season-option:focus-visible{outline:3px solid #fff;outline-offset:3px}
+.season-option:active:not(:disabled){transform:scale(.98)}
+.season-option:disabled{opacity:1;cursor:not-allowed;border-style:solid;border-color:#ffffff1f;color:#c9d3db}
+.season-option:disabled .season-art{opacity:.4}
+.season-option:disabled .season-art img{filter:grayscale(1)}
+.season-option:disabled .season-name{color:#c9d3db}
+/* Fallback: no banner, so the old icon + label button. */
+.season-option[data-art=fallback]{aspect-ratio:auto;min-height:44px;padding:8px 12px;background:#112234}
+.season-option[data-art=fallback] :is(.season-art,.season-scrim){display:none}
+.season-option[data-art=fallback] .season-swatch{display:grid}
+.season-option[data-art=fallback] .season-name{font-family:inherit;font-size:13px;font-weight:500;letter-spacing:0;text-shadow:none}
+.season-option[data-art=fallback] .season-soon{font-weight:400;text-shadow:none}
+.season-option[data-art=fallback][aria-pressed=true]{background:#263b48;box-shadow:0 0 0 1px var(--season,#67ecff) inset}
+.season-option[data-art=fallback] .season-check{top:50%;margin-top:-11px}
+.season-option[data-art=fallback]:hover:not(:disabled){background:#203b52}
+.season-option[data-art=fallback]:disabled{background:#18202a;color:#abb7c0}
+.season-option[data-art=fallback]:disabled .season-swatch{opacity:.45}
+/* Phones and the narrow Activity frame: shorter banners (cover keeps the mascot). */
+@container season-picker (max-width:459px){.season-option{aspect-ratio:2/1;padding:8px 10px}.season-name{font-size:14px;letter-spacing:.02em}.season-check{top:5px;right:5px;width:18px;height:18px;font-size:11px}}
+#game.reduced-fx .season-option .season-art img,#game.reduced-fx .season-option:hover .season-art img{transform:none}
+@media (prefers-reduced-motion:reduce){.season-option .season-art img,.season-option:hover .season-art img{transform:none}}
 #season-description,.season-note{font-size:13px;line-height:1.5;margin:8px 0 0;color:#c4d0db}
 .season-note{color:#a7b9c8}
 
 .board-tabs{display:flex;gap:6px;flex-wrap:wrap}
 .board-tabs button{min-height:44px;font-size:12px;padding:6px 8px}
 .board-tabs button[aria-pressed="true"]{color:#e6fcff;border-color:#67ecff;background:#203340}
-@media(max-width:600px){.season-options button{flex:1 0 42%}.board-heading{align-items:center;gap:8px}}
+@media(max-width:600px){.board-heading{align-items:center;gap:8px}}
 
 /* Combo meter: always present so the HUD never jumps; brightens while a chain is live. */
 
@@ -451,19 +487,17 @@ h1 span{filter:none}
 .forecast-facts dd{margin:0;color:#e6eef5}
 
 /* Lobby: ship picker. */
-.ship-picker{border:0;padding:0;margin:4px 0 18px;width:min(620px,100%)}
+.ship-picker{border:0;padding:0;margin:4px 0 18px;width:min(680px,100%);container:ship-picker/inline-size}
 .ship-picker legend{font-weight:700;margin-bottom:8px;padding:0}
 .ship-options{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
 .ship-option{display:grid;align-content:start;gap:4px;text-align:left;padding:10px;min-height:44px;background:#0e1a2acc;border-radius:12px}
 .ship-option strong{font-family:var(--display);font-size:15px;letter-spacing:.04em}
 .ship-option small{font-size:11px;line-height:1.35;color:#b9cbd5;min-height:2.7em}
 .ship-option[aria-pressed=true]{border-color:#a2f1ff;background:#123047;box-shadow:0 0 0 1px #a2f1ff,0 0 18px #5fe8ff44}
-.ship-bars{display:grid;gap:3px;margin-top:4px}
-.ship-bar{display:grid;grid-template-columns:62px minmax(0,1fr);align-items:center;gap:6px;font-size:9.5px;letter-spacing:.04em;color:#a5c3d9}
-.bar-track{height:4px;border-radius:2px;background:#24344a}
-.bar-fill{display:block;height:100%;border-radius:2px;background:linear-gradient(90deg,#5fe8ff,#b48cff)}
-.ship-note{margin:6px 0 0;font-size:12px;color:#8ea6ba}
-@media(max-width:600px){.ship-options{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.ship-note{margin:8px 0 0;font-size:12px;line-height:1.45;color:#a7b9c8;max-width:60ch}
+/* Four cards in a row only when each card has room for its words; else two. */
+@container ship-picker (max-width:539px){.ship-options{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@container ship-picker (min-width:540px) and (max-width:619px){.ship-option.glass{padding-left:8px;padding-right:8px}.ship-stat{font-size:10px;column-gap:3px}.ship-stat-mark{width:7px}}
 
 /* Phase banner accents for the v13 phases. */
 
@@ -1019,8 +1053,6 @@ h1 span{filter:none}
 .ship-head{display:flex;justify-content:space-between;align-items:center;min-height:16px;font-family:var(--display);font-size:9px;font-weight:700;letter-spacing:.16em;color:var(--hud-dim)}
 .ship-tag{padding:1px 5px;border-radius:2px 5px 2px 5px;color:#06131c;background:var(--ship);opacity:0;transform:scale(.8);transition:opacity .2s,transform .25s var(--ease-pop)}
 .ship-option[aria-pressed=true] .ship-tag{opacity:1;transform:none}
-.ship-glyph{display:grid;place-items:center;height:46px;margin:2px 0 2px;color:var(--ship);background:radial-gradient(closest-side,color-mix(in srgb,var(--ship) 22%,transparent),transparent)}
-.ship-glyph .course-icon{width:34px;height:34px;stroke-width:1.6;filter:drop-shadow(0 0 6px color-mix(in srgb,var(--ship) 60%,transparent))}
 .ship-option strong{font-size:16px;color:#fff}
 .ship-option small{color:#c3d1dc}
 .ship-foil{position:absolute;inset:0;pointer-events:none;opacity:0;background:linear-gradient(115deg,transparent 32%,#ffffff26 44%,color-mix(in srgb,var(--ship) 30%,transparent) 50%,transparent 62%);transform:translateX(-70%)}
@@ -1029,7 +1061,24 @@ h1 span{filter:none}
 #game[data-hud-fx=full] .ship-option:is(:hover,[aria-pressed=true]) .ship-foil{animation:foil 3.2s ease-in-out infinite}
 .ship-option[aria-pressed=true]{border-color:var(--ship);background:linear-gradient(180deg,color-mix(in srgb,var(--ship) 18%,transparent),transparent 55%),color-mix(in srgb,var(--hud-panel) 90%,transparent);box-shadow:0 0 0 1px var(--ship),0 0 24px color-mix(in srgb,var(--ship) 30%,transparent),inset 0 0 22px color-mix(in srgb,var(--ship) 14%,transparent);transform:translateY(-3px)}
 .ship-option:hover:not([aria-pressed=true]){transform:translateY(-2px);background:linear-gradient(180deg,color-mix(in srgb,var(--ship) 10%,transparent),transparent 55%),color-mix(in srgb,var(--hud-panel) 90%,transparent)}
-.ship-bar{color:#b4c4d2}
-.bar-track{position:relative;height:5px;border-radius:1px;background:#ffffff12;overflow:hidden}
-.bar-fill{background:linear-gradient(90deg,color-mix(in srgb,var(--ship) 55%,#fff),var(--ship))}
-.bar-track::after{content:"";position:absolute;inset:0;background:repeating-linear-gradient(90deg,transparent 0 calc(20% - 2px),#081018 calc(20% - 2px) 20%)}
+/* The ship's model: a fixed square slot (no layout shift while it loads). Until a
+   ship's own art exists the card shows the baseline art tinted with its colour. */
+.ship-art{position:relative;display:block;width:min(100%,104px);aspect-ratio:1;margin:0 auto -2px;background:radial-gradient(closest-side,color-mix(in srgb,var(--ship) 24%,transparent),transparent)}
+.ship-art img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;opacity:0;transition:opacity .25s,transform .3s var(--ease-out)}
+.ship-art:is([data-art=ready],[data-art=fallback]) img{opacity:1}
+.ship-art-tint{position:absolute;inset:0;opacity:0;pointer-events:none;background:var(--ship);-webkit-mask:var(--art-url) center/contain no-repeat;mask:var(--art-url) center/contain no-repeat;mix-blend-mode:color}
+.ship-art[data-art=fallback] .ship-art-tint{opacity:.85}
+.ship-option:hover .ship-art img,.ship-option[aria-pressed=true] .ship-art img{transform:translateY(-2px) rotate(-2deg)}
+.ship-line{min-height:0!important}
+/* Cards line up row by row (art, name, tagline, stats, differences) when subgrid exists. */
+@supports (grid-template-rows:subgrid){.ship-option.glass{grid-row:span 5;grid-template-rows:subgrid;row-gap:3px}}
+/* Stat table: real numbers in a fixed order. Changed rows are bold with a +/- mark
+   (advantage / drawback); standard rows are plain. */
+.ship-stats{display:grid;gap:2px;margin-top:5px;padding-top:6px;border-top:1px solid color-mix(in srgb,var(--ship) 22%,#ffffff10)}
+.ship-stat{display:grid;grid-template-columns:8px auto minmax(0,1fr);align-items:baseline;column-gap:4px;font-size:10.5px;line-height:1.35}
+.ship-stat-mark{font-weight:800;text-align:center}
+.ship-stat-label{color:#9fb3c4;white-space:nowrap}
+.ship-stat-value{text-align:right;color:#a9bccb}
+.ship-stat:not([data-tone=same]) .ship-stat-value{font-weight:700}
+.ship-stat[data-tone=good] :is(.ship-stat-mark,.ship-stat-value){color:#9df2c0}
+.ship-stat[data-tone=bad] :is(.ship-stat-mark,.ship-stat-value){color:#ffc38a}
