@@ -208,7 +208,7 @@ export function shipRows(id) {
   const same = v => Math.round(Math.abs(v) * 100) < 1;
   const shift = Math.round(f.shift * 100) - Math.round(b.shift * 100), refill = Math.round(f.recharge) - Math.round(b.recharge);
   return [
-    { key: 'climb', label: 'Climb speed', value: same(climb) ? 'Standard' : signed(climb), tone: same(climb) ? 'same' : tone(climb > 0, climb < 0),
+    { key: 'climb', label: 'Climb', value: same(climb) ? 'Standard' : signed(climb), tone: same(climb) ? 'same' : tone(climb > 0, climb < 0),
       spoken: same(climb) ? 'standard climb speed' : `climbs ${pct(climb)} ${climb > 0 ? 'faster' : 'slower'}` },
     { key: 'heat', label: 'Heat gain', value: same(heat) ? 'Standard' : signed(heat), tone: same(heat) ? 'same' : tone(heat < 0, heat > 0),
       spoken: same(heat) ? 'standard heat gain' : `heat builds ${pct(heat)} ${heat > 0 ? 'faster' : 'slower'}` },
