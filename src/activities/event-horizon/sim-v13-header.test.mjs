@@ -5,7 +5,7 @@
 // so does a documented kind or event that the sweep never produced (coverage).
 // Flights: corridor-probe pilots (every phase, Darkn1de, gates, power-ups), random-input
 // pilots on the real engine (deaths, shields, misses) and every format.
-// Default: about 15 s. EH_FULL=1: about 6x the flights.
+// Default: about 30 s. EH_FULL=1: about 6x the flights plus 24 more hotzone extremes.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync, mkdtempSync, rmSync } from 'node:fs';
@@ -67,14 +67,23 @@ function checkValue(v, type, where) {
 }
 
 const H = parseHeader(SRC);
-const seen = new Set(), problems = new Map();
+const seen = new Set(), problems = new Map(), ranges = new Map();
 function check(kind, o, map = H.state) {
   seen.add((map === H.events ? 'event:' : '') + kind);
   const fields = map.get(kind);
   if (!fields) return report(kind, `kind "${kind}" not documented`);
   const keys = Object.keys(o).join(), want = fields.map(f => f[0]).join();
   if (keys !== want) return report(kind, `keys ${keys} != header ${want}`);
-  for (const [k, type] of fields) { const p = checkValue(o[k], type, `${kind}.${k}`); if (p) report(kind + '.' + k, p); }
+  for (const [k, type] of fields) {
+    const v = o[k], p = checkValue(v, type, `${kind}.${k}`);
+    if (p) report(kind + '.' + k, p);
+    if (typeof v === 'number') {
+      const key = (map === H.events ? 'event:' : '') + kind + '.' + k;
+      let r = ranges.get(key);
+      if (!r) ranges.set(key, r = { min: v, max: v, type });
+      else { if (v < r.min) r.min = v; if (v > r.max) r.max = v; }
+    }
+  }
 }
 function report(key, msg) { if (!problems.has(key)) problems.set(key, msg); }
 function scan(s) {
@@ -98,6 +107,15 @@ for (let i = 0; i < n; i++) {
   const override = i % 4 === 3 ? { anomalies: [E.ANOMALIES[i % 8]] } : i % 4 === 2 ? { format: ['bossrush', 'sprint', 'depth'][(i >> 2) % 3] } : null;
   probeFlight(scanned, seed, flags, override, FULL ? 600 : 200, i % 3 !== 0);
 }
+// Targeted extremes, each flown the full 600 s with pickups: the course a reviewer found
+// breaking the object radius bound (Sunday boss rush, hotzone + whitehole: steep late
+// convoys), hotzone with and without the white hole (the steepest convoy walks, mirrored and
+// not), and boss rush to high rounds (attack speeds grow per round).
+const extremes = [[3689921436, 13, null], [1401181088, 0, { anomalies: ['hotzone', 'whitehole'] }],
+  [3428989676, 0, { anomalies: ['hotzone'] }], [1936384574, 0, { anomalies: ['hotzone', 'whitehole'], format: 'bossrush' }]];
+if (FULL) for (let i = 0; i < 24; i++) extremes.push([(Math.imul(i + 5, 2654435761) ^ 0x77) >>> 0, i % 2 ? 1 | ((i % 7) << 1) : 0,
+  { anomalies: i % 3 ? ['hotzone', 'whitehole'] : i % 6 ? ['hotzone'] : ['hotzone', 'dense'], format: i % 4 === 0 ? 'bossrush' : undefined }]);
+for (const [seed, flags, override] of extremes) probeFlight(scanned, seed, flags, override, 600, true);
 // Random pilots that cannot die (contacts still graze and break shields): spears, crystals,
 // missed gates. Then random pilots on the real engine: deaths.
 const tmp = mkdtempSync(join(tmpdir(), 'eh13-header-'));
@@ -119,6 +137,21 @@ for (const [engine, flights] of [[tough, FULL ? 60 : 8], [E, FULL ? 200 : 24]]) 
 
 test('every object in real flights matches the header exactly (keys, order, types, bounds)', () => {
   assert.deepEqual([...problems.values()], []);
+});
+test('observed ranges of every bounded number lie inside the header bound (fields near a bound listed)', t => {
+  const near = [];
+  for (const [key, r] of [...ranges].sort()) {
+    const m = r.type.match(/\[(-?[\d.e]+),(-?[\d.e]+)\]/);
+    if (!m) continue;
+    const lo = +m[1], hi = +m[2], span = hi - lo;
+    assert.ok(r.min >= lo && r.max <= hi, `${key}: observed [${r.min}, ${r.max}] outside [${lo}, ${hi}]`);
+    if (span > 0 && (r.min - lo < .05 * span || hi - r.max < .05 * span)) near.push(`${key} [${+r.min.toFixed(4)}, ${+r.max.toFixed(4)}] in ${r.type}`);
+  }
+  // For a human to check against the code that assigns them (many are exact by design).
+  t.diagnostic('within 5% of a bound: ' + near.join('; '));
+  // The steepest mirrored convoy rung puts a side rock at lane 1.11, geometric .42 (the
+  // engine no longer places the unreachable ones beyond, which went down to .34).
+  assert.ok(ranges.get('objects.radius').min < .43, 'the sweep must reach a mirrored steep convoy');
 });
 test('every documented state shape and event occurred in the sweep', () => {
   const missing = [...H.state.keys()].filter(k => !seen.has(k)).concat([...H.events.keys()].filter(k => !seen.has('event:' + k)));
