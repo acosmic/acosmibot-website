@@ -121,7 +121,7 @@ export function createFlightHud({ root, doc = document, reduced = () => false })
   const chargeFlow = q('.charge-flow'), ringFlow = q('.dash-ring-flow');
   const theme = (sector, season) => applyHudTheme(root, sector, season);
   const format = new Intl.NumberFormat();
-  let prev = null, cells = [], text = '', srAt = 0, fx = 'full', flowAt = 0;
+  let prev = null, cells = [], text = '', srAt = 0, fx = 'full', flowAt = 0, popAt = 0;
   const allowed = () => !reduced() && fx !== 'static';
 
   function buildCells(next) {
@@ -231,7 +231,7 @@ export function createFlightHud({ root, doc = document, reduced = () => false })
         if (mark) {
           play(comboBurst, [{ opacity: .95, transform: 'scale(.35)' }, { opacity: 0, transform: 'scale(2.4)' }], { duration: 700, easing: 'cubic-bezier(.15,.7,.3,1)' });
           play(comboCount, ...POP(1.38, 520));
-        } else if (n > was) play(comboCount, ...POP(Math.min(1.3, 1.16 + n / 400), 240));
+        } else if (n > was && performance.now() - popAt > 280) { popAt = performance.now(); play(comboCount, ...POP(Math.min(1.3, 1.16 + n / 400), 240)); }
         else if (n === 0 && was >= SHATTER_MIN) shatter(`${was}×`);
       }
     }

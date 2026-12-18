@@ -710,10 +710,9 @@ h1 span{filter:none}
 #boost{box-shadow:inset 0 1px 0 #ffffff1c,inset 0 -3px 0 #00000055,0 6px 18px #02050b8c}
 #boost.active{transform:translateY(2px) scale(.985);--edge:#7ff1ffcc;background:linear-gradient(0deg,#4fe4ff40,transparent 70%),color-mix(in srgb,var(--hud-panel) 90%,transparent);box-shadow:inset 0 0 18px #4fe4ff40,inset 0 2px 6px #0008,0 0 18px #4fe4ff40}
 #boost.active strong{color:#dffbff}
-.boost-thrust{position:absolute;inset:0;opacity:0;pointer-events:none;background:repeating-linear-gradient(0deg,transparent 0 10px,#7ff1ff22 10px 12px);transition:opacity .15s}
+.boost-thrust{position:absolute;inset:0;opacity:0;pointer-events:none;background:repeating-linear-gradient(0deg,transparent 0 10px,#7ff1ff22 10px 12px)}
 #boost.active .boost-thrust{opacity:1}
-@keyframes thrust{from{transform:translateY(0)}to{transform:translateY(-24px)}}
-#game[data-hud-fx=full] #boost.active .boost-thrust{inset:0 0 -24px;animation:thrust .32s linear infinite}
+
 #boost.heat-warning{--edge:#ffc28fcc}
 #boost.heat-warning small{color:var(--heat-ink)}
 /* Phase Shift. Desktop: a charge rail with flowing energy; phones: a ring (below). */
