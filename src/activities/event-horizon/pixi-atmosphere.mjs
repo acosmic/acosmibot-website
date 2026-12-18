@@ -60,6 +60,9 @@ export function createAtmosphere({ renderer, bg, world, hole, holeGlow, nebula =
       theme = next;
       hole?.setTheme?.(next); fog.setTheme(next); stars.setTheme(next); dust.setTheme(next);
     },
+    // Course look on the hole (white-hole courses invert it). Cheap and idempotent:
+    // the course layer may call it every frame with the flight's anomalies.
+    setCourse(course) { hole?.setCourse?.(course); },
     // Output contract with the render pipeline (see pixi-shaders.mjs).
     setOutput(options) {
       hole?.setOutput?.(options); fog.setOutput(options); stars.setOutput(options); dust.setOutput(options);
