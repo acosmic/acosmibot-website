@@ -42,6 +42,37 @@ const SHAPES = [
   { tilt: .25, outer: .455, ringSharpness: 1.4, turbulence: 1.10, flow: 1.2, beam: .70, streaks: 1.0, fogDensity: 1.00, warp: 1.2 },
 ];
 
+// Weather: the slow life of the disk and its occasional eruptions
+// (hole-weather.mjs). Shared by every season, like the shape.
+//   pace       speed of all slow motion (higher = livelier)
+//   sway       how far the disk's tilt opens (fraction of tilt)
+//   roll       precession of the disk's axis (radians, max)
+//   breath     how much the band's thickness and brightness breathe
+//   gust       strength of turbulence travelling along the band
+//   storm      event rate multiplier
+//   punch      event intensity multiplier
+//   band2      chance per slot that a second, fainter band forms
+//   band2Roll  how far the second band is tilted against the first (radians)
+//   mix        per-kind chance per slot: [prominence, hotspot, ripple, flare]
+const WEATHER = [
+  // Amber Classic: balanced.
+  { pace: 1.0, sway: .10, roll: .05, breath: .60, gust: .35, storm: 1.0, punch: .82, band2: .45, band2Roll: .14, mix: [.5, .45, .45, .35] },
+  // Blue Quasar: stormy, fast gusts, hotspots and ripples.
+  { pace: 1.35, sway: .12, roll: .045, breath: .80, gust: .55, storm: 1.4, punch: .95, band2: .55, band2Roll: .18, mix: [.35, .6, .6, .45] },
+  // Red Giant: slow and heavy, rare but tall prominences.
+  { pace: .70, sway: .07, roll: .04, breath: .50, gust: .25, storm: .75, punch: 1.0, band2: .30, band2Roll: .10, mix: [.75, .3, .3, .4] },
+  // Emerald Nebula: gentle, a second band often.
+  { pace: .85, sway: .10, roll: .05, breath: .70, gust: .35, storm: .9, punch: .75, band2: .65, band2Roll: .16, mix: [.45, .45, .4, .35] },
+  // Violet Magnetar: stormy, ring ripples, strong precession.
+  { pace: 1.25, sway: .14, roll: .07, breath: .70, gust: .50, storm: 1.3, punch: .9, band2: .45, band2Roll: .20, mix: [.45, .4, .7, .4] },
+  // White Gold: calm and regal, slow brightenings.
+  { pace: .80, sway: .08, roll: .04, breath: .55, gust: .30, storm: .85, punch: .8, band2: .35, band2Roll: .12, mix: [.35, .4, .35, .6] },
+  // Deep Teal: the calmest place in the galaxy.
+  { pace: .60, sway: .06, roll: .03, breath: .45, gust: .22, storm: .6, punch: .65, band2: .30, band2Roll: .10, mix: [.4, .4, .35, .3] },
+  // Crimson and Ice: the most tilted, hotspots.
+  { pace: 1.10, sway: .16, roll: .08, breath: .65, gust: .45, storm: 1.1, punch: .9, band2: .50, band2Roll: .22, mix: [.4, .6, .45, .35] },
+].map(w => Object.freeze({ ...w, mix: Object.freeze(w.mix) }));
+
 // Classic palettes. disk = [hot inner gas, mid disk, cool outer edge].
 // fog = three nebula tints, stars = [cool, warm, accent], dust = infalling specks.
 const CLASSIC = [
@@ -174,7 +205,7 @@ export function sectorTheme(id, season = 'classic') {
     sector, season: family, name: colours.name,
     disk: colours.disk.map(c => [...c]), ring: [...colours.ring], glow: [...colours.glow],
     fog: colours.fog.map(c => [...c]), stars: colours.stars.map(c => [...c]), dust: [...colours.dust],
-    ...shape,
+    ...shape, weather: WEATHER[sector],
   });
   cache.set(key, theme);
   return theme;
