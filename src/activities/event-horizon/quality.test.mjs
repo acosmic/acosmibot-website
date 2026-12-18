@@ -1,0 +1,171 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createQualityController, sampleFrame, level, configure, setBudget, ladderFor, LADDER, STALL_MS,
+  createRefreshMeter, sampleRefresh, snapRefresh, frameDivisor, frameBudget, frameDue, gpuClass, isSoftwareRenderer } from './quality.mjs';
+import { pipeline, updatePipeline, onPipelineChange, tierFeatures, TIERS } from './pipeline.mjs';
+
+// Drive the controller with a frame-time function for `seconds` of wall time.
+function run(q, seconds, frameMs, start = 0) {
+  let now = start, changes = [];
+  while (now < start + seconds * 1000) {
+    const ms = typeof frameMs === 'function' ? frameMs(now, level(q)) : frameMs;
+    now += ms;
+    if (sampleFrame(q, ms, now)) changes.push({ at: now, ...level(q) });
+  }
+  return { now, changes };
+}
+// A GPU that needs `cost` ms at full scale on high; cost scales with pixels and tier.
+const TIER_COST = { low: .45, medium: .75, high: 1, ultra: 1.4 };
+const gpu = (cost, vsync = 1000 / 60) => (now, { tier, scale }) => {
+  const work = cost * TIER_COST[tier] * scale * scale;
+  return Math.ceil(work / vsync - 1e-9) * vsync; // presented on the next vsync
+};
+
+test('auto starts on high at full resolution; software starts on the lightest rung', () => {
+  assert.deepEqual(level(createQualityController()), { tier: 'high', scale: 1 });
+  assert.deepEqual(level(createQualityController({ start: 'lightest' })), LADDER.at(-1));
+});
+
+test('sacrifice order: resolution first within a tier, then the tier', () => {
+  const tiers = LADDER.map(r => TIERS.indexOf(r.tier));
+  for (let i = 1; i < LADDER.length; i++) {
+    assert.ok(tiers[i] <= tiers[i - 1]);
+    if (tiers[i] === tiers[i - 1]) assert.ok(LADDER[i].scale < LADDER[i - 1].scale);
+  }
+  for (const rung of LADDER) assert.ok(rung.scale >= .5 && rung.scale <= 1);
+});
+
+test('an overloaded GPU leaves high quickly and settles where frames fit', () => {
+  const q = createQualityController();
+  const fits = ({ tier, scale }) => 30 * TIER_COST[tier] * scale * scale <= 1000 / 60;
+  let fitting = 0, total = 0;
+  const { changes } = run(q, 60, (now, rung) => { // 30 ms per frame at high/full: 33 ms presented
+    const ms = gpu(30)(now, rung);
+    if (now > 5000) { total += ms; if (fits(rung)) fitting += ms; }
+    return ms;
+  });
+  assert.ok(changes.length >= 1 && changes[0].at < 2500, 'first step within ~2 s');
+  // Occasional probes of the next rung up are allowed; the time is spent where frames fit.
+  assert.ok(fitting / total > .9, `fitting ${(fitting / total).toFixed(2)}`);
+});
+
+test('a truly slow renderer (300 ms frames) is counted, not ignored', () => {
+  const q = createQualityController();
+  run(q, 20, 316);
+  assert.equal(level(q).tier, 'low');
+});
+
+test('tab-switch stalls do not count as slow frames', () => {
+  const q = createQualityController();
+  let now = 0;
+  for (let i = 0; i < 20; i++) { now += 5000; sampleFrame(q, 5000, now); }
+  for (let i = 0; i < 200; i++) { now += 16.7; sampleFrame(q, 16.7, now); }
+  assert.deepEqual(level(q), { tier: 'high', scale: 1 });
+  assert.ok(STALL_MS >= 1000);
+});
+
+test('steps up when consistently fast, reaching ultra on a strong GPU', () => {
+  const q = createQualityController();
+  run(q, 30, gpu(6));
+  assert.deepEqual(level(q), { tier: 'ultra', scale: 1 });
+});
+
+test('hysteresis: a borderline GPU does not oscillate', () => {
+  // Fits high at 85% (11.6 ms) but not at full resolution (16.1 ms > budget at 120 Hz).
+  const q = createQualityController({ budgetMs: 1000 / 120 });
+  const { changes } = run(q, 600, gpu(10, 1000 / 120));
+  assert.ok(changes.length <= 12, `${changes.length} changes in 10 minutes`);
+  assert.equal(changes.filter(c => c.at > 360000).length, 0, 'settled for good after a few probes');
+  // failed probes wait longer and longer
+  const ups = changes.filter((c, i) => i && LADDER.findIndex(r => r.tier === c.tier && r.scale === c.scale) < LADDER.findIndex(r => r.tier === changes[i - 1].tier && r.scale === changes[i - 1].scale));
+  for (let i = 2; i < ups.length; i++) assert.ok(ups[i].at - ups[i - 1].at >= ups[i - 1].at - ups[i - 2].at - 2000);
+});
+
+test('a pinned tier only adapts resolution', () => {
+  const q = createQualityController({ mode: 'medium' });
+  assert.deepEqual(level(q), { tier: 'medium', scale: 1 });
+  run(q, 20, gpu(40));
+  assert.equal(level(q).tier, 'medium');
+  assert.ok(level(q).scale < 1);
+});
+
+test('reduced effects caps the ladder at medium', () => {
+  const ladder = ladderFor('auto', 'medium');
+  assert.ok(ladder.every(r => r.tier === 'medium' || r.tier === 'low'));
+  const q = createQualityController({ maxTier: 'medium' });
+  assert.equal(level(q).tier, 'medium');
+  configure(q, { maxTier: 'ultra' });
+  run(q, 30, gpu(4));
+  assert.equal(level(q).tier, 'ultra');
+});
+
+test('a higher budget (lower FPS target) lets a slower GPU keep high', () => {
+  const at120 = createQualityController({ budgetMs: frameBudget(120, 1) });
+  run(at120, 20, gpu(12, 1000 / 120));
+  const at60 = createQualityController({ budgetMs: frameBudget(120, 2) });
+  run(at60, 20, gpu(12, 1000 / 60));
+  assert.ok(LADDER.indexOf(LADDER.find(r => r.tier === level(at60).tier && r.scale === level(at60).scale)) <=
+    LADDER.indexOf(LADDER.find(r => r.tier === level(at120).tier && r.scale === level(at120).scale)));
+  setBudget(at60, 5);
+  assert.equal(at60.budgetMs, 5);
+});
+
+test('refresh detection snaps to common rates and only rises after agreement', () => {
+  assert.equal(snapRefresh(1000 / 8.33), 120);
+  assert.equal(snapRefresh(1000 / 6.94), 144);
+  assert.equal(snapRefresh(59.2), 60);
+  assert.equal(snapRefresh(0), 60);
+  const m = createRefreshMeter();
+  for (let i = 0; i < 90; i++) sampleRefresh(m, 1000 / 120 + (i % 3) * .2);
+  assert.equal(m.hz, 60);
+  for (let i = 0; i < 90; i++) sampleRefresh(m, 1000 / 120 + (i % 3) * .2);
+  assert.equal(m.hz, 120);
+  for (let i = 0; i < 180; i++) sampleRefresh(m, 50); // a slow page does not lower it
+  assert.equal(m.hz, 120);
+});
+
+test('FPS target pacing renders an even divisor of the refresh rate', () => {
+  assert.equal(frameDivisor(120, '60'), 2);
+  assert.equal(frameDivisor(119.9, '60'), 2);
+  assert.equal(frameDivisor(144, '120'), 1);
+  assert.equal(frameDivisor(144, '60'), 2);
+  assert.equal(frameDivisor(240, '120'), 2);
+  assert.equal(frameDivisor(60, '120'), 1);
+  assert.equal(frameDivisor(240, 'max'), 1);
+  assert.ok(frameDue(1000, 991.7, 120, 1));
+  assert.ok(!frameDue(1000, 991.7, 120, 2));
+  assert.ok(frameDue(1000, 983.3, 120, 2));
+});
+
+test('GPU classes are coarse and software renderers are detected', () => {
+  const cases = {
+    'ANGLE (Apple, ANGLE Metal Renderer: Apple M2 Max, Unspecified Version)': 'apple',
+    'ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (LLVM 10.0.0) (0x0000C0DE)), SwiftShader driver)': 'software',
+    'ANGLE (NVIDIA, NVIDIA GeForce RTX 3060 (0x00002503) Direct3D11 vs_5_0 ps_5_0, D3D11)': 'nvidia',
+    'ANGLE (AMD, AMD Radeon RX 6600 (0x000073FF) Direct3D11 vs_5_0 ps_5_0, D3D11)': 'amd',
+    'ANGLE (Intel, Intel(R) UHD Graphics 620 (0x00005917) Direct3D11 vs_5_0 ps_5_0, D3D11)': 'intel',
+    'Adreno (TM) 740': 'qualcomm', 'Mali-G78 MP14': 'arm', 'Apple GPU': 'apple',
+    'llvmpipe (LLVM 15.0.7, 256 bits)': 'software',
+    'ANGLE (Microsoft, Microsoft Basic Render Driver (0x0000008C) Direct3D11 vs_5_0 ps_5_0, D3D11)': 'software',
+    'PowerVR Rogue GE8320': 'other', '': 'other',
+  };
+  for (const [renderer, expected] of Object.entries(cases)) assert.equal(gpuClass(renderer), expected, renderer);
+  assert.ok(isSoftwareRenderer('Google SwiftShader'));
+  assert.ok(!isSoftwareRenderer('Apple M1'));
+});
+
+test('the pipeline descriptor notifies listeners and derives tier features', () => {
+  const seen = [];
+  const off = onPipelineChange(p => seen.push(p.tier));
+  updatePipeline({ tier: 'ultra' });
+  assert.equal(pipeline.ultra, true);
+  assert.equal(pipeline.features, tierFeatures('ultra'));
+  assert.equal(updatePipeline({ tier: 'ultra' }), false);
+  updatePipeline({ tier: 'high' });
+  off();
+  updatePipeline({ tier: 'low' });
+  assert.deepEqual(seen, ['ultra', 'high']);
+  assert.equal(tierFeatures('low').post, false);
+  assert.ok(tierFeatures('high').bloomScale < 1);
+  updatePipeline({ tier: 'high' });
+});

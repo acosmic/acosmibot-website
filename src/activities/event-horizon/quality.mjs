@@ -1,0 +1,205 @@
+// Adaptive quality: pure logic, no DOM or GPU access, so it is unit tested.
+//
+// The controller aims every rendered frame at a budget derived from the
+// display refresh rate and the pilot's FPS target. It watches the interval
+// between rendered frames, counts the frames that missed the budget, and moves
+// along one ordered ladder of (tier, resolution scale) rungs: resolution is
+// given up first within a tier, then the tier. It steps down quickly when
+// frames are slow, steps up slowly when they are consistently fast, and every
+// failed step up makes the next attempt at that rung wait twice as long, so it
+// cannot oscillate.
+
+import { TIERS } from './pipeline.mjs';
+
+export { TIERS };
+
+// Rungs from richest to lightest. Within a tier the scale drops first; the
+// next tier starts a little sharper again because dropping a tier frees more
+// GPU time than the last resolution step did.
+export const LADDER = Object.freeze([
+  { tier: 'ultra', scale: 1 },
+  { tier: 'high', scale: 1 }, { tier: 'high', scale: .85 }, { tier: 'high', scale: .72 },
+  { tier: 'medium', scale: .85 }, { tier: 'medium', scale: .72 }, { tier: 'medium', scale: .6 },
+  { tier: 'low', scale: .72 }, { tier: 'low', scale: .6 }, { tier: 'low', scale: .5 },
+]);
+// A tier the pilot chose keeps that tier and only adapts the resolution.
+export const PINNED_SCALES = Object.freeze([1, .85, .72, .6, .5]);
+
+export const QUALITY_MODES = Object.freeze(['auto', 'low', 'medium', 'high', 'ultra']);
+export const FPS_TARGETS = Object.freeze(['60', '120', 'max']);
+
+// A frame "misses" when it took this much longer than the budget: one dropped
+// vsync at 60 Hz is 2x, so 1.3x ignores ordinary timer jitter.
+export const SLOW_FACTOR = 1.3;
+// Intervals above this are a hidden tab, a debugger, or a system stall, not
+// rendering cost. Everything below it counts, including 300 ms frames from a
+// software renderer.
+export const STALL_MS = 1000;
+const SETTLE_MS = 600;          // ignore frames right after a change (allocation hitches)
+const DOWN_WINDOW_MS = 1000;    // how long a measurement window lasts
+const DOWN_MIN_FRAMES = 4;      // ... and how many frames it needs at least
+const DOWN_FRACTION = .25;      // step down when a quarter of the window missed
+const UP_FRACTION = .04;        // a window this clean counts toward stepping up
+const UP_AFTER_MS = 5000;       // clean time needed before trying the next rung up
+const COOLDOWN_MS = 15000;      // first wait after failing at a rung; doubles per failure
+const MAX_FAILURES = 4;         // then the rung stays closed until the settings or the screen change
+
+export function ladderFor(mode, maxTier = 'ultra') {
+  const cap = TIERS.indexOf(maxTier);
+  if (mode && mode !== 'auto') {
+    const tier = TIERS[Math.min(TIERS.indexOf(mode), cap)] ?? 'high';
+    return PINNED_SCALES.map(scale => ({ tier, scale }));
+  }
+  return LADDER.filter(rung => TIERS.indexOf(rung.tier) <= cap);
+}
+
+// `start`: 'default' (high at full resolution, or the top of a pinned ladder)
+// or 'lightest' (software renderers begin at the bottom and only climb if the
+// frames prove they can).
+export function createQualityController({ mode = 'auto', maxTier = 'ultra', budgetMs = 1000 / 60, start = 'default', now = 0 } = {}) {
+  const q = {
+    mode, maxTier, budgetMs, start, ladder: [], index: 0,
+    blockedUntil: [], cooldown: [], failures: [], enteredAt: 0, steppedUpAt: -Infinity,
+    settleUntil: now + SETTLE_MS, windowStart: now, windowFrames: 0, windowSlow: 0, windowMs: 0,
+    cleanMs: 0, changes: 0,
+  };
+  configure(q, { mode, maxTier, start }, now);
+  return q;
+}
+
+function startIndex(q, start) {
+  if (start === 'lightest') return q.ladder.length - 1;
+  if (q.mode !== 'auto') return 0;
+  const high = q.ladder.findIndex(rung => rung.tier === 'high' && rung.scale === 1);
+  return high >= 0 ? high : 0;
+}
+
+// Apply new settings. Keeps the current resolution when the ladder allows it.
+export function configure(q, { mode = q.mode, maxTier = q.maxTier, start = q.start } = {}, now = 0) {
+  const previous = q.ladder[q.index];
+  q.mode = mode; q.maxTier = maxTier; q.start = start;
+  q.ladder = ladderFor(mode, maxTier);
+  q.blockedUntil = q.ladder.map(() => 0);
+  q.cooldown = q.ladder.map(() => COOLDOWN_MS);
+  q.failures = q.ladder.map(() => 0);
+  q.index = startIndex(q, start);
+  if (previous && start !== 'lightest') {
+    const same = q.ladder.findIndex(r => r.tier === previous.tier && r.scale === previous.scale);
+    if (same >= 0 && mode === 'auto') q.index = same;
+  }
+  restart(q, now);
+  return level(q);
+}
+
+export function setBudget(q, budgetMs, now = 0) {
+  if (Math.abs(budgetMs - q.budgetMs) < .05) return;
+  q.budgetMs = budgetMs; restart(q, now);
+}
+
+// Forget the current measurement (resize, tab switch, pause, settings change).
+export function restart(q, now = 0) {
+  q.settleUntil = now + SETTLE_MS; q.windowStart = now;
+  q.windowFrames = q.windowSlow = q.windowMs = 0; q.cleanMs = 0;
+}
+
+export const level = q => q.ladder[q.index];
+
+function move(q, to, now) {
+  const from = q.index;
+  if (to === from) return false;
+  if (to > from) {
+    // A rung we leave soon after climbing to it was too much: wait twice as
+    // long before the next attempt, and give up on it after a few failures.
+    const failedProbe = q.enteredAt === q.steppedUpAt && now - q.steppedUpAt < UP_AFTER_MS * 2;
+    if (failedProbe) q.failures[from]++;
+    q.blockedUntil[from] = q.failures[from] >= MAX_FAILURES ? Infinity : now + q.cooldown[from];
+    if (failedProbe) q.cooldown[from] *= 2;
+  } else q.steppedUpAt = now;
+  q.index = to; q.enteredAt = now; q.changes++;
+  restart(q, now);
+  return true;
+}
+
+// Feed the interval between two rendered frames. Returns true when the level
+// changed; read it with level(q).
+export function sampleFrame(q, intervalMs, now) {
+  if (!(intervalMs > 0) || intervalMs > STALL_MS) { restart(q, now); return false; }
+  if (now < q.settleUntil) { q.windowStart = now; return false; }
+  q.windowFrames++; q.windowMs += intervalMs;
+  if (intervalMs > q.budgetMs * SLOW_FACTOR) q.windowSlow++;
+  const elapsed = now - q.windowStart;
+  if (elapsed < DOWN_WINDOW_MS || q.windowFrames < DOWN_MIN_FRAMES) return false;
+  const slowFraction = q.windowSlow / q.windowFrames, mean = q.windowMs / q.windowFrames;
+  q.windowStart = now; q.windowFrames = q.windowSlow = q.windowMs = 0;
+  if (slowFraction > DOWN_FRACTION) {
+    q.cleanMs = 0;
+    // Far over budget (a weak GPU on the wrong settings): skip rungs.
+    const steps = mean > q.budgetMs * 4 ? 3 : mean > q.budgetMs * 2 ? 2 : 1;
+    return move(q, Math.min(q.ladder.length - 1, q.index + steps), now);
+  }
+  if (slowFraction > UP_FRACTION) { q.cleanMs = 0; return false; }
+  q.cleanMs += elapsed;
+  if (q.cleanMs < UP_AFTER_MS || q.index === 0 || now < q.blockedUntil[q.index - 1]) return false;
+  return move(q, q.index - 1, now);
+}
+
+// ---- Display refresh rate ----
+
+const COMMON_RATES = [30, 48, 50, 60, 72, 75, 85, 90, 100, 120, 144, 165, 170, 175, 180, 200, 240, 280, 300, 360];
+export function snapRefresh(hz) {
+  if (!(hz > 0)) return 60;
+  for (const rate of COMMON_RATES) if (Math.abs(hz - rate) <= rate * .06) return rate;
+  return Math.round(Math.min(400, Math.max(30, hz)));
+}
+
+// requestAnimationFrame fires once per display refresh when the page keeps up.
+// The fastest common interval of a window is the refresh period; a page that
+// cannot keep up only ever looks slower, so the estimate starts at 60 and
+// only rises, after two windows agree.
+export function createRefreshMeter({ window = 90 } = {}) {
+  return { hz: 60, samples: new Float64Array(window), count: 0, pending: 0 };
+}
+export function sampleRefresh(m, deltaMs) {
+  if (!(deltaMs > 2) || deltaMs > 100) return m.hz;
+  m.samples[m.count++] = deltaMs;
+  if (m.count < m.samples.length) return m.hz;
+  m.count = 0;
+  const sorted = Float64Array.from(m.samples).sort();
+  const hz = snapRefresh(1000 / sorted[Math.floor(sorted.length * .1)]);
+  if (hz > m.hz) {
+    if (m.pending === hz) { m.hz = hz; m.pending = 0; } else m.pending = hz;
+  } else m.pending = 0;
+  return m.hz;
+}
+
+// ---- FPS target and frame pacing ----
+
+// Render every Nth refresh so the rate is even and at least the target:
+// 120 Hz with a 60 target draws every 2nd refresh; 144 Hz with 120 draws every
+// refresh (dropping to 72 would miss the target, uneven skipping would judder).
+export function frameDivisor(refreshHz, target) {
+  if (target === 'max' || !refreshHz) return 1;
+  return Math.max(1, Math.floor(refreshHz / Number(target) + .1));
+}
+export const frameBudget = (refreshHz, divisor) => 1000 / refreshHz * divisor;
+// Half a refresh of slack absorbs timestamp jitter without skipping a frame we want.
+export const frameDue = (now, lastRender, refreshHz, divisor) =>
+  divisor <= 1 || now - lastRender >= (divisor - .5) * 1000 / refreshHz;
+
+// ---- GPU identity ----
+
+// Coarse vendor class only. The raw renderer string never leaves the browser.
+export function gpuClass(renderer = '') {
+  const r = String(renderer).toLowerCase();
+  if (isSoftwareRenderer(r)) return 'software';
+  if (/nvidia|geforce|quadro|tesla|rtx|gtx/.test(r)) return 'nvidia';
+  if (/\bamd\b|radeon|ati technologies|\bati\b/.test(r)) return 'amd';
+  if (/intel|iris|uhd graphics|hd graphics/.test(r)) return 'intel';
+  if (/apple|\bm[1-9]\b/.test(r)) return 'apple';
+  if (/adreno|qualcomm|snapdragon/.test(r)) return 'qualcomm';
+  if (/mali|\barm\b|immortalis/.test(r)) return 'arm';
+  return 'other';
+}
+export function isSoftwareRenderer(renderer = '') {
+  return /swiftshader|llvmpipe|softpipe|software|basic render|lavapipe/i.test(String(renderer));
+}

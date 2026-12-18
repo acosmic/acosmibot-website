@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createJuice, addTrauma, punch, shockwave, updateJuice, shakeOffset, popScale, rollToward,
-  createQuality, sampleQuality, doppler, DOPPLER_ANGLE, heatTier } from './juice.mjs';
+  doppler, DOPPLER_ANGLE, heatTier, TIERS } from './juice.mjs';
 
 test('trauma is clamped, decays, and shake scales with its square', () => {
   const j = createJuice();
@@ -49,14 +49,8 @@ test('rolling counters approach without overshooting and snap downward', () => {
   assert.equal(rollToward(1000, 0, 1 / 60), 0);
 });
 
-test('quality steps down after sustained slow frames and never upgrades', () => {
-  const q = createQuality('high');
-  for (let i = 0; i < 200; i++) sampleQuality(q, 40);
-  assert.equal(q.tier, 'medium');
-  for (let i = 0; i < 2000; i++) sampleQuality(q, 5);
-  assert.equal(q.tier, 'medium');
-  for (let i = 0; i < 50; i++) sampleQuality(q, 5000);
-  assert.equal(q.tier, 'medium');
+test('quality tiers are re-exported for older imports', () => {
+  assert.deepEqual(TIERS, ['low', 'medium', 'high', 'ultra']);
 });
 
 test('doppler beaming peaks on the approaching side', () => {

@@ -12,10 +12,12 @@ import { drawObjectArt } from './object-art.mjs';
 import { drawPhaseReady, rocketTremble, visualHeat } from './heat-fx.mjs';
 import { rocketSize, obstacleSize } from './camera.mjs';
 import { phaseNames } from './phases-fx.mjs';
-import { createBloomFilter, createLensFilter, createPostFilter } from './post-fx.mjs';
+import { createBloomFilter, createLensFilter } from './post-fx.mjs';
+import { createRenderPipeline, detectCaps } from './render-pipeline.mjs';
+import { TIERS, tierFeatures, updatePipeline } from './pipeline.mjs';
 import { createFlameMesh } from './pixi-shaders.mjs';
 import { drawChevron, drawCone, drawGalaxy, drawGlow, drawNebula, drawReticle, drawRim, drawRing, drawSpark, drawSpeedLines, drawStar, seeded } from './vfx-art.mjs';
-import { createQuality, easeInCubic, easeOutCubic, popScale, sampleQuality, shakeOffset, TIERS } from './juice.mjs';
+import { easeInCubic, easeOutCubic, popScale, shakeOffset } from './juice.mjs';
 const palettes={inversion:[70,10,22],breachstorm:[62,8,30],orbit:[9,25,48],asteroids:[85,40,20],convoy:[49,40,74],tide:[12,65,65],pulsar:[30,24,61]};
 const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
 const TAU=Math.PI*2;
@@ -30,13 +32,21 @@ const TRAIL_SECONDS=.5,GHOST_SECONDS=.32,DIVE_SECONDS=1.1;
 // Raster artwork is baked once and moved as retained GPU sprites. Animated
 // arcs, disk, flame, and nose heat use retained GPU geometry; no per-frame
 // bitmap uploads. Post-processing is tiered and only ever changes pixels.
-export async function createFlightRenderer(canvas,{onLost=()=>{},onRestored=()=>{}}={}){
+export async function createFlightRenderer(canvas,{onLost=()=>{},onRestored=()=>{},onBlackFrames=()=>{}}={}){
   const app=new Application();
   await app.init({canvas,preference:'webgl',autoStart:false,antialias:true,
     autoDensity:false,background:0x050812,resolution:1});
   app.stage.eventMode='none';app.stage.interactiveChildren=false;
-  const lens=createLensFilter(),post=createPostFilter(),bloom=createBloomFilter();
-  let quality=createQuality('high'),tier='high',probeFrames=0,blackFrames=0;
+  const lens=createLensFilter(),bloom=createBloomFilter();
+  // Quality is chosen by the frame loop (quality.mjs) and applied through setQuality.
+  let tier='high',scale=1,forcedLow=false,lastStarDim=0;
+  const caps=detectCaps(app);
+  const pipe=createRenderPipeline(app,caps,{onBlack(){forcedLow=true;applyTier();console.warn('Event Horizon: black frames detected, effects disabled');onBlackFrames();}});
+  // The final pass keeps the old post filter's update/blendGrade interface.
+  const post=pipe.present;
+  // bg is drawn into a cache (render-pipeline.mjs) shown by bgView; bgLive holds
+  // background art that moves too fast for the cache (seasonal drifters).
+  let bgView,bgLive;
   let config,scene,hole,holeGlow,bg,world,ui,overlay,background,nebulaFar,nebulaNear,comet,starSprites=[],objectPool=[],particlePool=[];
   let dark,darkBack,darkFront,darkUi,darkView=null,phaseGraphics,phaseLabels,godRays,beamGlow,storm,ship,shipTurn,rocketSprite,rocketFallback,heat,ready,shield,warning,you,flame,engineGlow,border,combo,trail,ghosts,speedLines,flash;
   let tex={},rocketTexture=null,theme='classic',palette=seasonTheme('classic'),rider=riderArt(palette.rider),ambient=[];
@@ -66,48 +76,46 @@ export async function createFlightRenderer(canvas,{onLost=()=>{},onRestored=()=>
   function text(node,value,font,color,x,y,maxWidth){node.texture=label(value,font,color,maxWidth);node.anchor.set(.5);node.position.set(x,y);node.visible=!!value;}
   function clearScene(){
     heat?.destroy();heat=null;flame?.destroy();flame=null;dark?.destroy();dark=null;
-    if(scene){hole?.destroy();scene.filters=null;bg.filters=null;holeGlow.filters=null;scene.destroy({children:true});scene=null;}
+    if(scene){hole?.destroy();scene.filters=null;bg.filters=null;holeGlow.filters=null;scene.destroy({children:true});bg.destroy({children:true});scene=null;}
     for(const texture of textures)texture.destroy(true);
     textures=[];labels.clear();objectTextures.clear();sourceImages=new WeakMap();objectPool=[];particlePool=[];rocketTexture=null;
     trailPoints=[];ghostData=[];
   }
-  // Quality tiers: high = bloom + post + lensing + disk; medium = no bloom; low = none.
-  // Startup watchdog: the scene always clears to a non-black navy, so a pure black
-  // frame means a GPU pass failed (seen on iOS webviews). Drop to the no-filter
-  // tier instead of showing an empty screen. Reads stop after ~2 seconds and
-  // restart after resize/context recovery.
-  function probeBlackFrame(){
-    if(probeFrames>=120||scene?.tier==='low')return;
-    probeFrames++;
-    try{
-      const gl=app.renderer.gl,px=new Uint8Array(4),w=gl.drawingBufferWidth,h=gl.drawingBufferHeight;
-      let lit=false;
-      for(const [fx,fy] of [[.1,.1],[.5,.15],[.9,.5],[.2,.85],[.5,.95]]){gl.readPixels(Math.floor(w*fx),Math.floor(h*fy),1,1,gl.RGBA,gl.UNSIGNED_BYTE,px);if(px[0]|px[1]|px[2]){lit=true;break;}}
-      blackFrames=lit?0:blackFrames+1;
-      if(blackFrames>=20){tier='low';quality.tier='low';applyTier();console.warn('Event Horizon: black frames detected, effects disabled');}
-    }catch{probeFrames=120;}
+  // Quality tiers and what they enable: pipeline.mjs (TIER_FEATURES). Reduced
+  // effects caps the tier at medium; a black-frame fallback forces low. The
+  // black-frame watchdog itself lives in render-pipeline.mjs.
+  function effectiveTier(){
+    const max=forcedLow?'low':config.reduced?'medium':'ultra';
+    return TIERS[Math.min(TIERS.indexOf(tier),TIERS.indexOf(max))];
   }
   function applyTier(){
     if(!scene)return;
-    const max=config.reduced?'medium':'high';
-    const effective=TIERS[Math.min(TIERS.indexOf(tier),TIERS.indexOf(max))];
-    scene.filters=effective==='low'?null:[post.filter];
-    bg.filters=effective==='low'?null:[lens.filter];
+    const effective=effectiveTier(),features=tierFeatures(effective);
+    scene.filters=null;
+    bg.filters=features.lens?[lens.filter]:null;
     // Bloom is reserved for the black hole; gameplay sprites stay crisp.
-    holeGlow.filters=effective==='high'?[bloom]:null;
-    if(hole.disk)hole.disk.mesh.visible=effective!=='low';
+    bloom.scale=features.bloomScale||.5;holeGlow.filters=features.bloom?[bloom]:null;
+    if(hole.disk)hole.disk.mesh.visible=features.disk;
     scene.tier=effective;
+    const resolution=pipe.configure({width:config.width,height:config.height,ratio:config.ratio,deviceRatio:config.deviceRatio,tier:effective,scale,features,reduced:config.reduced});
+    pipe.invalidateBackground();
+    updatePipeline({tier:effective,scale,resolution,hdr:pipe.hdr,software:caps.software});
+  }
+  // Called by the frame loop's quality controller.
+  function setQuality(next){
+    if(next.tier===tier&&next.scale===scale)return;
+    tier=next.tier;scale=next.scale;applyTier();
   }
   function resize(next){
     if(destroyed||next.width<1||next.height<1)return;
     // The season is part of the baked scene: switching it rebuilds the artwork once.
     theme=next.season??theme;palette=seasonTheme(theme);rider=riderArt(palette.rider);config={...next,season:theme};if(lost)return;
-    probeFrames=0;blackFrames=0;clearScene();
+    clearScene();
     const {width,height,ratio,camera,reduced,backdrop,stars}=config;
-    app.renderer.resize(width,height,ratio);
     const screenArea=new Rectangle(0,0,width,height);
     scene=new Container();app.stage.addChild(scene);scene.filterArea=screenArea;
-    bg=new Container();scene.addChild(bg);bg.filterArea=screenArea;
+    bg=new Container();bg.filterArea=screenArea;
+    bgView=sprite(pipe.background,scene);bgLive=new Container();scene.addChild(bgLive);
     world=new Container();scene.addChild(world);
     ui=new Container();scene.addChild(ui);
     overlay=new Container();scene.addChild(overlay);
@@ -131,7 +139,7 @@ export async function createFlightRenderer(canvas,{onLost=()=>{},onRestored=()=>
     // Seasonal drifters live behind the hole, so they never cover a hazard.
     ambient=[];
     if(palette.ambient&&!reduced){const {kind,count}=palette.ambient,variants=Array.from({length:AMBIENT_VARIANTS[kind]},(_,i)=>bake(32,32,c=>drawAmbient(c,kind,i,32)).texture);
-      for(let i=0;i<count;i++){const s=sprite(variants[i%variants.length],bg);s.anchor.set(.5);ambient.push(s);}}
+      for(let i=0;i<count;i++){const s=sprite(variants[i%variants.length],bgLive);s.anchor.set(.5);ambient.push(s);}}
     const wash=bake(width,height,c=>{const g=c.createRadialGradient(width*.6,height*.5,0,width*.6,height*.5,Math.max(width,height)*.8);g.addColorStop(0,'#ffffff');g.addColorStop(1,'#ffffff00');c.fillStyle=g;c.fillRect(0,0,width,height);},NEBULA_RES);
     scene.wash=sprite(wash.texture,bg);scene.wash.width=width;scene.wash.height=height;scene.wash.alpha=.22;
     // World: god rays, bloomed hole, objects, trail, ship, particles.
@@ -178,6 +186,8 @@ export async function createFlightRenderer(canvas,{onLost=()=>{},onRestored=()=>
     flash=sprite(Texture.WHITE,overlay);flash.width=width;flash.height=height;flash.blendMode='add';flash.visible=false;
     border=new Graphics().rect(3,3,width-6,height-6).stroke({color:0xff7556,width:6});overlay.addChild(border);
     applyTier();
+    if(!pipe.failed&&scene.tier!=='low')pipe.probe.arm();
+    scene.warmupMs=pipe.warmUp(scene);
   }
   function objectTexture(key,size,draw){
     let entry=objectTextures.get(key);
@@ -243,7 +253,7 @@ export async function createFlightRenderer(canvas,{onLost=()=>{},onRestored=()=>
   }
   function drawBackground(t,dt,offset,reduced,kinds,starDim=0){
     const {width,height,stars}=config;
-    bg.position.set(offset.x*.25,offset.y*.25);
+    bgView.position.set(offset.x*.25,offset.y*.25);bgLive.position.copyFrom(bgView.position);
     const drift=reduced?0:t;
     nebulaFar.position.set(width/2+Math.sin(drift*.011)*width*.08,height/2+Math.cos(drift*.008)*height*.06);
     nebulaNear.position.set(width/2+Math.sin(drift*.019+1)*width*.11,height/2+Math.cos(drift*.015+2)*height*.08);
@@ -298,7 +308,6 @@ export async function createFlightRenderer(canvas,{onLost=()=>{},onRestored=()=>
     if(season!==theme&&config&&!lost&&!destroyed)resize({...config,season});
     if(lost||destroyed||!scene)return;frame++;
     const {camera:g,width,height,reduced}=config;
-    const nextTier=sampleQuality(quality,frameMs);if(nextTier!==tier){tier=nextTier;applyTier();}
     if(mode==='ready'&&(prevMode==='intro'||prevMode==='dead'))diveStart=t;
     prevMode=mode;
     const offset=juice?shakeOffset(juice,t,reduced):{x:0,y:0,rotation:0};
@@ -367,22 +376,25 @@ export async function createFlightRenderer(canvas,{onLost=()=>{},onRestored=()=>
       text(combo.children[0],comboTitle,font,'#9af3ff',g.cx,cy-fontSize*.55,g.r*.48);text(combo.children[1],comboText,font,'#f3f7fa',g.cx,cy+fontSize*.55,g.r*.48);
       const s=reduced?1:popScale(age);for(const child of combo.children)child.scale.set(s);combo.alpha=Math.min(1,(comboUntil-t)/.25);}
     if(effective!=='low'){
-      lens.update({cx:g.cx+offset.x*.25,cy:g.cy+offset.y*.25,einstein:g.r*.4,tide:reduced?0:tideStrength(run,reduced),time:t,ring:.3});
+      lens.update({cx:g.cx,cy:g.cy,einstein:g.r*.4,tide:reduced?0:tideStrength(run,reduced),time:t,ring:.3});
       const waves=(juice?.waves??[]).map(w=>{const age=t-w.t0;return {x:w.x,y:w.y,radius:age*720,strength:reduced?0:w.strength*(1-age/1.4)};});
       // His shockwaves radiate from the hole and take priority over the two juice slots.
       if(darkFx?.waves.length)waves.unshift(...darkFx.waves.slice(-2).map(w=>({x:g.cx,y:g.cy,radius:w.age*720,strength:w.strength})));
       post.update({width,height,cx:g.cx+offset.x,cy:g.cy+offset.y,r:g.r*scale,time:t,chroma:reduced?0:Math.max(juice?.chroma??0,darkFx?.chroma??0),grain:reduced?0:.032,vignette:.9,saturation:darkFx?.saturation??1,gain:darkFx?.gain,
         heat:flying&&run.heat>65?clamp((run.heat-65)/35,0,1)*.55:0,haze:0,waves});
     }
-    app.render();
-    probeBlackFrame();
+    // Fast background motion (a comet, the tide ripple, Darkn1de dimming the stars) redraws the cache every frame.
+    const starDim=showDark?darkView.starDim:0,features=tierFeatures(effective);
+    const bgMoving=!!cometPath||(effective!=='low'&&!reduced&&tideStrength(run,reduced)>0)||Math.abs(starDim-lastStarDim)>.004;
+    if(pipe.refreshBackground(bg,t,features,bgMoving))lastStarDim=starDim;
+    pipe.draw(scene,features);
     // Drop artwork after it leaves the scene; no unbounded per-run texture cache.
     for(const [key,entry] of objectTextures)if(entry.used!==frame){objectTextures.delete(key);retire(entry.texture);}
     for(const [key,entry] of labels)if(frame-entry.used>600){labels.delete(key);retire(entry.texture);}
   }
   function retire(texture){const index=textures.indexOf(texture);if(index>=0)textures.splice(index,1);texture.destroy(true);}
   const contextLost=e=>{e.preventDefault();lost=true;onLost();};
-  const contextRestored=()=>{if(destroyed)return;lost=false;if(config)resize(config);onRestored();};
+  const contextRestored=()=>{if(destroyed)return;lost=false;pipe.probe.reset();if(config)resize(config);onRestored();};
   canvas.addEventListener('webglcontextlost',contextLost);canvas.addEventListener('webglcontextrestored',contextRestored);
-  return {app,resize,render,resetTransient(time=0){trailPoints=[];ghostData=[];lastGhost=time;boostLevel=0;cometPath=null;nextComet=time+12;if(comet)comet.visible=false;},get tier(){return scene?.tier??tier;},stats(){return {tier:scene?.tier??tier,textures:textures.length,objects:objectPool.length,particles:particlePool.length,stageChildren:app.stage.children.length,textureBytes:textures.reduce((sum,t)=>sum+t.source.pixelWidth*t.source.pixelHeight*4,0)+(hole?.textureBytes??0)};},get lost(){return lost;},destroy(){if(destroyed)return;destroyed=true;canvas.removeEventListener('webglcontextlost',contextLost);canvas.removeEventListener('webglcontextrestored',contextRestored);clearScene();for(const f of [lens.filter,post.filter,bloom])f.destroy();app.destroy({removeView:false,releaseGlobalResources:true});}};
+  return {app,resize,render,setQuality,caps,pipe,applyTier,resetTransient(time=0){trailPoints=[];ghostData=[];lastGhost=time;boostLevel=0;cometPath=null;nextComet=time+12;if(comet)comet.visible=false;},get tier(){return scene?.tier??tier;},stats(){return {tier:scene?.tier??tier,textures:textures.length,objects:objectPool.length,particles:particlePool.length,stageChildren:app.stage.children.length,textureBytes:textures.reduce((sum,t)=>sum+t.source.pixelWidth*t.source.pixelHeight*4,0)+(hole?.textureBytes??0),targetBytes:pipe.textureBytes,scale,resolution:pipe.resolution,hdr:pipe.hdr,probeReads:pipe.probe.reads,warmupMs:scene?.warmupMs};},get lost(){return lost;},destroy(){if(destroyed)return;destroyed=true;canvas.removeEventListener('webglcontextlost',contextLost);canvas.removeEventListener('webglcontextrestored',contextRestored);clearScene();for(const f of [lens.filter,bloom])f.destroy();pipe.destroy();app.destroy({removeView:false,releaseGlobalResources:true});}};
 }

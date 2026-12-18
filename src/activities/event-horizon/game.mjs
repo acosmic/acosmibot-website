@@ -25,6 +25,11 @@ import { Presence } from './presence.mjs';
 import { DISCORD_INVITE_URL } from '../../seo/publicRoutes';
 import { createJuice, addTrauma, punch, shockwave, updateJuice, rollToward, haptic, heatTier, easeOutCubic } from './juice.mjs';
 import { createAudio } from './audio.mjs';
+import { createInterpolator, tickAlpha } from './interp.mjs';
+import { createQualityController, configure as configureQuality, sampleFrame, setBudget, restart as restartQuality, level as qualityLevel,
+  createRefreshMeter, sampleRefresh, frameDivisor, frameBudget, frameDue, QUALITY_MODES, FPS_TARGETS } from './quality.mjs';
+import { createPerfSampler, recordFrame, resetPerfSampler, perfBody, sendPerfSample } from './perf-sample.mjs';
+import { pipeline, updatePipeline } from './pipeline.mjs';
 import chakra600 from '@fontsource/chakra-petch/files/chakra-petch-latin-600-normal.woff2';
 import chakra700 from '@fontsource/chakra-petch/files/chakra-petch-latin-700-normal.woff2';
 
@@ -119,6 +124,17 @@ let live=null, presence=null, presenceMode='', flightStartedAt=null;
 let watching=false, watchedStatus='connecting', watchedInput=0, lastWatchFrame=0, lastBroadcast=0;
 let liveFlights=[], liveStatus='connecting';
 const playback=new SnapshotPlayback();
+// ---- Frame pacing, interpolation and adaptive quality (presentation only) ----
+// The sim stays at a fixed 60 Hz; frames draw a blend of the last two ticks.
+const interp=createInterpolator();
+let simAlpha=1,hitstopUntil=0;
+const refreshMeter=createRefreshMeter();
+let quality=null,lastRaf=0,lastRender=0,frameDivisorNow=1,forcedLowTier=false;
+const perf=createPerfSampler();
+const QUALITY_KEY='eh-quality',FPS_KEY='eh-fps-target';
+function readChoice(key,options,fallback){try{const value=localStorage.getItem(key);return options.includes(value)?value:fallback;}catch{return fallback;}}
+function saveChoice(key,value){try{localStorage.setItem(key,value);}catch{/* per-session only */}}
+let qualityMode=readChoice(QUALITY_KEY,QUALITY_MODES,'auto'),fpsTarget=readChoice(FPS_KEY,FPS_TARGETS,'120');
 let camera, holeCache=null;
 const label=cachedLabel();
 const localNumber=n=>n.toLocaleString();
@@ -160,7 +176,7 @@ function liveMessage(message){
     watchedStats=message.stats||null;
     const continuing=watching;
     particles=[];death=null;revealPending=false;gpu?.resetTransient(visualTime);
-    run=createRun(42);playback.reset();watching=true;watchAlive=true;mode='watching';watchedStatus='connecting';lastWatchFrame=performance.now();accumulator=0;
+    run=createRun(42);playback.reset();interp.reset();watching=true;watchAlive=true;mode='watching';watchedStatus='connecting';lastWatchFrame=performance.now();accumulator=0;
     $('watch-name').textContent=`Watching ${message.name}`;$('watch-status').textContent='Joining flight…';
     $('overlay').hidden=true;$('hud').hidden=false;$('pause').hidden=true;$('flight-controls').hidden=true;$('watch-controls').hidden=false;
     $('best').hidden=true;canvas.setAttribute('aria-label',`Live view of ${message.name}'s flight. Use Switch pilot or Leave view to return to the lobby.`);
@@ -302,7 +318,8 @@ function resize() {
   backdrop = document.createElement('canvas'); backdrop.width = Math.ceil(width); backdrop.height = Math.ceil(height);
   const b = backdrop.getContext('2d');
   paintBackdrop(b,width,height,season);
-  gpu?.resize({width,height,ratio,camera,reduced,backdrop,stars,season});
+  gpu?.resize({width,height,ratio,deviceRatio:devicePixelRatio||1,camera,reduced,backdrop,stars,season});
+  if(quality)restartQuality(quality,performance.now());
 }
 const resizeObserver=new ResizeObserver(resize);resizeObserver.observe(canvas);
 
@@ -426,7 +443,7 @@ async function start(nextMode='standard') {
   $('launch').disabled=false;$('retry').disabled=false;
   if(ticket.casual){casualStats.attempts++;pilotStats={...casualStats};}else pilotStats=ticket.stats||null;
   localDeathPending=false;
-  run=createRun(ticket.seed);runMaxCombo=0;shownCombo=-1;
+  run=createRun(ticket.seed);runMaxCombo=0;shownCombo=-1;interp.reset();resetPerfSampler(perf);
   setProp('mode-badge','hidden',flightMode!=='daily');
   if(flightMode==='daily')setText('mode-badge',`DAILY CHALLENGE · ${ticket.challengeDate||new Date().toISOString().slice(0,10)}`);
   $('phase-status').textContent='';
@@ -488,6 +505,7 @@ function finish(immediate=false) {
   } else { pendingSubmission={ticket,inputs:replay.slice(),generation:runGeneration};void submitResult(pendingSubmission); }
   revealPending=true;revealAt=performance.now()+(reduced?200:1150);
   updateDailyButton();
+  sendFlightPerf();
   if(immediate)revealResults();
 }
 // The crash burst for the live death and for the crash replay. Visual and audio only.
@@ -523,7 +541,7 @@ function beginKillcam(){
   const inputs=replay.slice(),start=Math.max(0,inputs.length-KILLCAM_TICKS),state=createRun(ticket.seed);
   for(let i=0;i<start&&state.alive;i++){const bits=inputs[i];step(state,{boost:!!(bits&1),dash:!!(bits&2)});}
   killcam={inputs,index:start,state,saved:run,savedDeath:death,acc:0,input:0,hold:0,ended:false};
-  run=state;death=null;particles=[];comboUntil=0;shownCombo=-1;
+  run=state;death=null;particles=[];comboUntil=0;shownCombo=-1;interp.reset();
   clearInput();$('overlay').hidden=true;$('hud').hidden=false;$('killcam-bar').hidden=false;$('toast').textContent='';
   updateDailyButton();syncHUD();$('killcam-skip').focus({preventScroll:true});
 }
@@ -533,7 +551,7 @@ function advanceKillcam(dt){
   k.acc+=dt*KILLCAM_SPEED;
   while(k.acc>=DT&&k.index<k.inputs.length&&k.state.alive){
     const bits=k.inputs[k.index++];k.input=bits;k.acc-=DT;
-    step(k.state,{boost:!!(bits&1),dash:!!(bits&2)});
+    interp.capture(k.state);step(k.state,{boost:!!(bits&1),dash:!!(bits&2)});
     for(const e of k.state.events){
       comboEvent(e,false);
       if(e.type==='shard'){const p=point(e.radius,e.angle);burst(p.x,p.y,'#7df4ff',12,{speed:120,sparks:.8,ring:46});}
@@ -548,7 +566,7 @@ function advanceKillcam(dt){
 function endKillcam(restore){
   if(!killcam)return;
   const k=killcam;killcam=null;$('killcam-bar').hidden=true;
-  run=k.saved;death=k.savedDeath;particles=[];comboUntil=0;shownCombo=-1;
+  run=k.saved;death=k.savedDeath;particles=[];comboUntil=0;shownCombo=-1;interp.reset();
   if(restore){presentResults();$('final-score').textContent=format(finalTarget);$('crash-replay').focus({preventScroll:true});}
 }
 // A top-ten server placement replaces the ORBIT LOST headline; #1 gets the full treatment.
@@ -646,7 +664,7 @@ applyVolume(readVolume());
 $('volume').addEventListener('input',()=>applyVolume(Number($('volume').value),true));
 $('volume').addEventListener('change',()=>{if(!muted){sound.unlock();sound.play('click');}});
 $('sound').addEventListener('click',()=>{muted=!muted;sound.setMuted(muted);$('sound').textContent=muted?'Sound off':'Sound on';$('sound').setAttribute('aria-pressed',String(!muted));if(!muted){sound.unlock();sound.play('click');}});
-function updateEffects(){ $('effects').textContent=`Reduced effects ${reduced?'on':'off'}`; $('effects').setAttribute('aria-pressed',String(reduced)); $('game').classList.toggle('reduced-fx',reduced); resize(); }
+function updateEffects(){ $('effects').textContent=`Reduced effects ${reduced?'on':'off'}`; $('effects').setAttribute('aria-pressed',String(reduced)); $('game').classList.toggle('reduced-fx',reduced); resize(); configureGraphics(); }
 $('effects').addEventListener('click',()=>{reduced=!reduced;updateEffects();});
 updateEffects();
 function dash(){if(mode==='playing'&&(run.energy>=100||resonanceReady(run)))dashQueued=true;}
@@ -665,7 +683,7 @@ game.addEventListener('pointerdown',e=>{
 for(const event of ['pointerup','pointercancel','lostpointercapture']) game.addEventListener(event,e=>pointers.delete(e.pointerId));
 canvas.addEventListener('contextmenu',e=>e.preventDefault());
 window.addEventListener('keydown',e=>{
-  if(e.target?.closest?.('input, textarea'))return;
+  if(e.target?.closest?.('input, textarea, select'))return;
   if(e.code==='Escape'||e.code==='KeyP') {e.preventDefault();if(!e.repeat){if(mode==='playing'||mode==='ready')pause();else if(mode==='paused')resume();}return;}
   if(killcam&&['Escape','Space','Enter'].includes(e.code)){e.preventDefault();if(!e.repeat)endKillcam(true);return;}
   // R never spends the Daily attempt: it flies an ordinary flight once the Daily is used.
@@ -822,7 +840,16 @@ function frame(now) {
   if(disposed)return;
   // Schedule first so a transient render error cannot permanently stop drawing.
   animationFrame=requestAnimationFrame(frame);
-  if(document.hidden||canvas.clientWidth<1||canvas.clientHeight<1){pause();clearInput();last=now;return;}
+  if(document.hidden||canvas.clientWidth<1||canvas.clientHeight<1){pause();clearInput();last=now;lastRaf=0;if(quality)restartQuality(quality,now);return;}
+  // Display refresh is measured from every callback; the FPS target may skip some.
+  if(lastRaf)sampleRefresh(refreshMeter,now-lastRaf);
+  lastRaf=now;
+  const divisor=frameDivisor(refreshMeter.hz,fpsTarget);
+  if(divisor!==frameDivisorNow){frameDivisorNow=divisor;if(quality)setBudget(quality,frameBudget(refreshMeter.hz,divisor),now);}
+  if(!frameDue(now,lastRender,refreshMeter.hz,divisor))return;
+  const interval=lastRender?now-lastRender:0;lastRender=now;
+  if(quality&&interval&&sampleFrame(quality,interval,now))applyQuality();
+  if(gpu&&interval&&mode==='playing')recordFrame(perf,interval,{tier:pipeline.tier,scale:pipeline.scale,refresh:refreshMeter.hz});
   setProp('profile-setting','hidden',mode!=='intro'||(!rankedConnected&&!casualAvailable));
   setProp('profile-share','disabled',profileBusy||connecting||!!presence);
   setText('profile-share',profileBusy?'Connecting profile…':presence?'Profile sharing enabled':'Show on Discord profile');
@@ -844,7 +871,8 @@ function frame(now) {
   // Darkn1de's sound follows the run itself, so spectators hear what the pilot hears.
   if(mode!=='intro'){const played=new Set();for(const [cue,index] of darkCues(run)){if(played.has(cue))continue;played.add(cue);sound.play(DARK_SOUNDS[cue],{index});if(DARK_HAPTICS[cue]&&!watching)haptic(DARK_HAPTICS[cue],!reduced);}}
   if(mode==='playing') {
-    accumulator+=dt;
+    // A hitstop holds the sim clock: no ticks, and the blend (so the picture) holds still.
+    if(now>=hitstopUntil)accumulator+=dt;
     while(accumulator>=DT&&mode==='playing') {
       const input={boost:boosting(),dash:dashQueued};
       if(replay.length>=ticket.maxTicks){
@@ -855,7 +883,7 @@ function frame(now) {
         break;
       }
       replay.push((input.boost?1:0)|(input.dash?2:0));
-      step(run,input);dashQueued=false;accumulator-=DT;
+      interp.capture(run);step(run,input);dashQueued=false;accumulator-=DT;
       if(run.combo>runMaxCombo){for(const mark of COMBO_MILESTONES)if(runMaxCombo<mark&&run.combo>=mark){message(`${mark}× CHAIN · +${Math.round(comboBonus(run.combo)*100)}% SCORE`,1.8);sound.play('milestone',{combo:mark});haptic([20,20,40],!reduced);}runMaxCombo=run.combo;}
       for(const e of run.events){
         if(e.type==='phase-start'){
@@ -883,15 +911,52 @@ function frame(now) {
         if(e.type==='death')finish();
       }
     }
+    simAlpha=tickAlpha(accumulator,DT);
     syncHUD();
   }
+  if(killcam)simAlpha=killcam.ended?1:tickAlpha(killcam.acc,DT);
   if(live&&ticket&&!killcam&&['ready','playing','paused','dead'].includes(mode)&&now-lastBroadcast>=100){
     lastBroadcast=now;live.snapshot(run,mode,boosting()?1:0);
   }
   sound.update({music:watching||['preparing','ready','playing','dead'].includes(mode),active:mode==='playing'||(watching&&watchedStatus==='playing'),
     intensity:clamp((run.multiplier-1)/4,0,1),boost:mode==='playing'&&thrustActive(run,boosting())});
-  if(usePixi)renderPixi(dt);else render(dt);
+  // Draw a blend between the last two ticks. Spectators already get smoothed
+  // snapshots from playback.mjs and the lobby animates its own dummy run.
+  const sim=run;
+  if(!watching&&mode!=='intro')run=interp.view(run,simAlpha);
+  if(import.meta.env.DEV)devAlphas.push(simAlpha)>240&&devAlphas.shift();
+  try{if(usePixi)renderPixi(dt);else render(dt);}finally{run=sim;}
 }
+const devAlphas=[];
+// Freeze the simulation for a moment of impact (for example 45 ms on a close
+// call). The picture holds the current blend; nothing is skipped or replayed.
+function hitstop(ms=45){if(!reduced)hitstopUntil=Math.max(hitstopUntil,performance.now()+ms);}
+// ---- Graphics settings and the adaptive quality controller ----
+function applyQuality(){
+  if(!quality||!gpu)return;
+  gpu.setQuality(qualityLevel(quality));
+  updatePipeline({refresh:refreshMeter.hz,target:fpsTarget});
+  syncGraphicsStatus();
+}
+function configureGraphics(){
+  if(!quality)return;
+  configureQuality(quality,{mode:qualityMode,maxTier:forcedLowTier?'low':reduced?'medium':'ultra'},performance.now());
+  setBudget(quality,frameBudget(refreshMeter.hz,frameDivisor(refreshMeter.hz,fpsTarget)),performance.now());
+  applyQuality();
+}
+function syncGraphicsStatus(){
+  const tier=pipeline.tier[0].toUpperCase()+pipeline.tier.slice(1);
+  setText('quality-status',`${qualityMode==='auto'?'Auto · ':''}${tier} · ${Math.round(pipeline.scale*100)}% resolution${pipeline.hdr?' · HDR':''}`);
+}
+function sendFlightPerf(){
+  if(!gpu)return;
+  const body=perfBody(perf,{flightSeconds:run.time,gpu:gpu.caps.gpu,target:fpsTarget,auto:qualityMode==='auto',mobile:mobileControls.matches});
+  resetPerfSampler(perf);
+  void sendPerfSample(api,body);
+}
+setProp('quality','value',qualityMode);setProp('fps-target','value',fpsTarget);
+$('quality').addEventListener('change',()=>{qualityMode=QUALITY_MODES.includes($('quality').value)?$('quality').value:'auto';saveChoice(QUALITY_KEY,qualityMode);configureGraphics();});
+$('fps-target').addEventListener('change',()=>{fpsTarget=FPS_TARGETS.includes($('fps-target').value)?$('fps-target').value:'120';saveChoice(FPS_KEY,fpsTarget);configureGraphics();});
 rocket.addEventListener('error',()=>{$('load-error').hidden=false;$('load-error').textContent='Character artwork could not load. The flight prototype still works with a simple marker.';});
 window.addEventListener('error',()=>{if(mode==='playing')pause();$('load-error').hidden=false;$('load-error').textContent='The activity encountered an error. Reload the page to try again.';});
 if(import.meta.env.PROD)patchUrlMappings([{prefix:'/api',target:'api.acosmibot.com/api'},{prefix:'/discord-cdn',target:'cdn.discordapp.com'}]);
@@ -910,11 +975,15 @@ async function bootRenderer(){
     if(usePixi){
       const {createFlightRenderer}=await import('./pixi-renderer.mjs');
       stage='initializing';
-      gpu=await createFlightRenderer(canvas,{onLost(){pause();clearInput();message('Graphics interrupted. Waiting to reconnect…',3600);},onRestored(){message('Graphics restored. Resume your flight when ready.',5);}});
+      gpu=await createFlightRenderer(canvas,{onLost(){pause();clearInput();message('Graphics interrupted. Waiting to reconnect…',3600);},onRestored(){message('Graphics restored. Resume your flight when ready.',5);},
+        onBlackFrames(){forcedLowTier=true;configureGraphics();}});
+      // Software rasterizers start on the lightest settings and climb only if frames allow.
+      quality=createQualityController({mode:qualityMode,maxTier:reduced?'medium':'ultra',start:gpu.caps.software?'lightest':'default',now:performance.now()});
+      updatePipeline({software:gpu.caps.software});
     }
     if(disposed){gpu?.destroy();return;}
     stage='scene';
-    resize();animationFrame=requestAnimationFrame(frame);void connectDiscord();
+    resize();applyQuality();syncGraphicsStatus();animationFrame=requestAnimationFrame(frame);void connectDiscord();
     if(usePixi)setTimeout(()=>$('overlay').classList.add('live'),900);
   }catch(error){
     const messages={loading:'Game files could not load. Close and reopen the Activity. (EH-LOAD)',initializing:'The game renderer could not initialize. Close and reopen the Activity. (EH-RENDER)',scene:'The game scene could not start. Close and reopen the Activity. (EH-SCENE)'};
@@ -923,6 +992,7 @@ async function bootRenderer(){
   }
 }
 // Local visual QA only; stripped from production builds.
-if(import.meta.env.DEV)window.__eventHorizonDev={connectLive(options){live?.stop();live=new LiveClient({...options,onMessage:liveMessage,onStatus:setLiveStatus});$('live-lobby').hidden=false;live.start();},fly(){casualAvailable=true;setConnectionState('casual');void start();},lobby(used=false){rankedConnected=true;casualAvailable=false;dailyAttemptedDay=used?utcDay():null;setConnectionState('ready');},banner(){showBanner('NEW PHASE','GRAVITY TIDE','The hole surges · hold altitude','tide');},state:()=>({mode,score:run.score,heat:run.heat,frameMs,stats:gpu?.stats()}),run:()=>run};
+if(import.meta.env.DEV)window.__eventHorizonDev={connectLive(options){live?.stop();live=new LiveClient({...options,onMessage:liveMessage,onStatus:setLiveStatus});$('live-lobby').hidden=false;live.start();},fly(){casualAvailable=true;setConnectionState('casual');void start();},lobby(used=false){rankedConnected=true;casualAvailable=false;dailyAttemptedDay=used?utcDay():null;setConnectionState('ready');},banner(){showBanner('NEW PHASE','GRAVITY TIDE','The hole surges · hold altitude','tide');},state:()=>({mode,score:run.score,heat:run.heat,frameMs,stats:gpu?.stats(),pipeline:{tier:pipeline.tier,scale:pipeline.scale,resolution:pipeline.resolution,hdr:pipeline.hdr,refresh:refreshMeter.hz,divisor:frameDivisorNow,budget:quality?.budgetMs,changes:quality?.changes,software:pipeline.software,gpu:gpu?.caps.gpu}}),run:()=>run,
+  alphas:()=>devAlphas.slice(),hitstop,perf:()=>perfBody(perf,{flightSeconds:run.time,gpu:gpu?.caps.gpu,target:fpsTarget,auto:qualityMode==='auto',mobile:mobileControls.matches})};
 window.addEventListener('pagehide',event=>{if(event.persisted)return;disposed=true;cancelAnimationFrame(animationFrame);resizeObserver.disconnect();gpu?.destroy();});
 void bootRenderer();

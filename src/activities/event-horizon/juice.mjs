@@ -57,19 +57,8 @@ export function rollToward(current,target,dt,rate=14){
   return target-next<1?target:next;
 }
 
-// Adaptive quality never upgrades during a session, so it cannot oscillate.
-export const TIERS=['low','medium','high'];
-export function createQuality(initial='high'){return {tier:initial,slow:0,average:16.7,samples:0};}
-export function sampleQuality(q,frameMs,{budget=24,window=2.5}={}){
-  if(!(frameMs>0)||frameMs>250)return q.tier; // ignore stalls and tab switches
-  q.average+=(frameMs-q.average)*.05;q.samples++;
-  if(q.samples<90)return q.tier;
-  q.slow=q.average>budget?q.slow+frameMs/1000:0;
-  if(q.slow>=window&&q.tier!=='low'){
-    q.tier=TIERS[TIERS.indexOf(q.tier)-1];q.slow=0;q.samples=0;q.average=16.7;
-  }
-  return q.tier;
-}
+// Quality tiers and adaptive quality moved to pipeline.mjs and quality.mjs.
+export { TIERS } from './pipeline.mjs';
 
 // Stylised Doppler beaming for a face-on disk: the approaching side is brighter
 // and whiter, the receding side dimmer and redder. Shared by tests and shaders.
