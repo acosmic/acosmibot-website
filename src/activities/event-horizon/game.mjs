@@ -27,7 +27,7 @@ import { createJuice, addTrauma, punch, shockwave, updateJuice, rollToward, hapt
 import { createAudio } from './audio.mjs';
 import { createInterpolator, tickAlpha } from './interp.mjs';
 import { createQualityController, configure as configureQuality, sampleFrame, setBudget, restart as restartQuality, level as qualityLevel,
-  createRefreshMeter, sampleRefresh, frameDivisor, frameBudget, frameDue, QUALITY_MODES, FPS_TARGETS } from './quality.mjs';
+  createRefreshMeter, sampleRefresh, resetRefresh, frameDivisor, frameBudget, frameDue, QUALITY_MODES, FPS_TARGETS } from './quality.mjs';
 import { createPerfSampler, recordFrame, resetPerfSampler, perfBody, sendPerfSample } from './perf-sample.mjs';
 import { pipeline, updatePipeline } from './pipeline.mjs';
 import chakra600 from '@fontsource/chakra-petch/files/chakra-petch-latin-600-normal.woff2';
@@ -130,6 +130,13 @@ const playback=new SnapshotPlayback();
 const interp=createInterpolator();
 let simAlpha=1,hitstopUntil=0;
 const refreshMeter=createRefreshMeter();
+// A different screen may refresh at a different rate: measure it afresh.
+let screenKey='';
+function checkScreen(){
+  const key=[screen.width,screen.height,screen.availLeft??0,screen.availTop??0,devicePixelRatio].join(',');
+  if(screenKey&&key!==screenKey)resetRefresh(refreshMeter);
+  screenKey=key;
+}
 let quality=null,lastRaf=0,lastRender=0,frameDivisorNow=1,forcedLowTier=false;
 const perf=createPerfSampler();
 const QUALITY_KEY='eh-quality',FPS_KEY='eh-fps-target';
@@ -307,6 +314,7 @@ function resize() {
   // Discord may collapse the iframe while the Activity is minimized. Keep the
   // last valid scene instead of allocating zero-sized filtered render targets.
   if(disposed||document.hidden||nextWidth<1||nextHeight<1)return;
+  checkScreen();
   width = nextWidth; height = nextHeight;
   camera=flightCamera(width,height);holeCache=null;
   ratio = Math.min(devicePixelRatio || 1, reduced ? 1.25 : 2);

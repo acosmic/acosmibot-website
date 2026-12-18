@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createQualityController, sampleFrame, level, configure, setBudget, ladderFor, LADDER, STALL_MS,
-  createRefreshMeter, sampleRefresh, snapRefresh, frameDivisor, frameBudget, frameDue, gpuClass, isSoftwareRenderer } from './quality.mjs';
+  createRefreshMeter, sampleRefresh, resetRefresh, snapRefresh, frameDivisor, frameBudget, frameDue, gpuClass, isSoftwareRenderer } from './quality.mjs';
 import { pipeline, updatePipeline, onPipelineChange, tierFeatures, TIERS } from './pipeline.mjs';
 
 // Drive the controller with a frame-time function for `seconds` of wall time.
@@ -116,6 +116,9 @@ test('refresh detection snaps to common rates and only rises after agreement', (
   assert.equal(snapRefresh(1000 / 6.94), 144);
   assert.equal(snapRefresh(59.2), 60);
   assert.equal(snapRefresh(0), 60);
+  assert.equal(snapRefresh(90), 90, 'nearest rate, not the first within tolerance');
+  assert.equal(snapRefresh(170.4), 170);
+  assert.equal(snapRefresh(179.6), 180);
   const m = createRefreshMeter();
   for (let i = 0; i < 90; i++) sampleRefresh(m, 1000 / 120 + (i % 3) * .2);
   assert.equal(m.hz, 60);
@@ -123,6 +126,48 @@ test('refresh detection snaps to common rates and only rises after agreement', (
   assert.equal(m.hz, 120);
   for (let i = 0; i < 180; i++) sampleRefresh(m, 50); // a slow page does not lower it
   assert.equal(m.hz, 120);
+});
+
+// Feed `windows` windows of 90 intervals produced by interval(i).
+const feed = (m, windows, interval) => { for (let i = 0; i < windows * 90; i++) sampleRefresh(m, interval(i)); return m.hz; };
+const at = hz => i => 1000 / hz + (i % 3) * .15;
+
+test('refresh estimate recovers to a slower display after four steady windows', () => {
+  const m = createRefreshMeter();
+  assert.equal(feed(m, 2, at(144)), 144);
+  assert.equal(feed(m, 3, at(60)), 144, 'three windows are not enough');
+  assert.equal(feed(m, 1, at(60)), 60, 'the fourth steady window lowers it');
+  assert.equal(feed(m, 2, at(120)), 120, 'and it rises again on a faster display');
+});
+
+test('refresh estimate does not come down for an uneven page or a very slow one', () => {
+  const m = createRefreshMeter();
+  feed(m, 2, at(120));
+  // A page that misses some refreshes: a mix of one- and two-refresh intervals.
+  assert.equal(feed(m, 10, i => i % 4 === 0 ? 1000 / 120 : 2000 / 120), 120);
+  // Steady at two rates' worth of windows, interrupted: the count starts over.
+  feed(m, 3, at(60)); feed(m, 1, at(120)); assert.equal(feed(m, 3, at(60)), 120);
+  // A page crawling at 20 to 30 fps is not a display.
+  assert.equal(feed(m, 10, () => 40), 120);
+});
+
+test('refresh estimate does not oscillate between a page-limited and a display rate', () => {
+  // On a 120 Hz panel a page that holds a steady 60 lowers the estimate to 60
+  // (the controller then holds 60). It only rises again if the page produces
+  // 120 Hz frames, which the steady-60 page does not.
+  const m = createRefreshMeter();
+  feed(m, 2, at(120));
+  const seen = new Set();
+  for (let k = 0; k < 12; k++) seen.add(feed(m, 1, at(60)));
+  assert.deepEqual([...seen], [120, 60]);
+  assert.equal(m.hz, 60);
+});
+
+test('resetRefresh starts the estimate over at 60', () => {
+  const m = createRefreshMeter();
+  feed(m, 2, at(144)); resetRefresh(m);
+  assert.equal(m.hz, 60);
+  assert.equal(feed(m, 2, at(90)), 90);
 });
 
 test('FPS target pacing renders an even divisor of the refresh rate', () => {
