@@ -4,7 +4,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { ANOMALIES, BOUNTIES, FORMATIONS, FORMATS, GATE_BOONS, GATE_CURSES, PHASE_KINDS, POWERUPS, SHIPS, createRun, step } from './sim.mjs';
 import { ANOMALY_COPY, BOUNTY_COPY, FORMATION_COPY, FORMAT_COPY, GATE_COPY, PHASE_COPY, POWERUP_COPY, SECTOR_NAMES, SHIP_COPY, STAGE_COPY,
-  anomalyBonus, bountyGoal, bountyProgress, controlCopy, curseBonus, gateKind, phaseCueLine, phaseName, shipBars } from './course-copy.mjs';
+  anomalyBonus, bountyGoal, bountyProgress, controlCopy, curseBonus, gateKind, phaseCueLine, phaseName,
+  BASE_SHIP, ENERGY_FULL, climbSeconds, shipFacts, shipRows } from './course-copy.mjs';
 import { ICONS, hasIcon } from './course-icons.mjs';
 import { phaseNames } from './phases-fx.mjs';
 import { sectorTheme } from './sectors.mjs';
@@ -55,10 +56,73 @@ test('anomaly and curse bonuses are measured from the engine, not copied', () =>
   assert.ok(Math.abs(pair - anomalyBonus('heavy') - anomalyBonus('whitehole')) < 1e-9);
 });
 
-test('ship bars come from the SHIPS table and stay in 0.3..1', () => {
-  for (const id of SHIPS.keys()) for (const bar of shipBars(id)) assert.ok(bar.fraction >= .3 && bar.fraction <= 1, `${id} ${bar.key}`);
-  // Each stat has a best ship (bar at 1) unless all ships are equal.
-  for (const key of ['thrust', 'speed', 'cooling', 'shift']) assert.ok(SHIPS.some((_, id) => shipBars(id).find(b => b.key === key).fraction === 1), key);
+// ---- ships: every number on a ship card comes from the engine -------------------
+const climbFrom = (id, from, to, boost) => {
+  const s = createRun(1, 0, { anomalies: [], ship: id, format: 'endless' });
+  s.radius = from; s.velocity = 0; let ticks = 0;
+  while ((boost ? s.radius < to : s.radius > to) && ticks < 1200) { step(s, { boost }); ticks++; }
+  return ticks;
+};
+
+test('ship facts are read from the SHIPS table and measured from the engine', () => {
+  for (const ship of SHIPS) {
+    const f = shipFacts(ship.id);
+    assert.equal(f.heat, ship.heat); assert.equal(f.shift, ship.dash); assert.equal(f.recharge, ENERGY_FULL / ship.recharge);
+    assert.equal(f.climb, climbFrom(ship.id, .5, 1, true) / 60);
+  }
+  // More thrust climbs faster: the measured order follows the engine's thrust order.
+  const byThrust = [...SHIPS].sort((a, b) => b.thrust - a.thrust).map(s => s.id);
+  const byClimb = [...SHIPS].sort((a, b) => climbSeconds(a.id) - climbSeconds(b.id)).map(s => s.id);
+  assert.deepEqual(byClimb, byThrust);
+  // Diving is gravity alone: every ship falls equally fast, which is why the card says "Climb", not "Handling".
+  const dives = SHIPS.map(s => climbFrom(s.id, 1, .5, false));
+  assert.ok(dives.every(t => t === dives[0]), dives.join());
+});
+
+test('Phase Shift fires at ENERGY_FULL energy and recharges at the ship rate', () => {
+  for (const ship of SHIPS) {
+    const s = createRun(1, 0, { anomalies: [], ship: ship.id, format: 'endless' });
+    s.energy = ENERGY_FULL - 1e-6; step(s, { dash: true }); assert.equal(s.phase > 0, false, `${ship.id} below full`);
+    const t = createRun(1, 0, { anomalies: [], ship: ship.id, format: 'endless' });
+    t.energy = ENERGY_FULL; step(t, { dash: true }); assert.ok(t.phase > 0, `${ship.id} at full`);
+    assert.ok(Math.abs(t.phase - ship.dash) < .05, `${ship.id} Phase Shift lasts dash seconds`);
+  }
+});
+
+test('ship stat rows are the real numbers, in a fixed order, signed against the baseline', () => {
+  const b = shipFacts(BASE_SHIP);
+  for (const ship of SHIPS) {
+    const rows = shipRows(ship.id), f = shipFacts(ship.id);
+    assert.deepEqual(rows.map(r => r.key), ['climb', 'heat', 'shift', 'recharge']);
+    const climb = Math.round((b.climb / f.climb - 1) * 100), heat = Math.round((f.heat - b.heat) * 100);
+    assert.equal(rows[0].value, climb === 0 ? 'Standard' : `${climb > 0 ? '+' : '−'}${Math.abs(climb)}%`);
+    assert.equal(rows[1].value, heat === 0 ? 'Standard' : `${heat > 0 ? '+' : '−'}${Math.abs(heat)}%`);
+    assert.equal(Number.parseFloat(rows[2].value), ship.dash);
+    assert.equal(rows[3].value, `${Math.round(ENERGY_FULL / ship.recharge)} s`);
+    // Tone: faster climb, slower heat, longer Shift and quicker recharge are good.
+    assert.equal(rows[0].tone, climb > 0 ? 'good' : climb < 0 ? 'bad' : 'same');
+    assert.equal(rows[1].tone, heat < 0 ? 'good' : heat > 0 ? 'bad' : 'same');
+    for (const row of rows) assert.ok(row.spoken.length > 0 && row.label.length > 0);
+  }
+  assert.ok(shipRows(BASE_SHIP).every(r => r.tone === 'same'));
+});
+
+test('ship copy follows the SHIPS table when the engine is retuned (no copied numbers)', () => {
+  const ship = SHIPS[2], saved = { ...ship };
+  try {
+    ship.heat = .5; ship.dash = .9; ship.recharge = 10;
+    const rows = shipRows(2);
+    assert.equal(rows[1].value, '−50%'); assert.equal(rows[2].value, '0.9 s'); assert.equal(rows[3].value, '10 s');
+  } finally { Object.assign(ship, saved); }
+  assert.equal(shipRows(2)[1].value, `−${Math.round((1 - SHIPS[2].heat) * 100)}%`);
+});
+
+test('ship taglines agree with the measured stats', () => {
+  const tone = (id, key) => shipRows(id).find(r => r.key === key).tone;
+  assert.match(SHIP_COPY[1].personality, /quicker.*hotter/i); assert.equal(tone(1, 'climb'), 'good'); assert.equal(tone(1, 'heat'), 'bad');
+  assert.match(SHIP_COPY[2].personality, /cool.*slower/i); assert.equal(tone(2, 'heat'), 'good'); assert.equal(tone(2, 'climb'), 'bad');
+  assert.match(SHIP_COPY[3].personality, /longer Phase Shift.*sooner/i); assert.equal(tone(3, 'shift'), 'good'); assert.equal(tone(3, 'recharge'), 'good');
+  assert.match(SHIP_COPY[BASE_SHIP].personality, /standard/i);
 });
 
 test('control copy follows the white hole and inversion', () => {

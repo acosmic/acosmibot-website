@@ -1,6 +1,6 @@
-import { SEASONS, readSeason, saveSeason, seasonalCopy, seasonEnabled, seasonState, normalizeAvailability, seasonTheme, paintBackdrop, hazardRotation } from './seasonal.mjs';
+import { SEASONS, readSeason, saveSeason, seasonalCopy, normalizeAvailability, seasonTheme, paintBackdrop, hazardRotation } from './seasonal.mjs';
 import { seasonBitCount } from './seasonal-art.mjs';
-import { seasonIcon } from './season-icons.mjs';
+import { seasonButtonModels, createSeasonButton } from './season-buttons.mjs';
 import {drawDarkn1de,createDarkCues,POSE_NAMES,holeTextFor} from './darkn1de-fx.mjs';
 import { createRun, step, DT, clamp, specialState, thrustActive, isInverted, resonanceReady, comboBonus, comboWindow, pilotRadius } from './sim.mjs';
 import { createPhaseBackdrop, drawSpecial, phaseNames, phaseBlock } from './phases-fx.mjs';
@@ -94,17 +94,7 @@ let pilotStats=null, watchedStats=null, casualStats={attempts:0,deaths:0};
 let localDeathPending=false;
 function statsCopy(stats){return stats?`Attempt ${Number(stats.attempts).toLocaleString()} · Deaths ${Number(stats.deaths).toLocaleString()}`:'Attempt — · Deaths —';}
 function renderSeasonOptions(){
-  document.querySelector('.season-options').replaceChildren(...SEASONS.filter(s=>seasonState(s,seasonAvailability)!=='hidden').map(s=>{
-    const button=document.createElement('button'),badge=document.createElement('span'),name=document.createElement('span');
-    const enabled=seasonEnabled(s,seasonAvailability),[from,to]=seasonTheme(s.id).swatch;
-    button.type='button';button.disabled=!enabled;button.style.setProperty('--season',from);button.style.setProperty('--season-to',to);
-    badge.className='season-swatch';badge.append(seasonIcon(s.id));name.textContent=s.name;button.append(badge,name);
-    if(enabled){
-      button.dataset.season=s.id;
-      button.addEventListener('click',()=>{season=saveSeason(seasonalStorage,s.id,seasonAvailability);updateSeason();sound.setSeason(season);resize();});
-    }else{const tag=document.createElement('small');tag.textContent='Coming soon';button.append(tag);}
-    return button;
-  }));
+  document.querySelector('.season-options').replaceChildren(...seasonButtonModels(seasonAvailability).map(model=>createSeasonButton(model,{onPick:id=>{season=saveSeason(seasonalStorage,id,seasonAvailability);updateSeason();sound.setSeason(season);resize();}})));
 }
 function applySeasonAvailability(value){
   seasonAvailability=normalizeAvailability(value);
@@ -317,7 +307,7 @@ function setConnectionState(state, detail = '') {
   $('connection-retry').textContent=['install','casual'].includes(state)?'Check again':'Retry Discord connection';
   if(state==='casual'){
     $('connection-note').textContent='Play for fun here. For server leaderboards, record posts, and live spectating, ask an admin to add Acosmibot. After installation, choose Check again.';
-    $('launch').disabled=false;$('launch').textContent=launchLabel();$('connection-retry').hidden=false;$('leaderboard').hidden=true;return;
+    $('launch').disabled=false;$('launch').textContent=launchLabel();$('connection-retry').hidden=false;$('leaderboard').hidden=true;updateDailyButton();return;
   }
   if(state==='install'){
     $('connection-note').textContent=detail;$('launch').disabled=true;$('launch').textContent='Add Acosmibot to play';
@@ -1149,7 +1139,7 @@ async function bootRenderer(){
   }
 }
 // Local visual QA only; stripped from production builds.
-if(import.meta.env.DEV)window.__eventHorizonDev={connectLive(options){live?.stop();live=new LiveClient({...options,onMessage:liveMessage,onStatus:setLiveStatus});$('live-lobby').hidden=false;live.start();},fly(){casualAvailable=true;setConnectionState('casual');void start();},casual(){casualAvailable=true;setConnectionState('casual');},lobby(used=false){rankedConnected=true;casualAvailable=false;dailyAttemptedDay=used?utcDay():null;setConnectionState('ready');},banner(){showBanner('NEW PHASE','GRAVITY TIDE','The hole surges · hold altitude','tide');},state:()=>({mode,score:run.score,heat:run.heat,frameMs,stats:gpu?.stats(),pipeline:{tier:pipeline.tier,scale:pipeline.scale,resolution:pipeline.resolution,hdr:pipeline.hdr,refresh:refreshMeter.hz,divisor:frameDivisorNow,budget:quality?.budgetMs,changes:quality?.changes,software:pipeline.software,gpu:gpu?.caps.gpu}}),run:()=>run,
+if(import.meta.env.DEV)window.__eventHorizonDev={connectLive(options){live?.stop();live=new LiveClient({...options,onMessage:liveMessage,onStatus:setLiveStatus});$('live-lobby').hidden=false;live.start();},fly(){casualAvailable=true;setConnectionState('casual');void start();},casual(){casualAvailable=true;setConnectionState('casual');},seasons(value={halloween:'playable',thanksgiving:'playable',christmas:'coming_soon'}){applySeasonAvailability(value);return seasonAvailability;},lobby(used=false){rankedConnected=true;casualAvailable=false;dailyAttemptedDay=used?utcDay():null;setConnectionState('ready');},banner(){showBanner('NEW PHASE','GRAVITY TIDE','The hole surges · hold altitude','tide');},state:()=>({mode,score:run.score,heat:run.heat,frameMs,stats:gpu?.stats(),pipeline:{tier:pipeline.tier,scale:pipeline.scale,resolution:pipeline.resolution,hdr:pipeline.hdr,refresh:refreshMeter.hz,divisor:frameDivisorNow,budget:quality?.budgetMs,changes:quality?.changes,software:pipeline.software,gpu:gpu?.caps.gpu}}),run:()=>run,
   alphas:()=>devAlphas.slice(),hooks:devHooks,mode:()=>mode,pipeline,hitstop,lockQuality(tier,scale=1){quality=null;gpu?.setQuality({tier,scale});},gpu:()=>gpu,lastPerf:()=>lastPerfBody,perf:(seconds=run.time)=>perfBody(perf,{flightSeconds:seconds,gpu:gpu?.caps.gpu,target:fpsTarget,auto:qualityMode==='auto',mobile:mobileControls.matches})};
 window.addEventListener('pagehide',event=>{if(event.persisted)return;disposed=true;cancelAnimationFrame(animationFrame);resizeObserver.disconnect();gpu?.destroy();});
 // DEV labs: forced courses (?eh=), warp (?warp=), a mock ranked server and course hooks.

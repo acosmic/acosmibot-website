@@ -10,6 +10,7 @@ import { courseCardModel, cardSeconds, CARD_SECONDS, CARD_SECONDS_REDUCED, CARD_
 import { forecastModel } from './daily-card.mjs';
 import { completed, resultHeading, resultLines, weeklyStanding, weeklyReset, completeDescription } from './flight-results.mjs';
 import { shipSummary } from './ship-picker.mjs';
+import { SHIP_COPY, shipRows } from './course-copy.mjs';
 import { lobbyCourse } from './dev-tools.mjs';
 
 test('engine version and the lobby course', () => {
@@ -45,7 +46,12 @@ test('the ship choice is remembered and validated', () => {
   store.set('eh-ship', 'junk'); assert.equal(readShip(storage), 0);
   assert.equal(readShip({ getItem() { throw new Error('blocked'); } }), 0);
   assert.equal(validShip(-1), 0);
-  for (const id of SHIPS.keys()) assert.match(shipSummary(id), /Thrust (low|medium|high)/);
+  for (const id of SHIPS.keys()) {
+    const summary = shipSummary(id);
+    assert.ok(summary.startsWith(`${SHIP_COPY[id].name}. ${SHIP_COPY[id].personality} `), summary);
+    for (const row of shipRows(id)) assert.ok(summary.toLowerCase().includes(row.spoken.toLowerCase()), `${id}: ${row.spoken}`);
+    assert.doesNotMatch(summary, /thrust|top speed/i);
+  }
 });
 
 const sample = {
