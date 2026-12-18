@@ -87,6 +87,10 @@ function poseLayer(texture, pose, rect = [0, 0, 1, 1], feather = 0) {
   return { mesh, aspect, rect, pose, u: shader.resources.boss.uniforms, destroy() { mesh.destroy(); geometry.destroy(true); shader.destroy(); } };
 }
 
+// A throwaway art layer for the lobby warm-up, so his shader is linked before he arrives
+// instead of on his first frame (pixi-warmup.mjs).
+export function createBossArtWarmup() { return poseLayer(Texture.WHITE, { pivot: [.5, .3] }); }
+
 function drawEye(ctx, w, h) {
   // One slanted, flat-bottomed eye; the other is mirrored.
   ctx.translate(w / 2, h / 2); ctx.rotate(-.3);
