@@ -8,6 +8,32 @@
 import { ANOMALY_COPY, BOUNTY_COPY, FORMAT_COPY, SHIP_COPY, WEEKDAYS, anomalyBonus, bountyGoal,
   percent, points, sectorName } from './course-copy.mjs';
 import { courseIcon } from './course-icons.mjs';
+import { utcDay } from './daily-lobby.mjs';
+import { utcWeekday } from './flight-setup.mjs';
+
+// A forecast belongs to one UTC day. After 00:00 UTC it must not be shown under
+// the new day's Daily button, and a course whose weekday is not today's never is.
+export function freshForecast(course, courseDay, now = Date.now()) {
+  if (!course || courseDay !== utcDay(now)) return null;
+  if (Number.isInteger(course.weekday) && course.weekday !== utcWeekday(now)) return null;
+  return course;
+}
+
+// Holds the forecast with its day. tick() (on the lobby timer) notices a new UTC
+// day: it drops the old course at once and asks for today's (once per day).
+export function createForecastStore({ now = () => Date.now(), refresh = () => {} } = {}) {
+  let course = null, day = null, asked = null;
+  return {
+    set(next, nextDay) { course = next ?? null; day = typeof nextDay === 'string' ? nextDay : utcDay(now()); },
+    get current() { return freshForecast(course, day, now()); },
+    tick() {
+      const today = utcDay(now());
+      if (day === null || day === today || asked === today) return false;
+      course = null; asked = today; refresh();
+      return true;
+    },
+  };
+}
 
 const isId = (table, id) => typeof id === 'string' && Object.hasOwn(table, id);
 

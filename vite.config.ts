@@ -3,6 +3,7 @@ import type { Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import path from 'path';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import {
   buildStructuredData,
   DOC_ROUTES,
@@ -260,8 +261,15 @@ const seoStaticPages = (): Plugin => ({
   },
 });
 
+// Event Horizon compares this with the API's /config engineHash (SHA-256 of the
+// engine file the server verifies with) before offering ranked flights.
+const eventHorizonEngineHash = createHash('sha256')
+  .update(readFileSync(path.resolve(__dirname, 'src/activities/event-horizon/sim.mjs')))
+  .digest('hex');
+
 export default defineConfig({
   plugins: [react(), seoStaticPages()],
+  define: { __EH_ENGINE_HASH__: JSON.stringify(eventHorizonEngineHash) },
   base: '/',
   server: {
     proxy: {

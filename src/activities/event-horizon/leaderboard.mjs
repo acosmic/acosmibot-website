@@ -78,6 +78,8 @@ $('board-refresh').addEventListener('click', () => void refreshBoard());
 $('board-expand').addEventListener('click', () => { const expanded = $('leaderboard').classList.toggle('expanded'); $('board-expand').textContent = expanded ? 'Show Top 3' : 'View Top 10'; $('board-expand').setAttribute('aria-expanded', String(expanded)); });
 export const boardReady = Promise.resolve();
 // The pilot's weekly league standing, for the results screen after a Daily.
+// Today's Daily board (and its course, through onDailyCourse), e.g. after 00:00 UTC.
+export async function fetchDaily() { const data = await api(boardTypes.daily.path); renderBoard({ ...data, kind: 'daily' }); return data; }
 export async function fetchWeekly() { const data = await api(boardTypes.weekly.path); renderBoard({ ...data, kind: 'weekly' }); return data; }
 // Every server's Daily Challenge rolls over at 00:00 UTC.
 export function dailyReset(now = Date.now()) {

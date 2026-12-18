@@ -2,7 +2,7 @@
 // event and the run it came from, return a feedback description; game.mjs applies
 // it with its existing toast, burst, juice, sound and haptic helpers. Keeping the
 // mapping here keeps game.mjs small and lets tests check every event has feedback.
-import { GATE_COPY, POWERUP_COPY, BOUNTY_COPY, gateKind, curseBonus, percent, points, controlCopy } from './course-copy.mjs';
+import { GATE_COPY, POWERUP_COPY, BOUNTY_COPY, gateKind, curseBonus, percent, points, controlCopy, FINISH_COPY, finishKind } from './course-copy.mjs';
 
 // Every v13 event this module answers (the v12 events stay in game.mjs).
 export const COURSE_EVENTS = Object.freeze(['course', 'gate-offer', 'gate-pass', 'gate-miss', 'powerup', 'powerup-end',
@@ -90,7 +90,7 @@ export function eventFeedback(e, run) {
       };
     }
     case 'finish': return {
-      toast: { text: `SPRINT COMPLETE · +${points(e.bonus)}`, seconds: 2.4 }, announce: `Sprint complete. Finish bonus ${points(e.bonus)} points.`,
+      toast: { text: FINISH_COPY[finishKind(run)].toast(e.bonus), seconds: 2.4 }, announce: FINISH_COPY[finishKind(run)].announce(e.bonus),
       sound: ['finish'], haptic: HAPTIC.finish,
       juice: { flash: .45, color: [1, .92, .65], zoom: .04, speedLines: 1, shock: 1.3 }, burst: { at: 'pilot', color: COLORS.finish, count: 60, ring: 260 },
     };

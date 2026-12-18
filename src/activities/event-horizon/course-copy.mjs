@@ -102,6 +102,25 @@ export function clock(seconds) {
 }
 export const percent = fraction => `+${Math.round((Number(fraction) || 0) * 100)}%`;
 export const points = n => Math.floor(Number(n) || 0).toLocaleString('en-US');
+
+// The two ways a flight ends with cause 'complete': a sprint reaching 3:00 (with
+// its finish bonus), or any other flight reaching the ten-minute flight limit
+// (no bonus: surviving the whole flight is the achievement).
+export const finishKind = run => run?.course?.format === 'sprint' ? 'sprint' : 'limit';
+export const FINISH_COPY = Object.freeze({
+  sprint: {
+    heading: 'SPRINT COMPLETE',
+    toast: bonus => `SPRINT COMPLETE · +${points(bonus)}`,
+    announce: bonus => `Sprint complete. Finish bonus ${points(bonus)} points.`,
+    text: 'Three minutes flown to the end.',
+  },
+  limit: {
+    heading: 'TEN MINUTES FLOWN',
+    toast: () => 'TEN MINUTES · FLIGHT COMPLETE',
+    announce: () => 'Ten minutes flown. You reached the flight limit.',
+    text: 'You reached the flight limit: ten minutes in orbit, the longest flight there is.',
+  },
+});
 export const shipName = id => SHIP_COPY[id]?.name ?? 'Unknown ship';
 export const sectorName = id => SECTOR_NAMES[id] ?? SECTOR_NAMES[0];
 export const phaseName = kind => (PHASE_COPY[kind] ?? STAGE_COPY[kind])?.name ?? 'NEW PHASE';

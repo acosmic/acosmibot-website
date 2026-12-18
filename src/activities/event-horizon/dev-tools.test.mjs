@@ -18,7 +18,7 @@ test('?eh= parses a forced course and ignores unknown ids', () => {
 
 test('?warp= accepts seconds or gate', () => {
   assert.equal(parseWarp('?warp=75'), 75); assert.equal(parseWarp('?warp=gate'), 'gate');
-  assert.equal(parseWarp('?warp=-1'), null); assert.equal(parseWarp(''), null); assert.equal(parseWarp('?warp=9999'), 590);
+  assert.equal(parseWarp('?warp=-1'), null); assert.equal(parseWarp(''), null); assert.equal(parseWarp('?warp=9999'), 599);
 });
 
 test('warp reaches the target alive and its inputs replay to the same state', () => {
