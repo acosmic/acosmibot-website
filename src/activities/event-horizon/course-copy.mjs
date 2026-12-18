@@ -179,7 +179,8 @@ export function controlCopy(run) {
     coolHint: inverted ? `Release boost to move ${safe} and cool down` : `Getting hot — boost ${safe} to cool down`,
     critical: inverted ? 'HEAT CRITICAL — RELEASE TO COOL' : `HEAT CRITICAL — BOOST ${white ? 'IN' : 'OUT'} TO COOL`,
     canvasLabel: `Flight area. Hold Space, W, Arrow Up, or hold the flight area to ${inverted ? 'dive' : 'boost'} ${inverted ? fall : safe}. ${coast} to move ${inverted ? safe : fall}. Shift activates Phase Shift.`,
-    zone: white ? 'Outer edge scores' : 'Orbit Score',
+    // Same length as the default so the telemetry panel never wraps.
+    zone: white ? 'Outer Score' : 'Orbit Score',
   };
 }
 

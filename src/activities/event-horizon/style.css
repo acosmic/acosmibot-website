@@ -373,7 +373,8 @@ h1 span{filter:none}
   .course-top{justify-content:flex-end;gap:5px}
   .course-top .course-status{order:1}.course-top .course-chips{order:2;flex-basis:100%;justify-content:flex-end}
   .course-format{font-size:10px;padding:3px 8px}
-  .course-chip{font-size:9.5px;padding:2px 6px 2px 4px;gap:3px}
+  /* Phones: icon + bonus only (the chip's aria-label and title keep the full name). */
+  .course-chip{font-size:9.5px;padding:2px 6px 2px 4px;gap:3px}.course-chip .chip-name{display:none}
   .course-icon{width:12px;height:12px}
   .course-bounties{display:grid;grid-template-columns:1fr 1fr;gap:5px;width:100%}
   .course-bounty{width:auto;grid-template-columns:auto minmax(0,1fr);font-size:10px;padding:4px 6px 6px}

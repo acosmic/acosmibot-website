@@ -90,6 +90,7 @@ export function eventFeedback(e, run) {
       };
     }
     case 'finish': return {
+      toast: { text: `SPRINT COMPLETE · +${points(e.bonus)}`, seconds: 2.4 }, announce: `Sprint complete. Finish bonus ${points(e.bonus)} points.`,
       sound: ['finish'], haptic: HAPTIC.finish,
       juice: { flash: .45, color: [1, .92, .65], zoom: .04, speedLines: 1, shock: 1.3 }, burst: { at: 'pilot', color: COLORS.finish, count: 60, ring: 260 },
     };

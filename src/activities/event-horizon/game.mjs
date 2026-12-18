@@ -385,7 +385,7 @@ function syncHUD() {
   if(!watching)setText('result-counts',countText);
   syncControls();
   // A spectator's HUD waits for the first snapshot instead of showing the placeholder course.
-  if(watching&&!watchedCourse)courseHud.hide();else courseHud.update(run);
+  if((watching&&!watchedCourse)||$('hud').hidden)courseHud.hide();else courseHud.update(run);
   shownScore=watching?run.score:rollToward(shownScore,run.score,frameMs/1000);
   setText('score',label('score',Math.floor(shownScore),localNumber)); setText('best',`BEST ${label('best',Math.floor(best),localNumber)}`);
   const tier=heatTier(run.multiplier);
@@ -531,7 +531,7 @@ function showOverlay(title,description,action) {
   clearInput(); $('overlay').hidden=false; $('overlay').classList.add('compact'); $('overlay').classList.remove('placed','champion');
   $('screen-title').textContent=title; $('screen-description').textContent=description;
   $('launch').textContent=action; $('flight-controls').hidden=true; $('hud').hidden=true;
-  $('pause').disabled=true; $('toast').textContent=''; hideBanner();
+  $('pause').disabled=true; $('toast').textContent=''; hideBanner(); courseHud.hide(); hideLaunchCard();
   $('launch').focus({preventScroll:true});
 }
 function pause() {

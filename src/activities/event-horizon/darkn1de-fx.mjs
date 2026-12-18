@@ -179,7 +179,7 @@ export function darkn1deView(run, reduced = false, memory = null) {
         dissolve: 1 - smooth(0, .5, e), glitch: Math.sin(swap * Math.PI) * .9, sway: 1.3,
       }));
       if (e > 2.75) view.layers.push(layer('inversion', { h: lerp(.95, .68, smooth(2.75, EMERGE_SECONDS, e)), y: -.02, alpha: smooth(2.75, 3.1, e), glitch: 1 - smooth(2.9, 3.5, e) }));
-      view.title = { text: 'DARKN1DE', alpha: smooth(IGNITE, IGNITE + .12, e) * (1 - smooth(3.0, 3.5, e)), glitch: Math.max(ignite, pulse(e, 2.3, 9) * .6), scale: 1 + .25 * pulse(e, IGNITE, 9) };
+      view.title = { text: bossCaption(run)[0] || 'DARKN1DE', alpha: smooth(IGNITE, IGNITE + .12, e) * (1 - smooth(3.0, 3.5, e)), glitch: Math.max(ignite, pulse(e, 2.3, 9) * .6), scale: 1 + .25 * pulse(e, IGNITE, 9) };
       view.tether = smooth(3.2, EMERGE_SECONDS, e);
     } else {
       view.stage = 'inversion';

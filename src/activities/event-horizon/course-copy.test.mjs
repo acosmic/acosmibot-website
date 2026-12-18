@@ -65,7 +65,7 @@ test('control copy follows the white hole and inversion', () => {
   const plain = controlCopy(createRun(1, 0, { anomalies: [] }));
   assert.equal(plain.holdTitle, 'HOLD TO BOOST'); assert.equal(plain.safe, 'outward'); assert.match(plain.critical, /BOOST OUT/);
   const white = controlCopy(createRun(1, 0, { anomalies: ['whitehole'] }));
-  assert.equal(white.safe, 'inward'); assert.match(white.critical, /BOOST IN/); assert.equal(white.zone, 'Outer edge scores');
+  assert.equal(white.safe, 'inward'); assert.match(white.critical, /BOOST IN/); assert.equal(white.zone, 'Outer Score');
   const inverted = controlCopy(createRun(1, 0, { anomalies: ['inverted'] }));
   assert.equal(inverted.holdTitle, 'HOLD TO DIVE'); assert.match(inverted.critical, /RELEASE/);
   assert.equal(controlCopy(null).holdTitle, 'HOLD TO BOOST');
