@@ -34,6 +34,11 @@ const FLAME_ANGLE=2.547;
 // the browser's gradient dithering into a visible grid on high-DPI screens.
 const NEBULA_RES=1.5;
 const DIVE_SECONDS=1.1;
+// Bakes paint on CPU-backed canvases: an accelerated canvas rasterizes in the GPU process,
+// where each new kind of 2D drawing compiles shaders first (on a software renderer that
+// took up to a second on the frame a new object first appeared), and is then copied back.
+export const CPU_CANVAS={willReadFrequently:true};
+let measure=null;
 // Einstein radius of the background lens, in hole radii.
 const LENS_EINSTEIN=.4;
 
@@ -73,14 +78,14 @@ export async function createFlightRenderer(canvas,{onLost=()=>{},onRestored=()=>
   function bake(w,h,draw,ratio=config.ratio){
     const buffer=document.createElement('canvas');
     buffer.width=Math.max(1,Math.ceil(w*ratio));buffer.height=Math.max(1,Math.ceil(h*ratio));
-    const ctx=buffer.getContext('2d');ctx.scale(ratio,ratio);draw(ctx);
+    const ctx=buffer.getContext('2d',CPU_CANVAS);ctx.scale(ratio,ratio);draw(ctx);
     return {buffer,ctx,texture:makeTexture(buffer,ratio)};
   }
   function sprite(texture,parent=world){const s=new Sprite(texture);parent.addChild(s);return s;}
   function centered(w,h,draw,parent=world){const image=bake(w,h,c=>{c.translate(w/2,h/2);draw(c);});const s=sprite(image.texture,parent);s.anchor.set(.5);return {s,...image};}
   function label(text,font,color,maxWidth){
     const key=JSON.stringify([text,font,color,maxWidth]);let entry=labels.get(key);if(entry){entry.used=frame;return entry.texture;}
-    const c=document.createElement('canvas').getContext('2d');c.font=font;
+    const c=measure??=document.createElement('canvas').getContext('2d',CPU_CANVAS);c.font=font;
     const size=Number(font.match(/([\d.]+)px/)[1]),w=Math.max(1,Math.min(c.measureText(text).width,maxWidth??Infinity));
     const image=bake(w+12,size*2,c=>{c.textAlign='center';c.textBaseline='middle';c.font=font;c.shadowColor='rgba(0,0,0,.65)';c.shadowBlur=6;c.fillStyle=color;c.fillText(text,(w+12)/2,size,maxWidth);});
     labels.set(key,{texture:image.texture,used:frame});return image.texture;

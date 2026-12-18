@@ -353,7 +353,7 @@ function resize() {
     size: .4 + (i % 4) * .35, phase: i * .84, layer: 1 + i % 3,
   }));
   backdrop = document.createElement('canvas'); backdrop.width = Math.ceil(width); backdrop.height = Math.ceil(height);
-  const b = backdrop.getContext('2d');
+  const b = backdrop.getContext('2d',{willReadFrequently:true});
   paintBackdrop(b,width,height,season);
   gpu?.resize({width,height,ratio,deviceRatio:devicePixelRatio||1,camera,reduced,backdrop,stars,season});
   if(quality)restartQuality(quality,performance.now());

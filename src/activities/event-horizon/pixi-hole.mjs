@@ -101,7 +101,7 @@ export function createHoleScene({width,height,ratio=2,camera,reduced=false,palet
     const bottom=Math.min(height,Math.ceil((cy+r*extent)*ratio)/ratio);
     const buffer=document.createElement('canvas');
     buffer.width=Math.max(1,Math.round((right-left)*ratio));buffer.height=Math.max(1,Math.round((bottom-top)*ratio));
-    const ctx=buffer.getContext('2d');ctx.scale(ratio,ratio);ctx.translate(-left,-top);
+    const ctx=buffer.getContext('2d',{willReadFrequently:true});ctx.scale(ratio,ratio);ctx.translate(-left,-top);
     const layers={bloom:false,streams:false,core:false,photons:false,embers:false,lane:false};layers[name]=true;
     drawBlackHole(ctx,0,camera,reduced,{},layers,0,0,palette);
     const texture=new Texture({source:new CanvasSource({resource:buffer,resolution:ratio})});
