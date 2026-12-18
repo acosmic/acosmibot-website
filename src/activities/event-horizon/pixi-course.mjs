@@ -20,7 +20,7 @@ import {
   flareRegion, jetRegion, hotLaneRegion, flareEta, cometEta, wellPull, bentByWell, magnetReach,
   courseFxSettings, drawRadius, mirrorAnchor, runKey,
 } from './course-geometry.mjs';
-import { resolveSector, sectorTheme } from './sectors.mjs';
+import { lowTierLook, resolveSector, sectorTheme } from './sectors.mjs';
 import { LANE_COPY } from './course-copy.mjs';
 import {
   TONES, gateTone, drawGate, drawPowerUp, drawMine, drawMineHalo, drawCrystalFragment, drawCometHead,
@@ -96,11 +96,15 @@ export function createCourseLayer({ scene, world, ui, overlay, objects, holeGlow
 
   const lanes = new Graphics();
   const whiteGlow = new Sprite(tex.glow), whiteRings = [new Sprite(tex.ring), new Sprite(tex.ring)];
-  for (const s of [whiteGlow, ...whiteRings]) { s.anchor.set(.5); s.blendMode = 'add'; s.position.set(g.cx, g.cy); s.visible = false; }
+  // Low tier only: a halo in the sector's glow colour over the baked hole (see lowTierLook).
+  const sectorHalo = new Sprite(tex.glow);
+  for (const s of [whiteGlow, sectorHalo, ...whiteRings]) { s.anchor.set(.5); s.blendMode = 'add'; s.position.set(g.cx, g.cy); s.visible = false; }
   whiteGlow.tint = 0xe4f4ff;
   for (const s of whiteRings) s.tint = 0xcfeaff;
   const title = new Sprite(Texture.EMPTY); title.anchor.set(.5); title.position.set(g.cx, g.cy);
   const laneLabels = Array.from({ length: 6 }, () => { const s = new Sprite(Texture.EMPTY); s.anchor.set(.5); return s; });
+  // The halo sits behind the hole, so the shadow stays black and the colour rings it.
+  world.addChildAt(sectorHalo, world.getChildIndex(holeGlow));
   laneLayer.addChild(whiteGlow, ...whiteRings, lanes, title, ...laneLabels);
 
   const fieldGfx = new Graphics();        // telegraph fills and lines under the objects
@@ -428,7 +432,12 @@ export function createCourseLayer({ scene, world, ui, overlay, objects, holeGlow
       const k = settings.pulse ? (t * .45 + i * .5) % 1 : .5;
       s.width = s.height = R * (.75 + k * .5); s.alpha = (1 - k) * .35;
     });
-    if (whiteGlow.visible) { whiteGlow.width = whiteGlow.height = R * 1.05 * (1 + (settings.pulse ? .04 * Math.sin(t * 2) : 0)); whiteGlow.alpha = .42; }
+    // The baked hole (no disk shader) keeps its season colours; the halo carries the sector.
+    const baked = !!hole?.disk && !hole.disk.mesh.visible, lowLook = baked && atmosphere?.theme ? lowTierLook(atmosphere.theme) : null;
+    sectorHalo.visible = !!lowLook && lowLook.haloAlpha > 0 && !white;
+    if (sectorHalo.visible) { sectorHalo.tint = rgbHex(lowLook.halo); sectorHalo.width = sectorHalo.height = R * 3.6; sectorHalo.alpha = lowLook.haloAlpha * 1.5; }
+    // Over the baked hole the glow is the whole white core, so it is larger and brighter there.
+    if (whiteGlow.visible) { whiteGlow.width = whiteGlow.height = R * (baked ? 1.3 : 1.05) * (1 + (settings.pulse ? .04 * Math.sin(t * 2) : 0)); whiteGlow.alpha = baked ? .9 : .42; }
 
     if (!flying || !run) { hideAll(); stepSparks(dt); return; }
     const m = memoFor(run), Rp = drawRadius(run, mode);

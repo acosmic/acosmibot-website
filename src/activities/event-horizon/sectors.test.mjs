@@ -99,3 +99,20 @@ test('seasonal sectors vary the season palette without leaving its family', () =
     assert.ok(mids.size >= 6, `${season} sectors differ`);
   }
 });
+
+test('low tier: sector 0 is the untinted artwork, other sectors tint the baked sky and add a halo', async () => {
+  const { lowTierLook } = await import('./sectors.mjs');
+  for (const season of ['classic', 'halloween', 'thanksgiving', 'christmas']) {
+    const base = lowTierLook(sectorTheme(0, season));
+    assert.deepEqual(base.far, [1, 1, 1]); assert.deepEqual(base.near, [1, 1, 1]); assert.equal(base.haloAlpha, 0);
+    const seen = new Set();
+    for (let sector = 0; sector < SECTOR_COUNT; sector++) {
+      const look = lowTierLook(sectorTheme(sector, season));
+      for (const tint of [look.far, look.near, look.halo]) for (const v of tint) assert.ok(v >= 0 && v <= 1);
+      assert.ok(Math.max(...look.far) > .99 && Math.max(...look.near) > .99);   // never darkens the whole sky
+      if (sector) assert.ok(look.haloAlpha > 0);
+      seen.add(look.far.map(v => v.toFixed(2)).join());
+    }
+    if (season === 'classic') assert.equal(seen.size, SECTOR_COUNT);   // eight different skies
+  }
+});

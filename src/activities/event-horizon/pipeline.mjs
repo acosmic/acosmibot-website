@@ -64,7 +64,7 @@ const LOW = Object.freeze({
   holeFx: 0,
   lit: false, pointLights: false, shadows: false, hullLight: false, foreground: 0, streaks: 0, ghosts: 6,
   trailSeconds: .32, glint: false, bakesPerFrame: 0, entityShaders: false, particles: .5, extras: false,
-  courseSparks: 8, fieldLines: false, slowTint: true, whiteGlow: false,
+  courseSparks: 8, fieldLines: false, slowTint: true, whiteGlow: true,
 });
 export const TIER_FEATURES = Object.freeze({
   low: LOW,

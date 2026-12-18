@@ -10,7 +10,7 @@
 // Tiers (pipeline.mjs, TIER_FEATURES): low = all off (the renderer shows its
 // baked nebula instead), medium/high/ultra scale fog resolution, star and dust counts. Reduced effects: no dust, the fog is drawn
 // once and does not move, deep stars do not drift or twinkle.
-import { resolveSector, sectorTheme } from './sectors.mjs';
+import { lowTierLook, resolveSector, sectorTheme } from './sectors.mjs';
 import { tideStrength } from './tide-fx.mjs';
 import { createDust } from './pixi-dust.mjs';
 import { createFog } from './pixi-fog.mjs';
@@ -25,6 +25,10 @@ export function createAtmosphere({ renderer, bg, world, hole, holeGlow, nebula =
   let theme = sectorTheme(resolveSector(sector), season);
   hole?.setTheme?.(theme);
   hole?.setTier?.(tier);
+  // The baked sky (low tier) takes the sector's colour as a tint; sector 0 is untinted.
+  const hex = ([r, g, b]) => (Math.round(r * 255) << 16) | (Math.round(g * 255) << 8) | Math.round(b * 255);
+  const tintSky = () => { const look = lowTierLook(theme); if (nebula[0]) nebula[0].tint = hex(look.far); if (nebula[1]) nebula[1].tint = hex(look.near); };
+  tintSky();
   const fog = createFog({ renderer, width, height, theme, camera, tier, reduced });
   const stars = createStars({ width, height, theme, tier, reduced });
   const dust = createDust({ camera, theme, width, height, tier, reduced });
@@ -59,6 +63,7 @@ export function createAtmosphere({ renderer, bg, world, hole, holeGlow, nebula =
     setTheme(next) {
       theme = next;
       hole?.setTheme?.(next); fog.setTheme(next); stars.setTheme(next); dust.setTheme(next);
+      tintSky();
     },
     // Course look on the hole (white-hole courses invert it). Cheap and idempotent:
     // the course layer may call it every frame with the flight's anomalies.

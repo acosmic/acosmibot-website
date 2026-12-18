@@ -211,6 +211,20 @@ export function sectorTheme(id, season = 'classic') {
   return theme;
 }
 
+// Low tier draws no fog, shader stars or disk shader, so a sector would only change the HUD
+// accent there. Its baked sky sprites are tinted instead, and the baked hole gets a halo in
+// the sector's glow colour. Tints are relative to sector 0 of the same season, so sector 0
+// is exactly the untinted artwork (tint 1,1,1 and no halo).
+export function lowTierLook(theme) {
+  const base = sectorTheme(0, theme.season);
+  const relative = (colour, reference) => {
+    const ratio = colour.map((v, i) => v / Math.max(reference[i], .02)), top = Math.max(...ratio, 1e-6);
+    return ratio.map(v => .15 + .85 * Math.min(1, v / top));
+  };
+  return { far: relative(theme.fog[0], base.fog[0]), near: relative(theme.fog[1], base.fog[1]),
+    halo: [...theme.glow], haloAlpha: theme.sector === 0 ? 0 : .34 };
+}
+
 // --- geometry shared with the hole shader (kept in JS so tests can check it) ---
 
 // Radius at which the shadow's edge and the photon ring sit (hole units).
