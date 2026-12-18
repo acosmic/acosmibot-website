@@ -901,8 +901,9 @@ h1 span{filter:none}
 
 /* ---- Tiers, reduced effects, reduced motion ----------------------------------------------- */
 /* Raster warm-up (hud-warm.mjs): copies of the flight HUD painted once in the lobby on the static
-   tier. Its own compositor layer, so the copies rasterise like the real panels; 1% opacity. */
-.hud-warm{position:absolute;inset:0;z-index:7;pointer-events:none;opacity:.01;will-change:opacity;overflow:hidden}
+   tier. Its own compositor layer, so the copies rasterise like the real panels. At 0.4% opacity
+   white text moves a pixel by one 8-bit level at most (1% left readable ghosts in the lobby). */
+.hud-warm{position:absolute;inset:0;z-index:7;pointer-events:none;opacity:.004;will-change:opacity;overflow:hidden}
 /* A tick repaints parts of every copy (partial raster of tiles that are already drawn). */
 .hud-warm.tick :is(svg,.course-icon){color:#fdfdfd}
 /* Static tier (low quality or software rendering): the material without loops or blur. */

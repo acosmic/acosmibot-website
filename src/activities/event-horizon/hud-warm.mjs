@@ -10,9 +10,9 @@
 // power-ups, bounties, Darkn1de's stage plates) and as the 700-1,000 ms ready screen.
 //
 // While the lobby is up this paints copies of the flight HUD, in the states a flight
-// shows, in a layer at 1% opacity, so the browser compiles those pipelines before
+// shows, in a layer at 0.4% opacity, so the browser compiles those pipelines before
 // Launch. The layer is its own compositor layer (will-change: opacity), so the copies
-// are rasterised exactly as the real panels are; only the compositor applies the 1%.
+// are rasterised exactly as the real panels are; only the compositor applies the opacity.
 // It runs once per page, in groups a few frames apart (one long lobby frame per group
 // on a software GPU instead of one very long one), and is cancelled at once by Launch.
 // Presentation only: nothing here reads input or writes the run.
