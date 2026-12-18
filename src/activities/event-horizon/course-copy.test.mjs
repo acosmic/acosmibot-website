@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { ANOMALIES, BOUNTIES, FORMATIONS, FORMATS, GATE_BOONS, GATE_CURSES, PHASE_KINDS, POWERUPS, SHIPS, createRun, step } from './sim.mjs';
 import { ANOMALY_COPY, BOUNTY_COPY, FORMATION_COPY, FORMAT_COPY, GATE_COPY, PHASE_COPY, POWERUP_COPY, SECTOR_NAMES, SHIP_COPY, STAGE_COPY,
   anomalyBonus, bountyGoal, bountyProgress, controlCopy, curseBonus, gateKind, phaseCueLine, phaseName,
-  BASE_SHIP, ENERGY_FULL, climbSeconds, shipFacts, shipRows } from './course-copy.mjs';
+  BASE_SHIP, ENERGY_FULL, climbSeconds, diveSeconds, shipFacts, shipRows } from './course-copy.mjs';
 import { ICONS, hasIcon } from './course-icons.mjs';
 import { phaseNames } from './phases-fx.mjs';
 import { sectorTheme } from './sectors.mjs';
@@ -68,15 +68,29 @@ test('ship facts are read from the SHIPS table and measured from the engine', ()
   for (const ship of SHIPS) {
     const f = shipFacts(ship.id);
     assert.equal(f.heat, ship.heat); assert.equal(f.shift, ship.dash); assert.equal(f.recharge, ENERGY_FULL / ship.recharge);
+    assert.equal(f.armor, ship.armor); assert.equal(f.shards, ship.shards); assert.equal(f.heatCap, ship.heatCap);
     assert.equal(f.climb, climbFrom(ship.id, .5, 1, true) / 60);
+    assert.equal(f.dive, climbFrom(ship.id, 1, .5, false) / 60);
   }
-  // More thrust climbs faster: the measured order follows the engine's thrust order.
-  const byThrust = [...SHIPS].sort((a, b) => b.thrust - a.thrust).map(s => s.id);
-  const byClimb = [...SHIPS].sort((a, b) => climbSeconds(a.id) - climbSeconds(b.id)).map(s => s.id);
-  assert.deepEqual(byClimb, byThrust);
-  // Diving is gravity alone: every ship falls equally fast, which is why the card says "Climb", not "Handling".
-  const dives = SHIPS.map(s => climbFrom(s.id, 1, .5, false));
-  assert.ok(dives.every(t => t === dives[0]), dives.join());
+  // The Kestrel climbs and dives fastest; the heavier Glacier is never quicker than the Wayfarer.
+  for (const measure of [climbSeconds, diveSeconds]) {
+    const order = [...SHIPS].sort((a, b) => measure(a.id) - measure(b.id)).map(s => s.id);
+    assert.equal(order[0], 1, measure.name); assert.ok(measure(2) >= measure(0), measure.name);
+  }
+  assert.ok(climbSeconds(2) > climbSeconds(0));
+  // Only the Glacier is armoured: it launches with its shield up.
+  for (const ship of SHIPS) assert.equal(createRun(1, 0, { anomalies: [], ship: ship.id }).shield, ship.armor > 0 ? 1 : 0);
+  assert.deepEqual(SHIPS.filter(s => s.armor > 0).map(s => s.id), [2]);
+});
+
+test('an armoured hull re-arms its shield armor seconds after a hit', () => {
+  const s = createRun(1, 0, { anomalies: [], ship: 2, format: 'endless' });
+  s.nextWave = s.nextCrosser = s.nextGate = s.nextPowerup = s.slotAt = 1e9;
+  s.shield = 0; s.shieldClock = 0;
+  let ticks = 0;
+  while (s.shield === 0 && ticks < 60 * 60) { step(s, { boost: s.radius < .8 }); ticks++; }
+  assert.equal(s.shield, 1);
+  assert.ok(Math.abs(ticks / 60 - SHIPS[2].armor) < 2 / 60, String(ticks / 60));
 });
 
 test('Phase Shift fires at ENERGY_FULL energy and recharges at the ship rate', () => {
@@ -119,8 +133,9 @@ test('ship copy follows the SHIPS table when the engine is retuned (no copied nu
 
 test('ship taglines agree with the measured stats', () => {
   const tone = (id, key) => shipRows(id).find(r => r.key === key).tone;
-  assert.match(SHIP_COPY[1].personality, /quicker.*hotter/i); assert.equal(tone(1, 'climb'), 'good'); assert.equal(tone(1, 'heat'), 'bad');
-  assert.match(SHIP_COPY[2].personality, /cool.*slower/i); assert.equal(tone(2, 'heat'), 'good'); assert.equal(tone(2, 'climb'), 'bad');
+  assert.match(SHIP_COPY[1].personality, /quicker.*overheats sooner/i); assert.ok(shipFacts(1).heatCap < 1); assert.equal(tone(1, 'climb'), 'good'); assert.equal(tone(1, 'heat'), 'bad');
+  assert.match(SHIP_COPY[2].personality, /armoured.*cool.*slower/i); assert.equal(tone(2, 'heat'), 'good'); assert.equal(tone(2, 'climb'), 'bad');
+  assert.ok(shipFacts(2).armor > 0);
   assert.match(SHIP_COPY[3].personality, /longer Phase Shift.*sooner/i); assert.equal(tone(3, 'shift'), 'good'); assert.equal(tone(3, 'recharge'), 'good');
   assert.match(SHIP_COPY[BASE_SHIP].personality, /standard/i);
 });
@@ -162,4 +177,17 @@ test('sprint length and depth threshold match the engine', () => {
   for (let lane = 1.05; lane > .5; lane -= .005) { const r = depth(lane); if (r.multiplier < DEPTH_MULTIPLIER - .05 && !below) below = r; if (r.multiplier >= DEPTH_MULTIPLIER + .05) { above = r; break; } }
   assert.ok(below && above, 'probe found both sides');
   assert.equal(below.gain, 0); assert.ok(above.gain > 0);
+});
+
+test('Phase Shift lasts the ship\'s dash seconds: 1.25 s on the Wayfarer', () => {
+  assert.equal(SHIPS[0].dash, 1.25);
+  for (const ship of SHIPS) {
+    const s = createRun(1, 0, { anomalies: [], ship: ship.id });
+    s.nextWave = s.nextCrosser = s.nextGate = s.nextPowerup = s.slotAt = 1e9;
+    step(s, { boost: true, dash: true });
+    let ticks = 1;
+    while (s.phase > 0 && ticks < 600) { step(s, { boost: s.radius < .8 }); ticks++; }
+    // The press tick plus one tick per started 1/60 s of the shift.
+    assert.equal(ticks, 1 + Math.ceil(ship.dash * 60 - 1e-9), `ship ${ship.id}`);
+  }
 });

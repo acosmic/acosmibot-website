@@ -142,7 +142,8 @@ test('crystal rocks shatter under Phase Shift for points, charge and two stacks,
   step(s, { dash: true });
   const e = s.events.find(x => x.type === 'crystal');
   assert.ok(e && e.combo === 2); assert.equal(s.combo, 2); assert.ok(s.energy >= 25); assert.equal(s.objects.length, 0);
-  const t = quiet(); t.objects = [obj(t, 'crystal', .8, .005, .036)]; step(t, {});
+  // An unarmoured hull (the Glacier would absorb the hit with its built-in shield).
+  const t = quiet(42, 0, { anomalies: [], ship: 0 }); t.objects = [obj(t, 'crystal', .8, .005, .036)]; step(t, {});
   assert.equal(t.alive, false); assert.match(t.cause, /debris/);
 });
 test('gates grant effects for the rest of the run, resolve their trio once, and cap stacking', () => {

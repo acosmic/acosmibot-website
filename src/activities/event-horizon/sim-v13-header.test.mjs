@@ -122,7 +122,7 @@ const tmp = mkdtempSync(join(tmpdir(), 'eh13-header-'));
 writeFileSync(join(tmp, 'engine.mjs'), SRC.replace('function die(s, cause) {', 'function die(s, cause) { return false;'));
 const tough = await import(pathToFileURL(join(tmp, 'engine.mjs')).href);
 rmSync(tmp, { recursive: true, force: true });
-for (const [engine, flights] of [[tough, FULL ? 60 : 8], [E, FULL ? 200 : 24]]) for (let i = 0; i < flights; i++) {
+for (const [engine, flights] of [[tough, FULL ? 60 : 12], [E, FULL ? 200 : 24]]) for (let i = 0; i < flights; i++) {
   const s = engine.createRun((Math.imul(i + 7, 2246822519) ^ 0x2c1b3c6d) >>> 0, i % 3 ? 1 | ((i % 7) << 1) : 0,
     i % 5 === 4 ? { anomalies: [E.ANOMALIES[i % 8]], format: E.FORMATS[i % 4] } : null);
   if (engine === tough) s.shield = 1; // so contacts also break shields

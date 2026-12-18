@@ -86,8 +86,8 @@ export const BOUNTY_COPY = Object.freeze({
 // Taglines stay short and must agree with the measured stats below (tested).
 export const SHIP_COPY = Object.freeze([
   { name: 'Wayfarer', personality: 'The standard ship. The others are measured against it.' },
-  { name: 'Kestrel', personality: 'Climbs quicker, runs hotter.' },
-  { name: 'Glacier', personality: 'Stays cool, climbs a little slower.' },
+  { name: 'Kestrel', personality: 'Quicker both ways; runs hotter and overheats sooner.' },
+  { name: 'Glacier', personality: 'Armoured and cool; slower to change lane.' },
   { name: 'Wraith', personality: 'Longer Phase Shift that recharges sooner.' },
 ]);
 
@@ -170,30 +170,41 @@ export function bountyProgress(run, b) {
 
 // ---- ships ---------------------------------------------------------------------
 // What a ship changes, measured from the engine so the lobby can never drift from it.
-// A ship changes only three things: how fast it climbs while boosting (thrust and
-// its speed cap), how fast heat builds, and its Phase Shift (length and recharge).
-// Orbit speed, scoring and hazards are the same for every ship. Ship 0 is the
-// baseline every other ship is compared to.
+// A ship changes how fast it changes lane (climb force, top speed and damping, so both
+// climb and dive), how fast heat builds and how much it holds, its Phase Shift (length
+// and recharge), an
+// armoured hull's built-in shield (re-arm time) and energy per shard. Orbit speed,
+// scoring and hazards are the same for every ship. Ship 0 is the baseline every other
+// ship is compared to.
 export const BASE_SHIP = 0;
 export const ENERGY_FULL = 100; // Phase Shift fires at 100 energy (sim handleDash; tested)
 const CLIMB_FROM = .5, CLIMB_TO = 1;
-const climbCache = new Map();
-// Seconds to climb from an inner lane to an outer one from rest, holding boost, in a
-// throwaway run with no anomalies (presentation only, never the live run).
+const climbCache = new Map(), diveCache = new Map();
+// Seconds to cross between an inner lane and an outer one from rest, in a throwaway run
+// with no anomalies (presentation only, never the live run): holding boost to climb,
+// releasing it to dive.
+function crossSeconds(id, boost) {
+  const s = createRun(1, 0, { anomalies: [], ship: id, format: 'endless' });
+  s.radius = boost ? CLIMB_FROM : CLIMB_TO; s.velocity = 0;
+  let ticks = 0;
+  while ((boost ? s.radius < CLIMB_TO : s.radius > CLIMB_FROM) && s.alive && ticks < 1200) { step(s, { boost }); ticks++; }
+  return ticks / 60;
+}
 export function climbSeconds(id) {
-  if (!climbCache.has(id)) {
-    const s = createRun(1, 0, { anomalies: [], ship: id, format: 'endless' });
-    s.radius = CLIMB_FROM; s.velocity = 0;
-    let ticks = 0;
-    while (s.radius < CLIMB_TO && s.alive && ticks < 1200) { step(s, { boost: true }); ticks++; }
-    climbCache.set(id, ticks / 60);
-  }
+  if (!climbCache.has(id)) climbCache.set(id, crossSeconds(id, true));
   return climbCache.get(id);
 }
-// Plain facts for one ship: climb seconds, heat multiplier, Phase Shift seconds, recharge seconds.
+export function diveSeconds(id) {
+  if (!diveCache.has(id)) diveCache.set(id, crossSeconds(id, false));
+  return diveCache.get(id);
+}
+// Plain facts for one ship: climb and dive seconds, heat multiplier, share of the heat the
+// hull holds before it overheats, Phase Shift seconds, recharge seconds, armour re-arm
+// seconds (0: no armour) and energy per shard.
 export function shipFacts(id) {
   const ship = SHIPS[id] ?? SHIPS[BASE_SHIP];
-  return { climb: climbSeconds(ship.id), heat: ship.heat, shift: ship.dash, recharge: ENERGY_FULL / ship.recharge };
+  return { climb: climbSeconds(ship.id), dive: diveSeconds(ship.id), heat: ship.heat, heatCap: ship.heatCap, shift: ship.dash,
+    recharge: ENERGY_FULL / ship.recharge, armor: ship.armor, shards: ship.shards };
 }
 const pct = v => `${Math.round(Math.abs(v) * 100)}%`;
 export const seconds = v => `${Math.round(v * 100) % 10 ? v.toFixed(2) : v.toFixed(1)} s`;
