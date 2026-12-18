@@ -902,6 +902,9 @@ h1 span{filter:none}
 /* ---- Tiers, reduced effects, reduced motion ----------------------------------------------- */
 /* Static tier (low quality or software rendering): the material without loops or blur. */
 #game[data-hud-fx=static] .glass::after,#game[data-hud-fx=static] .heat-grad::after{animation:none!important;opacity:0}
+/* The banner title's blur and letter-spacing sweep re-filter (and re-lay out) a large text layer
+   every frame: 150-350 ms frames on a software renderer. Static fades and slides it instead. */
+#game[data-hud-fx=static] #phase-banner.show .banner-title{animation-name:banner-in}
 #game[data-hud-fx=static] .heat-fill,#game[data-hud-fx=static] .heat-grad,#game[data-hud-fx=static] .charge-flow,#game[data-hud-fx=static] .bounty-fill,#game[data-hud-fx=static] .ring-fill{transition:none}
 #game.reduced-fx .glass::after{opacity:0}
 #game.reduced-fx #phase-banner .banner-kicker,#game.reduced-fx #phase-banner .banner-title,#game.reduced-fx #phase-banner .banner-cue,#game.reduced-fx .course-card .card-line{opacity:1}

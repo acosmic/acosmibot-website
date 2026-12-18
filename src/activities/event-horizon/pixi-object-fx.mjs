@@ -35,7 +35,7 @@ export function createObjectFx({ scene, world, objects, ui, ship, shipTurn, rock
 
   const streakCanvas = document.createElement('canvas');
   streakCanvas.width = 128; streakCanvas.height = 8;
-  drawStreak(streakCanvas.getContext('2d'), 128, 8);
+  drawStreak(streakCanvas.getContext('2d', { willReadFrequently: true }), 128, 8);
   const streakTexture = new Texture({ source: new CanvasSource({ resource: streakCanvas }) });
 
   let settings = objectFxSettings('high', config.reduced);

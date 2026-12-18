@@ -31,7 +31,7 @@ export function paintShadow(data, w, h) {
 function canvasTexture(w, h, paint, resolution = 1) {
   const canvas = document.createElement('canvas');
   canvas.width = Math.ceil(w * resolution); canvas.height = Math.ceil(h * resolution);
-  const ctx = canvas.getContext('2d');
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
   paint(ctx, canvas.width, canvas.height);
   return new Texture({ source: new CanvasSource({ resource: canvas, resolution }) });
 }

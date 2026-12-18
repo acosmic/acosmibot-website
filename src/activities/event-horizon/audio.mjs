@@ -23,8 +23,10 @@ export function createAudio() {
   let step = 0, nextNote = 0, state = { intensity: 0, boost: false, active: false };
   let season = 'classic', score = SCORES.classic;
 
-  function ensure() {
-    if (muted) return null;
+  // Builds the graph. Constructing a context needs no user gesture (it starts suspended),
+  // and the session's first one can block the main thread for ~200 ms while the browser
+  // starts audio output, so prepare() does it while the lobby warms up.
+  function create() {
     try {
       if (!ctx) {
         const Context = window.AudioContext || window.webkitAudioContext; if (!Context) return null;
@@ -37,9 +39,13 @@ export function createAudio() {
         noise = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
         const data = noise.getChannelData(0); for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
       }
-      if (ctx.state === 'suspended') void ctx.resume().catch(() => {});
       return ctx;
     } catch { return null; }
+  }
+  function ensure() {
+    if (muted || !create()) return null;
+    try { if (ctx.state === 'suspended') void ctx.resume().catch(() => {}); } catch { /* ignore */ }
+    return ctx;
   }
   const now = () => ctx.currentTime;
   const glide = (param, value, time = .25) => { try { param.setTargetAtTime(value, now(), time); } catch { /* ignore */ } };
@@ -254,6 +260,7 @@ export function createAudio() {
 
   return {
     unlock() { ensure(); },
+    prepare() { create(); },
     // Switching season restarts the music bed on the next update so its pad chord changes.
     setSeason(value) {
       const next = SCORES[value] ? value : 'classic'; if (next === season) return;

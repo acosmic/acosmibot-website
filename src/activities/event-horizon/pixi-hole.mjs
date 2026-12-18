@@ -46,27 +46,31 @@ void main(){
 const fragment = `varying vec4 vColor; void main(){gl_FragColor=vColor;}`;
 
 function arcMesh(arcs, camera, width, height, ratio) {
-  const positions=[],ellipses=[],strokes=[],colors=[],indices=[];
-  for(const arc of arcs){
-    // <= 1.5 physical pixels along each segment; no reduced detail or line-width scaling.
-    const segments=Math.ceil(arc.span*arc.rx*ratio/1.5);
-    const first=positions.length/2,rgba=new Color(arc.color).toArray();
-    for(let i=0;i<=segments;i++)for(const side of [-1,1]){
-      positions.push(0,side);
-      ellipses.push(arc.rx,arc.ry,arc.angle+arc.span*i/segments,arc.speed);
-      strokes.push(arc.width/2,arc.rotation,arc.breathe?1:0,0);
-      colors.push(...rgba);
+  // Sized up front and filled in place: built while a tier change is under way (low), so it
+  // must stay well inside a frame on a slow CPU (array pushes took about 10 ms on an M2).
+  // <= 1.5 physical pixels along each segment; no reduced detail or line-width scaling.
+  const counts=arcs.map(arc=>Math.ceil(arc.span*arc.rx*ratio/1.5));
+  const vertexCount=counts.reduce((sum,n)=>sum+(n+1)*2,0),indexCount=counts.reduce((sum,n)=>sum+n*6,0);
+  const positions=new Float32Array(vertexCount*2),ellipses=new Float32Array(vertexCount*4),strokes=new Float32Array(vertexCount*4),colors=new Float32Array(vertexCount*4),indices=new Uint32Array(indexCount);
+  let v=0,k=0;
+  arcs.forEach((arc,n)=>{
+    const segments=counts[n],first=v,rgba=new Color(arc.color).toArray();
+    for(let i=0;i<=segments;i++)for(let side=-1;side<=1;side+=2){
+      const e=v*4;positions[v*2+1]=side;
+      ellipses[e]=arc.rx;ellipses[e+1]=arc.ry;ellipses[e+2]=arc.angle+arc.span*i/segments;ellipses[e+3]=arc.speed;
+      strokes[e]=arc.width/2;strokes[e+1]=arc.rotation;strokes[e+2]=arc.breathe?1:0;
+      colors[e]=rgba[0];colors[e+1]=rgba[1];colors[e+2]=rgba[2];colors[e+3]=rgba[3];v++;
     }
     for(let i=0;i<segments;i++){
-      const a=first+i*2;indices.push(a,a+1,a+2,a+1,a+3,a+2);
+      const a=first+i*2;indices[k++]=a;indices[k++]=a+1;indices[k++]=a+2;indices[k++]=a+1;indices[k++]=a+3;indices[k++]=a+2;
     }
-  }
+  });
   const geometry=new Geometry({attributes:{
-    aPosition:{buffer:new Float32Array(positions),format:'float32x2'},
-    aEllipse:{buffer:new Float32Array(ellipses),format:'float32x4'},
-    aStroke:{buffer:new Float32Array(strokes),format:'float32x4'},
-    aColor:{buffer:new Float32Array(colors),format:'float32x4'},
-  },indexBuffer:new Uint32Array(indices)});
+    aPosition:{buffer:positions,format:'float32x2'},
+    aEllipse:{buffer:ellipses,format:'float32x4'},
+    aStroke:{buffer:strokes,format:'float32x4'},
+    aColor:{buffer:colors,format:'float32x4'},
+  },indexBuffer:indices});
   const shader=Shader.from({gl:{vertex,fragment},resources:{scene:{
     uCenter:{value:new Float32Array([camera.cx,camera.cy]),type:'vec2<f32>'},
     uTime:{value:0,type:'f32'},
@@ -80,7 +84,8 @@ function arcMesh(arcs, camera, width, height, ratio) {
 // The hole scene. On medium and higher tiers one cinematic shader (pixi-shaders.mjs)
 // draws the disk, lensed arc, photon ring and shadow. The original artwork (baked
 // bloom and core, orbiting arcs, embers) is the low-tier fallback; it is built on
-// first use, so the cinematic path does not pay for its textures. The renderer
+// first use, or ahead a piece per frame (prepareFallback, while the renderer runs at
+// medium, one step above low), so the cinematic path does not pay for its textures. The renderer
 // toggles `disk.mesh.visible` per tier; the fallback follows that switch.
 // Tide feedback (rim and dust) and the lane markings are drawn in every tier.
 const SEASON_IDS=['classic','halloween','thanksgiving','christmas'];
@@ -91,7 +96,7 @@ export function createHoleScene({width,height,ratio=2,camera,reduced=false,palet
   const stage=new Container();stage.eventMode='none';
   const textures=[],meshes=[],embers=[],dust=[];
   const mote={};
-  let textureBytes=0,fallback=null,fallbackShown=null;
+  let textureBytes=0,fallback=null,fallbackShown=null,fallbackSteps=null,fallbackReady=false;
   theme??=sectorTheme(resolveSector(sector),season??seasonOf(palette));
   function staticLayer(name,extent,parent=stage){
     const {cx,cy,r}=camera;
@@ -101,7 +106,7 @@ export function createHoleScene({width,height,ratio=2,camera,reduced=false,palet
     const bottom=Math.min(height,Math.ceil((cy+r*extent)*ratio)/ratio);
     const buffer=document.createElement('canvas');
     buffer.width=Math.max(1,Math.round((right-left)*ratio));buffer.height=Math.max(1,Math.round((bottom-top)*ratio));
-    const ctx=buffer.getContext('2d');ctx.scale(ratio,ratio);ctx.translate(-left,-top);
+    const ctx=buffer.getContext('2d',{willReadFrequently:true});ctx.scale(ratio,ratio);ctx.translate(-left,-top);
     const layers={bloom:false,streams:false,core:false,photons:false,embers:false,lane:false};layers[name]=true;
     drawBlackHole(ctx,0,camera,reduced,{},layers,0,0,palette);
     const texture=new Texture({source:new CanvasSource({resource:buffer,resolution:ratio})});
@@ -110,19 +115,26 @@ export function createHoleScene({width,height,ratio=2,camera,reduced=false,palet
     return sprite;
   }
   function arcs(data,parent){const item=arcMesh(data,camera,width,height,ratio);meshes.push(item);parent.addChild(item.mesh);}
-  // Low-tier artwork, in the original draw order, under everything else.
-  function buildFallback(){
-    fallback=new Container();stage.addChildAt(fallback,0);
+  // Low-tier artwork, in the original draw order, under everything else. Hidden until
+  // complete; each yield ends one piece (a baked layer or an arc mesh, a few ms each).
+  function* fallbackParts(){
+    fallback=new Container();fallback.visible=false;fallbackShown=false;stage.addChildAt(fallback,0);
     const geometry=holeGeometry(camera.r,reduced,palette);
-    staticLayer('bloom',.77,fallback);
-    arcs(geometry.streams.map(({i,k,rr,ry,color,width})=>({rx:rr,ry,angle:i*2.39,span:1.8+i%3,speed:.08+k*.12,rotation:-.28,color,width,breathe:true})),fallback);
-    staticLayer('core',.36,fallback);
+    staticLayer('bloom',.77,fallback);yield;
+    arcs(geometry.streams.map(({i,k,rr,ry,color,width})=>({rx:rr,ry,angle:i*2.39,span:1.8+i%3,speed:.08+k*.12,rotation:-.28,color,width,breathe:true})),fallback);yield;
+    staticLayer('core',.36,fallback);yield;
     arcs(geometry.photons.flatMap(({i,rr,span,strokes})=>strokes.map(({j,color,width})=>({rx:rr,ry:rr,
-      angle:i*2.399-span+j*span/12,span:span/12+.002,speed:reduced?0:.18+i*.027,rotation:0,color,width}))),fallback);
+      angle:i*2.399-span+j*span/12,span:span/12+.002,speed:reduced?0:.18+i*.027,rotation:0,color,width}))),fallback);yield;
     if(!reduced)for(let i=0;i<60;i++){
       const sprite=new Sprite(Texture.WHITE);sprite.tint=palette.ember[i%3?0:1];sprite.alpha=i%3?.6:.8;
       sprite.width=sprite.height=.8+i%2;fallback.addChild(sprite);embers.push(sprite);
     }
+  }
+  // Builds `pieces` more of the fallback; true once it is complete.
+  function buildFallback(pieces=Infinity){
+    fallbackSteps??=fallbackParts();
+    for(let i=0;i<pieces&&!fallbackReady;i++)fallbackReady=!!fallbackSteps.next().done;
+    return fallbackReady;
   }
   const disk=createHoleMesh(camera,theme,{ratio,detail:tierFeatures('high').holeDetail});
   stage.addChild(disk.mesh);
@@ -170,8 +182,8 @@ export function createHoleScene({width,height,ratio=2,camera,reduced=false,palet
     const strength=tideStrength(run,reduced);
     tideRim.alpha=strength;tideRim.visible=strength>0;
     const cinematic=disk.mesh.visible;
-    if(!cinematic&&!fallback)buildFallback();
-    if(fallback&&fallbackShown!==!cinematic){fallbackShown=!cinematic;fallback.visible=fallbackShown;}
+    if(!cinematic&&!fallbackReady)buildFallback();
+    if(fallbackReady&&fallbackShown!==!cinematic){fallbackShown=!cinematic;fallback.visible=fallbackShown;}
     // Reduced effects: the plasma still drifts, at a third of the speed.
     // The disk flares a little as the pilot's heat climbs (presentation only).
     const heat=Math.min(1,Math.max(0,(run?.heat??0)/100));
@@ -210,6 +222,9 @@ export function createHoleScene({width,height,ratio=2,camera,reduced=false,palet
     setTier(next){if(next===tier)return;tier=next;fx=tierFeatures(next).holeFx;disk.setDetail(tierFeatures(next).holeDetail);},
     // Output contract with the render pipeline: HDR target and exposure.
     setOutput(options){disk.setOutput(options);},
+    // Builds the low-tier artwork ahead of need, `pieces` per call. Once it is complete,
+    // returns its container and textures (to upload and compile before the first low frame).
+    prepareFallback(pieces=1){return buildFallback(pieces)?{root:fallback,textures}:null;},
     destroy(){
       disk.destroy();
       // Pixi 8 Graphics keep their context unless told to drop it; none is shared here.
