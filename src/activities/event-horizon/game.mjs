@@ -42,6 +42,7 @@ import { createFlightHud, showToast, toastTone } from './hud-fx.mjs';
 import { warmHud } from './hud-warm.mjs';
 import { applyHudTheme } from './hud-theme.mjs';
 import { courseCardModel, showCourseCard, hideCourseCard } from './course-card.mjs';
+import { createCountdown, belowShip } from './launch-countdown.mjs';
 import { resultHeading, resultLines, renderResultLines, weeklyStanding, completeDescription, completed } from './flight-results.mjs';
 import { renderForecast, createForecastStore } from './daily-card.mjs';
 import { createShipPicker } from './ship-picker.mjs';
@@ -263,7 +264,7 @@ const boosting = () => keys.size > 0 || pointers.size > 0;
 let boostPressAt=0,boostPressSeen=true,boostOwed=0;
 function pressBoost(e){if(!boosting()&&mode==='playing'){boostPressAt=e.timeStamp;boostPressSeen=false;}}
 function releaseBoost(e){if(!boosting()&&!boostPressSeen&&mode==='playing')boostOwed=clamp(Math.round((e.timeStamp-boostPressAt)/1000/DT),1,6);boostPressSeen=true;}
-const holdPrompt = () => mobileControls.matches ? 'Hold anywhere in the flight area to begin your flight.' : 'Hold Boost or Space to begin your flight.';
+const readyPrompt = () => mobileControls.matches ? 'Tap the flight area when you are ready.' : 'Press Boost or Space when you are ready.';
 function abandonTicket(){
   const old=ticket;ticket=null;
   if(old?.runId)void api(`/runs/${encodeURIComponent(old.runId)}/abandon`,{}).catch(()=>{});
@@ -384,6 +385,7 @@ function resize() {
   const b = backdrop.getContext('2d',{willReadFrequently:true});
   paintBackdrop(b,width,height,season);
   gpu?.resize({width,height,ratio,deviceRatio:devicePixelRatio||1,camera,reduced,backdrop,stars,season});
+  placeLaunchCard();
   if(quality)restartQuality(quality,performance.now());
 }
 const resizeObserver=new ResizeObserver(resize);resizeObserver.observe(canvas);
@@ -476,18 +478,42 @@ function syncControls(){
   setText('zone',controls.zone);
   if(!watching)canvas.setAttribute('aria-label',controls.canvasLabel);
 }
-function showLaunchCard(){
-  const model=courseCardModel(run.course,ticket?.casual?'casual':flightMode),seconds=showCourseCard($('course-card'),model,{reduced});
-  clearTimeout(cardTimer);cardTimer=setTimeout(hideLaunchCard,seconds*1000);
+// The ready screen: the course card stays under the ship until the pilot presses, then
+// a 3-2-1 count runs and the flight starts. Nothing here touches the simulation.
+function showLaunchCard(announce=true){
+  const model=courseCardModel(run.course,ticket?.casual?'casual':flightMode);
+  clearTimeout(cardTimer);showCourseCard($('course-card'),model,{reduced});placeLaunchCard();
   $('phase-status').textContent=`Course: ${model.summary}`;
-  sound.play('courseReveal');
+  if(announce)sound.play('courseReveal');
 }
-function hideLaunchCard(){clearTimeout(cardTimer);hideCourseCard($('course-card'));}
+function placeLaunchCard(){
+  const card=$('course-card'),count=$('countdown');if(card.hidden&&count.hidden)return;
+  const shipY=point(pilotRadius(run)).y,shipSize=rocketSize(geo().r),top=node=>`${belowShip({shipY,shipSize,areaHeight:height,boxHeight:node.offsetHeight})}px`;
+  if(!card.hidden)card.style.setProperty('--card-top',top(card));
+  if(!count.hidden)count.style.setProperty('--count-top',top(count));
+}
+function hideLaunchCard(fade=false){
+  const card=$('course-card');clearTimeout(cardTimer);
+  if(!fade||reduced||card.hidden){hideCourseCard(card);return;}
+  card.classList.add('leave');cardTimer=setTimeout(()=>hideCourseCard(card),240);
+}
+const launchCount=createCountdown({
+  onTick(n){const node=$('countdown');node.hidden=false;node.querySelector('strong').textContent=String(n);node.classList.remove('tick');void node.offsetWidth;node.classList.add('tick');sound.play('count');},
+  onGo(){$('countdown').hidden=true;sound.play('count',{go:true});armFlight();},
+});
+function beginCountdown(){
+  if(mode!=='ready'||gpu?.lost||launchCount.running)return;
+  sound.unlock();hideLaunchCard(true);setText('toast','');toastUntil=0;
+  $('phase-status').textContent='Flight starts in 3 seconds.';
+  launchCount.start();placeLaunchCard();
+}
+// Leaving the ready screen any other way (pause, lobby, a new flight) drops the count.
+function leaveReady(){launchCount.cancel();$('countdown').hidden=true;hideLaunchCard();}
 async function start(nextMode='standard') {
   if(usePixi&&(!gpu||gpu.lost))return;
   if(profileBusy)return;
   if(mode==='preparing')return;
-  stopHudWarm();
+  stopHudWarm();leaveReady();
   if(watching)stopWatching();
   sound.unlock();
   revealPending=false;death=null;hideBanner();endKillcam(false);
@@ -531,7 +557,7 @@ async function start(nextMode='standard') {
   $('resubmit').hidden=true;
   $('overlay').hidden=true; $('hud').hidden=false; $('flight-controls').hidden=false;
   $('pause').disabled=false; syncHUD();
-  message(holdPrompt(),3600);
+  message(readyPrompt(),3600);
   sound.play('launch');
   showLaunchCard();
   if(import.meta.env.DEV)devLab?.afterStart();
@@ -541,20 +567,20 @@ function armFlight(){
   sound.unlock();
   mode='playing';accumulator=0;last=performance.now();launchGraceFrames=2;
   flightStartedAt=Math.floor(Date.now()/1000);
-  hideLaunchCard();
+  leaveReady();
   message(controls.armed,4);
 }
 function showOverlay(title,description,action) {
   clearInput(); $('overlay').hidden=false; $('overlay').classList.add('compact'); $('overlay').classList.remove('placed','champion');
   $('screen-title').textContent=title; $('screen-description').textContent=description;
   $('launch').textContent=action; $('flight-controls').hidden=true; $('hud').hidden=true;
-  $('pause').disabled=true; $('toast').textContent=''; hideBanner(); courseHud.hide(); hideLaunchCard();
+  $('pause').disabled=true; $('toast').textContent=''; hideBanner(); courseHud.hide(); leaveReady();
   $('launch').focus({preventScroll:true});
 }
 function pause() {
   if(mode!=='playing'&&mode!=='ready')return;
   const daily=flightMode==='daily'&&!ticket?.casual;
-  hideLaunchCard();mode='paused'; showOverlay('FLIGHT PAUSED',daily?'Your Daily attempt is still in the air. Leaving this flight forfeits today’s Daily Challenge.':'Take a breath. Your orbit is waiting.','Resume flight');
+  leaveReady();mode='paused'; showOverlay('FLIGHT PAUSED',daily?'Your Daily attempt is still in the air. Leaving this flight forfeits today’s Daily Challenge.':'Take a breath. Your orbit is waiting.','Resume flight');
   // Restarting a Daily would forfeit it, so a paused Daily offers only Resume or Back to lobby.
   $('results').hidden=true; $('instructions').hidden=false; $('retry').hidden=daily; $('daily-setting').hidden=true; $('launch').hidden=false;
   $('leaderboard').hidden=!!ticket?.casual;$('back-title').hidden=false;
@@ -563,7 +589,8 @@ function resume() {
   if(gpu?.lost)return;
   clearInput(); mode=run.time===0?'ready':'playing'; accumulator=0; last=performance.now();
   $('overlay').hidden=true; $('hud').hidden=false; $('flight-controls').hidden=false; $('pause').disabled=false;
-  message(mode==='ready'?holdPrompt():'Flight resumed',mode==='ready'?3600:1);
+  message(mode==='ready'?readyPrompt():'Flight resumed',mode==='ready'?3600:1);
+  if(mode==='ready')showLaunchCard(false);
 }
 // The death sequence plays for about a second before results; submission starts at once.
 function finish(immediate=false) {
@@ -746,7 +773,7 @@ $('back-title').addEventListener('click',()=>{
   if(mode==='preparing')return;
   if(watching)stopWatching();
   endKillcam(false);
-  revealPending=false;death=null;hideLaunchCard();courseHud.reset();flightHud.reset();
+  revealPending=false;death=null;leaveReady();courseHud.reset();flightHud.reset();
   live?.setRun(null);$('pause').hidden=false;$('viewer-count').hidden=true;
   ++runGeneration;clearInput();if(mode==='paused')abandonTicket();mode='intro';ticket=null;replay=[];pendingSubmission=null;
   $('overlay').hidden=false;$('overlay').classList.remove('compact');
@@ -785,7 +812,7 @@ game.addEventListener('pointerdown',e=>{
   // The root lets touch players hold any unoccupied flight area, while real controls
   // retain their own behavior. A disabled dash never leaks a boost press underneath.
   if(!isFlightControlTarget(e.target)&&e.target.closest('button'))return;
-  e.preventDefault(); game.setPointerCapture(e.pointerId); pressBoost(e); pointers.add(e.pointerId); armFlight();
+  e.preventDefault(); game.setPointerCapture(e.pointerId); pressBoost(e); pointers.add(e.pointerId); beginCountdown();
 });
 for(const event of ['pointerup','pointercancel','lostpointercapture']) game.addEventListener(event,e=>{if(pointers.delete(e.pointerId))releaseBoost(e);});
 canvas.addEventListener('contextmenu',e=>e.preventDefault());
@@ -797,7 +824,7 @@ window.addEventListener('keydown',e=>{
   if(e.code==='KeyR'&&(mode==='dead'||killcam)&&!e.repeat){e.preventDefault();if(!dailyAvailable())start('standard');return;}
   if(e.code==='KeyC'&&mode==='dead'&&!revealPending&&!e.repeat&&!$('crash-replay').hidden){e.preventDefault();beginKillcam();return;}
   if(mode!=='playing'&&mode!=='ready')return;
-  if(boostKeys.has(e.code)){e.preventDefault();pressBoost(e);keys.add(e.code);armFlight();}
+  if(boostKeys.has(e.code)){e.preventDefault();pressBoost(e);keys.add(e.code);beginCountdown();}
   if(e.code==='ShiftLeft'||e.code==='ShiftRight'){e.preventDefault();if(!e.repeat)dash();}
 });
 window.addEventListener('keyup',e=>{if(keys.delete(e.code))releaseBoost(e);});

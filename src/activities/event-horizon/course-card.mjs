@@ -1,12 +1,9 @@
-// The launch "course card": a short cinematic reveal of THIS flight's course
-// (format, anomalies with their score bonus, ship, bounties, sector). Standard
-// flights discover their course here. It is skippable (starting to fly hides
-// it) and shorter, without motion, in reduced effects. Presentation only.
+// The launch "course card": the reveal of THIS flight's course (format, anomalies
+// with their score bonus, ship, bounties, sector). Standard flights discover their
+// course here. It stays up on the ready screen until the pilot presses to start
+// (launch-countdown.mjs then counts 3-2-1). Presentation only.
 import { ANOMALY_COPY, FORMAT_COPY, WEEKDAYS, anomalyBonus, bountyGoal, percent, points, sectorName, shipName } from './course-copy.mjs';
 import { courseIcon } from './course-icons.mjs';
-
-// Seconds on screen. Extra anomaly lines earn a little more reading time.
-export const CARD_SECONDS = 2.5, CARD_SECONDS_REDUCED = 1.6, CARD_EXTRA_LINE = .3, CARD_MAX_SECONDS = 3.4;
 
 // mode: 'daily' | 'standard' | 'casual'
 export function courseCardModel(course, mode = 'standard') {
@@ -27,11 +24,6 @@ export function courseCardModel(course, mode = 'standard') {
   };
 }
 
-export function cardSeconds(model, reduced) {
-  if (reduced) return CARD_SECONDS_REDUCED;
-  return Math.min(CARD_MAX_SECONDS, CARD_SECONDS + Math.max(0, model.anomalies.length - 1) * CARD_EXTRA_LINE);
-}
-
 function el(doc, tag, className, text) {
   const node = doc.createElement(tag);
   if (className) node.className = className;
@@ -39,7 +31,7 @@ function el(doc, tag, className, text) {
   return node;
 }
 
-// Builds and shows the card. Returns its duration in seconds.
+// Builds and shows the card. It stays until hideCourseCard.
 export function showCourseCard(node, model, { reduced = false, doc = document } = {}) {
   const lines = [];
   const head = el(doc, 'div', 'card-line card-head');
@@ -70,13 +62,10 @@ export function showCourseCard(node, model, { reduced = false, doc = document } 
   }
   lines.push(bounties, el(doc, 'div', 'card-line card-footer', model.footer));
   lines.forEach((line, i) => line.style.setProperty('--i', String(i)));
-  const seconds = cardSeconds(model, reduced);
-  node.style.setProperty('--card-seconds', `${seconds}s`);
   const scan = el(doc, 'span', 'card-scan'); scan.setAttribute('aria-hidden', 'true');
   node.replaceChildren(scan, ...lines);
   node.hidden = false;
   node.classList.toggle('still', reduced);
-  node.classList.remove('show'); void node.offsetWidth; node.classList.add('show');
-  return seconds;
+  node.classList.remove('show', 'leave'); void node.offsetWidth; node.classList.add('show');
 }
-export function hideCourseCard(node) { node.hidden = true; node.classList.remove('show'); }
+export function hideCourseCard(node) { node.hidden = true; node.classList.remove('show', 'leave'); }

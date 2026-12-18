@@ -6,7 +6,7 @@ import { createRun, describeCourse, step, ANOMALIES, FORMATS, SHIPS } from './si
 import { ENGINE_VERSION, LOBBY_SEED, casualSeed, dailyFlags, utcWeekday, runArgs, runRequest, readShip, saveShip, validShip } from './flight-setup.mjs';
 import { COURSE_EVENTS, eventFeedback, jetHalf, createFlightLog, logEvent } from './course-events.mjs';
 import { formatStatus, effectList } from './course-hud.mjs';
-import { courseCardModel, cardSeconds, CARD_SECONDS, CARD_SECONDS_REDUCED, CARD_MAX_SECONDS } from './course-card.mjs';
+import { courseCardModel } from './course-card.mjs';
 import { forecastModel } from './daily-card.mjs';
 import { completed, resultHeading, resultLines, weeklyStanding, weeklyReset, completeDescription } from './flight-results.mjs';
 import { shipSummary } from './ship-picker.mjs';
@@ -121,7 +121,7 @@ test('effect list: timers with draining fraction, shield, boons and curses apart
   for (const e of list) assert.ok(e.label.length > 0);
 });
 
-test('launch card: names anomalies with bonus, timing shortens with reduced effects', () => {
+test('launch card: names anomalies with their bonus, the format and the flight kind', () => {
   const course = createRun(1, 0, { anomalies: ['heavy', 'hotzone'], format: 'sprint' }).course;
   const model = courseCardModel(course, 'standard');
   assert.equal(model.kicker, 'STANDARD FLIGHT');
@@ -130,8 +130,6 @@ test('launch card: names anomalies with bonus, timing shortens with reduced effe
   assert.ok(heavyBonus > 0, 'heavy gravity pays a bonus');
   assert.deepEqual(model.anomalies.map(a => `${a.label} · ${a.name}${a.bonus ? ` ${a.bonus}` : ''}`)[0], `ANOMALY · HEAVY GRAVITY +${heavyBonus}% SCORE`);
   assert.match(model.summary, /Sprint/i);
-  assert.equal(cardSeconds(model, true), CARD_SECONDS_REDUCED);
-  assert.ok(cardSeconds(model, false) > CARD_SECONDS && cardSeconds(model, false) <= CARD_MAX_SECONDS);
   assert.match(courseCardModel(describeCourse(5, dailyFlags(6)), 'daily').kicker, /DAILY CHALLENGE · SUNDAY/);
   assert.equal(courseCardModel(createRun(3, 0).course, 'casual').kicker, 'FLIGHT FOR FUN');
 });
