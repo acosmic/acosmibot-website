@@ -365,6 +365,8 @@ async function connectDiscord(approvedAuthorization=null) {
   finally { connecting=false;$('connection-retry').disabled=false; }
 }
 
+// Heat as a percentage of this hull's limit (a ship or Glass Hull may overheat below 100).
+const heatLevel=run=>run.heat*100/(run.rules?.heatMax??100);
 function geo() {
   return camera;
 }
@@ -925,7 +927,7 @@ function ship(t) {
   if(victoryAge>=0){ctx.globalAlpha=.4*vic.glow;ctx.fillStyle='#ffd77a';ctx.beginPath();ctx.arc(0,0,size*.9,0,Math.PI*2);ctx.fill();
     ctx.strokeStyle='#ffe7a3';ctx.lineWidth=2;for(const k of vic.rings){ctx.globalAlpha=(1-k)*.85;ctx.beginPath();ctx.arc(0,0,size*(.5+easeOutCubic(k)*1.6),0,Math.PI*2);ctx.stroke();}ctx.globalAlpha=1;}
   drawPhaseReady(ctx,size,resonanceReady(run)?100:run.energy,run.phase,t,reduced);
-  if(run.heat>=65&&victoryAge<0){
+  if(heatLevel(run)>=65&&victoryAge<0){
     ctx.strokeStyle='#ffbc86';ctx.lineWidth=2;
     ctx.beginPath();ctx.moveTo(-7,-size*.65);ctx.lineTo(0,-size*.78);ctx.lineTo(7,-size*.65);ctx.stroke();
     ctx.font='700 10px system-ui';ctx.textAlign='center';ctx.fillStyle='#ffcca7';ctx.fillText(controlCopy(run).coolTag,0,size*.78+10);
@@ -978,7 +980,7 @@ function render(dt) {
   for(const p of particles){p.life-=dt;p.x+=p.vx*dt;p.y+=p.vy*dt;ctx.globalAlpha=Math.max(0,p.life/p.max);ctx.fillStyle=p.color;ctx.fillRect(p.x,p.y,p.size,p.size);}
   compactParticles(particles,particleCap());ctx.globalAlpha=1;
   ship(visualTime);
-  if(mode==='playing'&&run.heat>65){ctx.strokeStyle=`rgba(255,117,86,${(run.heat-65)/90})`;ctx.lineWidth=6;ctx.strokeRect(3,3,width-6,height-6);}
+  if(mode==='playing'&&heatLevel(run)>65){ctx.strokeStyle=`rgba(255,117,86,${(heatLevel(run)-65)/90})`;ctx.lineWidth=6;ctx.strokeRect(3,3,width-6,height-6);}
   ctx.restore();
   if (comboOn && holeText) {
     const {cx, cy, r} = geo(), head = holeText.headline?.kind === 'combo' ? holeText.headline.lines : [], small = holeText.compact?.kind === 'combo' ? holeText.compact : null;

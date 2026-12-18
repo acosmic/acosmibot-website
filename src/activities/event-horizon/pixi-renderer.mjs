@@ -453,7 +453,8 @@ export async function createFlightRenderer(canvas,{onLost=()=>{},onRestored=()=>
     ship.rotation=0;ship.scale.set(1);ship.alpha=1;
     const pulse=reduced?0:(1+Math.sin(t*Math.PI*1.2))/2;
     ready.visible=!spaghetti&&!victory&&(run.energy>=100||resonanceReady(run))&&run.phase<=0;ready.scale.set(reduced?1:(.59+pulse*.025)/.615);ready.alpha=.8+pulse*.2;
-    warning.visible=!spaghetti&&!victory&&run.heat>=65;shield.visible=!spaghetti&&run.phase>0;
+    const heatPct=run.heat*100/(run.rules?.heatMax??100); // of this hull's limit
+    warning.visible=!spaghetti&&!victory&&heatPct>=65;shield.visible=!spaghetti&&run.phase>0;
     text(warning.children[1],controlCopy(run).coolTag,`700 10px ${FONT}`,'#ffcca7',0,size*.78+7);
     text(you,'YOU',`700 11px ${FONT}`,'#d6faff',0,0);
     const tremble=rocketTremble(run.multiplier,run.time,reduced);shipTurn.position.set(tremble.x,tremble.y);shipTurn.rotation=Math.PI*.23-run.velocity*.6+tremble.angle;
@@ -485,7 +486,7 @@ export async function createFlightRenderer(canvas,{onLost=()=>{},onRestored=()=>
     drawParticles(particles);
     // Screen-space overlays and post-processing.
     const effective=scene.tier;
-    border.visible=effective==='low'&&flying&&run.heat>65;border.alpha=(run.heat-65)/90;
+    border.visible=effective==='low'&&flying&&heatPct>65;border.alpha=(heatPct-65)/90;
     speedLines.visible=!reduced&&!!juice&&juice.speedLines>.02;
     if(speedLines.visible){speedLines.alpha=juice.speedLines*.6;speedLines.scale.set(1+(1-juice.speedLines)*.08);}
     const darkFlash=darkFx?.flash??0,juiceFlash=juice?juice.flash*.5:0,flashColor=darkFlash>juiceFlash?darkFx.flashColor:juice?.flashColor;
@@ -505,7 +506,7 @@ export async function createFlightRenderer(canvas,{onLost=()=>{},onRestored=()=>
       const waves=(juice?.waves??[]).map(w=>{const age=t-w.t0;return {x:w.x,y:w.y,radius:age*waveSpeed,strength:reduced?0:w.strength*(1-age/1.4),clear:size*.75*scale};});
       if(darkFx?.waves.length)waves.unshift(...darkFx.waves.slice(-2).map(w=>({x:g.cx+offset.x,y:g.cy+offset.y,radius:w.age*waveSpeed,strength:w.strength,clear:g.r*.36*scale})));
       post.update({width,height,cx:g.cx+offset.x,cy:g.cy+offset.y,r:g.r*scale,time:t,chroma:reduced?0:Math.max(juice?.chroma??0,darkFx?.chroma??0),grain:reduced?0:.032,vignette:.9,saturation:darkFx?.saturation??1,gain:darkFx?.gain,
-        heat:flying&&run.heat>65?clamp((run.heat-65)/35,0,1)*.55:0,haze:0,waves});
+        heat:flying&&heatPct>65?clamp((heatPct-65)/35,0,1)*.55:0,haze:0,waves});
     }
     // Fast background motion (a comet, the tide ripple, Darkn1de dimming the stars) redraws the cache every frame.
     const starDim=showDark?darkView.starDim:0,features=tierFeatures(effective);

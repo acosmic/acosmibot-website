@@ -87,7 +87,7 @@ export const BOUNTY_COPY = Object.freeze({
 export const SHIP_COPY = Object.freeze([
   { name: 'Wayfarer', personality: 'The standard ship. The others are measured against it.' },
   { name: 'Kestrel', personality: 'Quicker both ways; runs hotter and overheats sooner.' },
-  { name: 'Glacier', personality: 'Armoured and cool; slower to change lane.' },
+  { name: 'Glacier', personality: 'Armored and cool; slower to change lane.' },
   { name: 'Wraith', personality: 'Longer Phase Shift that recharges sooner.' },
 ]);
 
@@ -208,7 +208,7 @@ export function shipFacts(id) {
 }
 const pct = v => `${Math.round(Math.abs(v) * 100)}%`;
 export const seconds = v => `${Math.round(v * 100) % 10 ? v.toFixed(2) : v.toFixed(1)} s`;
-// The card's stat table: four rows in a fixed order so cards compare at a glance.
+// The card's stat table: six rows in a fixed order so cards compare at a glance.
 // `value` is the short number the card shows, `spoken` the same fact as words (the
 // button's accessible name), `tone` good / bad / same against the baseline ship.
 const signed = v => `${v > 0 ? '+' : '−'}${pct(v)}`;
@@ -218,6 +218,7 @@ export function shipRows(id) {
   const climb = b.climb / f.climb - 1, heat = f.heat - b.heat;
   const same = v => Math.round(Math.abs(v) * 100) < 1;
   const shift = Math.round(f.shift * 100) - Math.round(b.shift * 100), refill = Math.round(f.recharge) - Math.round(b.recharge);
+  const cap = f.heatCap - b.heatCap, rearm = Math.round(f.armor);
   return [
     { key: 'climb', label: 'Climb', value: same(climb) ? 'Standard' : signed(climb), tone: same(climb) ? 'same' : tone(climb > 0, climb < 0),
       spoken: same(climb) ? 'standard climb speed' : `climbs ${pct(climb)} ${climb > 0 ? 'faster' : 'slower'}` },
@@ -225,6 +226,10 @@ export function shipRows(id) {
       spoken: same(heat) ? 'standard heat gain' : `heat builds ${pct(heat)} ${heat > 0 ? 'faster' : 'slower'}` },
     { key: 'shift', label: 'Phase Shift', value: seconds(f.shift), tone: tone(shift > 0, shift < 0), spoken: `Phase Shift lasts ${seconds(f.shift)}` },
     { key: 'recharge', label: 'Recharge', value: `${Math.round(f.recharge)} s`, tone: tone(refill < 0, refill > 0), spoken: `recharges in ${Math.round(f.recharge)} s` },
+    { key: 'limit', label: 'Heat limit', value: same(cap) ? 'Standard' : signed(cap), tone: same(cap) ? 'same' : tone(cap > 0, cap < 0),
+      spoken: same(cap) ? 'standard heat limit' : `overheats at ${pct(cap)} ${cap > 0 ? 'more' : 'less'} heat` },
+    { key: 'armor', label: 'Armor', value: rearm > 0 ? `1 hit / ${rearm} s` : 'None', tone: tone(f.armor > b.armor, f.armor < b.armor),
+      spoken: rearm > 0 ? `armor absorbs one hit and re-arms in ${rearm} s` : 'no armor' },
   ];
 }
 

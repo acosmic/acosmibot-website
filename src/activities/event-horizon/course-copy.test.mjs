@@ -107,7 +107,10 @@ test('ship stat rows are the real numbers, in a fixed order, signed against the 
   const b = shipFacts(BASE_SHIP);
   for (const ship of SHIPS) {
     const rows = shipRows(ship.id), f = shipFacts(ship.id);
-    assert.deepEqual(rows.map(r => r.key), ['climb', 'heat', 'shift', 'recharge']);
+    assert.deepEqual(rows.map(r => r.key), ['climb', 'heat', 'shift', 'recharge', 'limit', 'armor']);
+    const cap = Math.round((f.heatCap - b.heatCap) * 100);
+    assert.equal(rows[4].value, cap === 0 ? 'Standard' : `${cap > 0 ? '+' : '−'}${Math.abs(cap)}%`);
+    assert.equal(rows[5].value, ship.armor > 0 ? `1 hit / ${Math.round(ship.armor)} s` : 'None');
     const climb = Math.round((b.climb / f.climb - 1) * 100), heat = Math.round((f.heat - b.heat) * 100);
     assert.equal(rows[0].value, climb === 0 ? 'Standard' : `${climb > 0 ? '+' : '−'}${Math.abs(climb)}%`);
     assert.equal(rows[1].value, heat === 0 ? 'Standard' : `${heat > 0 ? '+' : '−'}${Math.abs(heat)}%`);
@@ -134,7 +137,7 @@ test('ship copy follows the SHIPS table when the engine is retuned (no copied nu
 test('ship taglines agree with the measured stats', () => {
   const tone = (id, key) => shipRows(id).find(r => r.key === key).tone;
   assert.match(SHIP_COPY[1].personality, /quicker.*overheats sooner/i); assert.ok(shipFacts(1).heatCap < 1); assert.equal(tone(1, 'climb'), 'good'); assert.equal(tone(1, 'heat'), 'bad');
-  assert.match(SHIP_COPY[2].personality, /armoured.*cool.*slower/i); assert.equal(tone(2, 'heat'), 'good'); assert.equal(tone(2, 'climb'), 'bad');
+  assert.match(SHIP_COPY[2].personality, /armored.*cool.*slower/i); assert.equal(tone(2, 'armor'), 'good'); assert.equal(tone(1, 'limit'), 'bad'); assert.equal(tone(2, 'heat'), 'good'); assert.equal(tone(2, 'climb'), 'bad');
   assert.ok(shipFacts(2).armor > 0);
   assert.match(SHIP_COPY[3].personality, /longer Phase Shift.*sooner/i); assert.equal(tone(3, 'shift'), 'good'); assert.equal(tone(3, 'recharge'), 'good');
   assert.match(SHIP_COPY[BASE_SHIP].personality, /standard/i);
