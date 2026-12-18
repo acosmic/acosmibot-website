@@ -35,7 +35,7 @@
 // table name = one of that exported table's ids, id = a run id (stable while the entity
 // lives; ids count up from 1). Lists never exceed the bound after `<=`. Orbiting things
 // arrive by decreasing angle and are dropped below the lower angle bound.
-//   run {version int[13,13], seed uint32, flags uint32, course obj, plan obj, mods obj, rules obj,
+//   run {version int[13,13], seed uint32, flags int[0,15], course obj, plan obj, mods obj, rules obj,
 //     rng uint32, time s[0,600.1], tick int[0,36000], clock fs[0,600.1], fieldUnits int[0,1e9],
 //     radius lane[.458,1.065], velocity num[-.37,.37], heat num[0,100], energy num[0,100],
 //     phase s[0,2.5], guard s[0,.6], shield int[0,1], shieldClock s[0,60], score num[0,1e9],
@@ -206,6 +206,7 @@ const HEAT_MARGIN = .02;          // corridor floor above the heat edge
 const KEEP = REACT + .15, EXTEND_STEPS = [.5, .8, 1.2, 1.6, 2.1];
 const MIN_KNOT_GAP = .5, MAX_WAVE_DELAY = .6, PLAN_LEAD = 7;
 const MAX_OBJECTS = 128, MAX_EVENTS = 48, MAX_KNOTS = 16, MAX_RESERVE = 16, NEVER = 1e9, SCORE_CAP = 1e9;
+const NO_INPUT = { boost: false, dash: false };
 const MAX_TICKS = 36000, SPRINT_TICKS = 10800, SPRINT_BONUS = 6000, DEPTH_RATE = 1.6, BOSS_BONUS = 2500;
 // v13 pays out more scoring events than v12 (earlier hazards, more shards and close calls).
 // This factor keeps a plain-course v13 flight level with v12 for the same skill, so both
@@ -258,8 +259,11 @@ function anomalyFits(chosen, id) {
   return true;
 }
 // Everything below mixes the whole seed; only `ship` reads the two low bits directly.
+// Only bit0 (Daily) and, on a Daily, bits1-3 (weekday) exist; anything else is dropped so
+// a stray bit can never select a course the server would not.
+function canonicalFlags(flags) { flags = flags >>> 0; return flags & 1 ? flags & 15 : 0; }
 function deriveCourse(seed, flags, override) {
-  seed = seed >>> 0 || 1; flags = flags >>> 0;
+  seed = seed >>> 0 || 1; flags = canonicalFlags(flags);
   const daily = (flags & 1) === 1, wd = (flags >>> 1) & 7, weekday = daily && wd <= 6 ? wd : null;
   let st = mix32(seed ^ Math.imul(flags, 0x9e3779b1) ^ 0x2545f491) || 1;
   const r = () => (st = xorshift(st)) / 4294967296, pick = n => Math.floor(r() * n);
@@ -346,12 +350,13 @@ function deriveRules(s) {
   }, RULE_DOUBLES);
 }
 
-// createRun(seed, flags): flags bit0 = Daily, bits1-3 = UTC weekday (0=Mon..6=Sun).
+// createRun(seed, flags): flags bit0 = Daily, bits1-3 = UTC weekday (0=Mon..6=Sun), read on
+// a Daily only; other bits are ignored and s.flags keeps the canonical value. Seed 0 flies as 1.
 // `override` is for labs and tests ({anomalies, format, ship}); the verifier never passes it.
 export function createRun(seed = 1, flags = 0, override = null) {
   const { course, plan } = deriveCourse(seed, flags, override);
   const s = {
-    version: VERSION, seed: seed >>> 0 || 1, flags: flags >>> 0, course, plan, mods: newMods(), rules: null,
+    version: VERSION, seed: seed >>> 0 || 1, flags: canonicalFlags(flags), course, plan, mods: newMods(), rules: null,
     rng: plan.fieldSeed, time: 0, tick: 0, clock: 0, fieldUnits: 0,
     radius: .8, velocity: 0, heat: 0, energy: 100, phase: 0, guard: 0, shield: 0, shieldClock: 0,
     score: 0, multiplier: 1, combo: 0, comboClock: 0, maxCombo: 0, shards: 0, nearMisses: 0,
@@ -1433,7 +1438,8 @@ function spawnAll(s) {
   if (activePhase(s, 'comets') && s.clock >= s.nextComet && s.comets.length < 2) spawnComet(s);
 }
 
-export function step(s, input = {}) {
+export function step(s, input) {
+  if (!input) input = NO_INPUT;
   s.events = [];
   if (!s.alive) return s;
   s.time += DT; s.tick++;
