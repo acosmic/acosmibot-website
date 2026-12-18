@@ -1,6 +1,11 @@
-import test from 'node:test';
+import nodeTest from 'node:test';
+import {loadEngine,SKIP_NO_API} from './test-support/api-engines.mjs';
+// Pinned to the frozen v12 rules: these run against the immutable server copy of v12
+// (acosmibot-api/api/game_engines/event_horizon_v12.mjs). v13 rules live in sim-v13-*.test.mjs.
+const v12=await loadEngine(12);
+const test=(name,...rest)=>v12?nodeTest(name,...rest):nodeTest(name,{skip:SKIP_NO_API},()=>{});
 import assert from 'node:assert/strict';
-import {createRun,step,DT,specialState} from './sim.mjs';
+const {createRun,step,DT,specialState}=v12??{};
 
 function scene(kind,time=105,seed=42){
   const s=createRun(seed);s.time=time-DT;s.nextSpecial=time;s.nextKind=kind;

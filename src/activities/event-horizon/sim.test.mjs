@@ -1,6 +1,11 @@
-import test from 'node:test';
+import nodeTest from 'node:test';
+import {loadEngine,SKIP_NO_API} from './test-support/api-engines.mjs';
+// Pinned to the frozen v12 rules: these run against the immutable server copy of v12
+// (acosmibot-api/api/game_engines/event_horizon_v12.mjs). v13 rules live in sim-v13-*.test.mjs.
+const v12=await loadEngine(12);
+const test=(name,...rest)=>v12?nodeTest(name,...rest):nodeTest(name,{skip:SKIP_NO_API},()=>{});
 import assert from 'node:assert/strict';
-import {createRun,step,DT} from './sim.mjs';
+const {createRun,step,DT}=v12??{};
 
 test('seed and identical inputs reproduce a run',()=>{
   const a=createRun(918),b=createRun(918);
@@ -84,7 +89,7 @@ test('late-game crossing generation remains deterministic',()=>{
 });
 
 // ---- v12 combos ----
-import {comboBonus,comboWindow,RAZOR_GAP,CLOSE_GAP} from './sim.mjs';
+const {comboBonus,comboWindow,RAZOR_GAP,CLOSE_GAP}=v12??{};
 // One orbiting hazard about to pass the pilot at the given hull clearance.
 function pass(s,gap,type='rock'){
   const size=type==='plasma'?.04:.033;
