@@ -32,7 +32,8 @@ test('warp reaches the target alive and its inputs replay to the same state', ()
 });
 
 test('mock server: tickets, trimmed Daily course, weekly board, verified finish', async () => {
-  const server = createMockServer({ weekday: 6, dailySeed: 5 });
+  // The pilot owns the Glacier (ship purchases: ship-shop.test.mjs).
+  const server = createMockServer({ weekday: 6, dailySeed: 5, owned: [2] });
   const call = async (method, path, body) => { const r = await server.route(method, path, body); return { status: r.status, body: r.status === 204 ? null : await r.json() }; };
   const daily = await call('GET', '/daily');
   assert.ok(!('deck' in daily.body.course) && !('bossAt' in daily.body.course) && !('patterns' in daily.body.course));

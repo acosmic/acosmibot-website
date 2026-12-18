@@ -86,7 +86,8 @@ export function renderForecast(node, course, doc = document) {
   const facts = el(doc, 'dl', 'forecast-facts');
   const fact = (term, text) => { facts.append(el(doc, 'dt', '', term), el(doc, 'dd', '', text)); };
   if (model.scoreBonus > 0) fact('Score bonus', `${percent(model.scoreBonus)} on running score`);
-  if (model.ship) fact('Ship of the day', `${model.ship.name} · ${model.ship.personality}`);
+  // Everyone flies the ship of the day on the Daily, bought or not (ship-shop.mjs).
+  if (model.ship) fact('Ship of the day', `${model.ship.name} · ${model.ship.personality}${model.ship.id ? ' Everyone flies it today, owned or not.' : ''}`);
   if (model.bounties.length) fact('Bounties', model.bounties.map(b => `${b.text} (${b.reward})`).join(' · '));
   if (model.boss) fact('Boss', model.boss);
   if (model.sector) fact('Sector', model.sector);

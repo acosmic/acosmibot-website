@@ -139,7 +139,10 @@ let devLab=null; // dev-tools.mjs hooks (DEV builds only; stays null in producti
 let flightLog=createFlightLog(), controlsKey='', controls=controlCopy(null), cardTimer=0, watchedCourse=false;
 const courseHud=createCourseHud({root:$('course-hud'),feed:$('course-feed'),reduced:()=>reduced});
 const flightHud=createFlightHud({root:$('game'),reduced:()=>reduced});
-const shipPicker=createShipPicker({root:$('ship-picker'),storage:(()=>{try{return localStorage;}catch{return null;}})(),onChange:()=>sound.play('click')});
+// Ships other than the Wayfarer are bought from the bank on their cards (ship-shop.mjs);
+// the server also refuses a ranked ticket for a ship the pilot does not own.
+const shipPicker=createShipPicker({root:$('ship-picker'),storage:(()=>{try{return localStorage;}catch{return null;}})(),onChange:()=>sound.play('click'),
+  shop:{load:()=>api('/ships'),buy:ship=>api('/ships/purchase',{ship,version:ENGINE_VERSION})}});
 let particles = [], stars = [], backdrop;
 const keys = new Set(), pointers = new Set();
 const boostKeys = new Set(['Space', 'KeyW', 'ArrowUp']);
@@ -329,6 +332,7 @@ async function connectDiscord(approvedAuthorization=null) {
   $('live-lobby').hidden=true;
   $('connection-retry').disabled=true;
   setConnectionState('loading'); setSession(null); setRankedAvailable(false); rankedConnected=false;casualAvailable=false;
+  void shipPicker.setSession({canBuy:false});
   try {
     const config=await fetchConfig(); applySeasonAvailability(config.seasons); setDailyPrizes(config.dailyPrizes); if(!config?.enabled)throw new Error('Event Horizon is not available right now. Please try again later.');
     const clientId=config.clientId || import.meta.env.VITE_DISCORD_CLIENT_ID; if(!clientId)throw new Error('This Activity is missing its public Discord client ID.');
@@ -352,7 +356,8 @@ async function connectDiscord(approvedAuthorization=null) {
     const discordAuth=await discordSdk.commands.authenticate({access_token:auth.accessToken});
     casualAvailable=auth.playMode==='casual';setSession(auth.sessionToken);setRankedAvailable(!casualAvailable);rankedConnected=!casualAvailable;
     dailyAttemptedDay=attemptedFromAuth(auth.daily);forecast.set(auth.daily?.course??null,auth.daily?.challengeDate);
-    if(!applyEngineCheck(config)){setConnectionState(casualAvailable?'casual':'ready');$('load-error').hidden=true;if(!casualAvailable)await refreshBoard();}
+    if(!applyEngineCheck(config)){setConnectionState(casualAvailable?'casual':'ready');$('load-error').hidden=true;void shipPicker.setSession({canBuy:rankedConnected});if(!casualAvailable)await refreshBoard();}
+    else void shipPicker.setSession({canBuy:false});
     if(discordAuth?.scopes?.includes('rpc.activities.write'))presence=new Presence(discordSdk);
     $('live-lobby').hidden=!config.watchEnabled||casualAvailable;
     if(config.watchEnabled&&!casualAvailable){live=new LiveClient({api,onMessage:liveMessage,onStatus:setLiveStatus});live.start();}
@@ -538,6 +543,9 @@ async function start(nextMode='standard') {
   }catch(error){
     // Another device or an earlier visit already used today's Daily.
     if(error?.code==='daily_used')dailyAttemptedDay=utcDay();
+    // The server refused the ship (the lobby's hangar was stale): re-read it, which
+    // falls back to the Wayfarer unless the ship is owned after all.
+    if(error?.code==='ship_locked')void shipPicker.refresh();
     abandonTicket();mode='intro';$('load-error').hidden=false;$('load-error').textContent=error.message||'Could not start a ranked flight.';
     if(needsReconnect(error)){rankedConnected=false;setConnectionState('error',$('load-error').textContent);}
     else{setConnectionState('ready');$('retry').disabled=false;$('connection-retry').hidden=error.code!=='active_run_limit';}
@@ -1166,7 +1174,7 @@ async function bootRenderer(){
   }
 }
 // Local visual QA only; stripped from production builds.
-if(import.meta.env.DEV)window.__eventHorizonDev={connectLive(options){live?.stop();live=new LiveClient({...options,onMessage:liveMessage,onStatus:setLiveStatus});$('live-lobby').hidden=false;live.start();},fly(){casualAvailable=true;setConnectionState('casual');void start();},casual(){casualAvailable=true;setConnectionState('casual');},seasons(value={halloween:'playable',thanksgiving:'playable',christmas:'coming_soon'}){applySeasonAvailability(value);return seasonAvailability;},lobby(used=false){rankedConnected=true;casualAvailable=false;dailyAttemptedDay=used?utcDay():null;setConnectionState('ready');},banner(){showBanner('NEW PHASE','GRAVITY TIDE','The hole surges · hold altitude','tide');},state:()=>({mode,score:run.score,heat:run.heat,frameMs,stats:gpu?.stats(),pipeline:{tier:pipeline.tier,scale:pipeline.scale,resolution:pipeline.resolution,hdr:pipeline.hdr,refresh:refreshMeter.hz,divisor:frameDivisorNow,budget:quality?.budgetMs,changes:quality?.changes,software:pipeline.software,gpu:gpu?.caps.gpu}}),run:()=>run,
+if(import.meta.env.DEV)window.__eventHorizonDev={connectLive(options){live?.stop();live=new LiveClient({...options,onMessage:liveMessage,onStatus:setLiveStatus});$('live-lobby').hidden=false;live.start();},fly(){casualAvailable=true;setConnectionState('casual');void start();},casual(){casualAvailable=true;void shipPicker.setSession({canBuy:false});setConnectionState('casual');},seasons(value={halloween:'playable',thanksgiving:'playable',christmas:'coming_soon'}){applySeasonAvailability(value);return seasonAvailability;},lobby(used=false){rankedConnected=true;casualAvailable=false;dailyAttemptedDay=used?utcDay():null;setConnectionState('ready');},banner(){showBanner('NEW PHASE','GRAVITY TIDE','The hole surges · hold altitude','tide');},state:()=>({mode,score:run.score,heat:run.heat,frameMs,stats:gpu?.stats(),pipeline:{tier:pipeline.tier,scale:pipeline.scale,resolution:pipeline.resolution,hdr:pipeline.hdr,refresh:refreshMeter.hz,divisor:frameDivisorNow,budget:quality?.budgetMs,changes:quality?.changes,software:pipeline.software,gpu:gpu?.caps.gpu}}),run:()=>run,
   alphas:()=>devAlphas.slice(),hooks:devHooks,mode:()=>mode,pipeline,hitstop,lockQuality(tier,scale=1){quality=null;gpu?.setQuality({tier,scale});},gpu:()=>gpu,lastPerf:()=>lastPerfBody,perf:(seconds=run.time)=>perfBody(perf,{flightSeconds:seconds,gpu:gpu?.caps.gpu,target:fpsTarget,auto:qualityMode==='auto',mobile:mobileControls.matches})};
 window.addEventListener('pagehide',event=>{if(event.persisted)return;disposed=true;cancelAnimationFrame(animationFrame);resizeObserver.disconnect();gpu?.destroy();});
 // DEV labs: forced courses (?eh=), warp (?warp=), a mock ranked server and course hooks.
@@ -1189,14 +1197,16 @@ if(import.meta.env.DEV)void import('./dev-tools.mjs').then(labs=>{
     labs,
     // Fake a ranked lobby: mock server, Daily course ('auto' or null), weekly league.
     // configVersion/configHash: what the mock /config reports (a mismatch blocks ranked play).
-    ranked({daily='open',course='auto',weekday,seed,dayIndex,configVersion,configHash}={}){
-      const server=labs.createMockServer({weekday,dailySeed:seed,course,dailyUsed:daily==='used',dayIndex,configVersion,configHash});
-      labs.installMockFetch(server);setSession('dev-mock-session');
+    // Ships: balance (bank Acosmicoins), owned (ids), shipFail ('load' | 'buy' | 'timeout'), shipDelay (ms).
+    ranked({daily='open',course='auto',weekday,seed,dayIndex,configVersion,configHash,balance,owned,shipFail,shipDelay}={}){
+      const server=labs.createMockServer({weekday,dailySeed:seed,course,dailyUsed:daily==='used',dayIndex,configVersion,configHash,balance,owned,shipFail,shipDelay});
+      labs.installMockFetch(server);setSession('dev-mock-session');void shipPicker.setSession({canBuy:true});
       rankedConnected=true;casualAvailable=false;dailyAttemptedDay=daily==='used'?utcDay():null;forecast.set(server.dailyCourse);
       // The same order as connectDiscord: the engine check runs before any board or ticket request.
       if(!applyEngineCheck(server.config)){setConnectionState('ready');void refreshBoard();updateDailyButton();}
       return server;
     },
+    ships:()=>shipPicker,
     dailyCard(course,day){forecast.set(course,day);updateDailyButton();return forecast.current;},
     // Run the 30 s lobby timer's Daily check now (with Date.now shifted to cross 00:00 UTC).
     dailyTick(){const changed=forecast.tick();updateDailyButton();return changed;},

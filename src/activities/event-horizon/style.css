@@ -1101,3 +1101,31 @@ h1 span{filter:none}
 .ship-stat:not([data-tone=same]) .ship-stat-value{font-weight:700}
 .ship-stat[data-tone=good] :is(.ship-stat-mark,.ship-stat-value){color:#9df2c0}
 .ship-stat[data-tone=bad] :is(.ship-stat-mark,.ship-stat-value){color:#ffc38a}
+
+/* Ship shop: a locked card keeps its art and stats, wears a LOCKED tag and a padlock
+   badge, and buys in two steps at its foot (Buy, then Spend). Targets are 44 px. */
+.ship-hangar{margin:0 0 8px;font-size:12px;line-height:1.45;color:#c3d1dc;max-width:68ch}
+.ship-option[data-locked]{cursor:default}
+.ship-option[data-locked] .ship-tag{opacity:1;transform:none;display:inline-flex;align-items:center;gap:3px;color:#e6eef5;background:#ffffff24}
+.ship-lock{width:9px;height:9px;fill:none;stroke:currentColor;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.ship-art-lock{display:none}
+.ship-option[data-locked] .ship-art-lock{display:grid;place-items:center;position:absolute;right:2px;bottom:4px;width:26px;height:26px;border-radius:50%;background:#06131cd9;border:1px solid color-mix(in srgb,var(--ship) 60%,transparent);color:var(--ship)}
+.ship-option[data-locked] .ship-art-lock .ship-lock{width:13px;height:13px}
+.ship-option[data-locked] .ship-art img{filter:saturate(.6) brightness(.8)}
+/* A sixth subgrid row holds the buy panel, so prices and buttons line up across a row. */
+@supports (grid-template-rows:subgrid){.ship-option.glass{grid-row:span 6}}
+.ship-buy{display:grid;align-content:start;gap:6px;margin-top:7px;padding-top:8px;border-top:1px solid #ffffff1c}
+.ship-price{font-family:var(--display);font-size:12px;font-weight:700;letter-spacing:.03em;color:var(--gold-ink,#ffe7a3);font-variant-numeric:tabular-nums}
+.ship-option[data-step=short] .ship-price{color:#ffc38a}
+.ship-option[data-step=error] .ship-price{color:#ffbcaa;font-family:inherit;letter-spacing:0}
+.ship-buy-detail{font-size:11px;line-height:1.4;color:#c3d1dc}
+.ship-buy[aria-busy=true] .ship-price::after{content:"";display:inline-block;width:.7em;height:.7em;margin-left:6px;border-radius:50%;border:2px solid currentColor;border-right-color:transparent;vertical-align:-1px;animation:ship-spin .8s linear infinite}
+@keyframes ship-spin{to{transform:rotate(1turn)}}
+.ship-actions{display:flex;flex-wrap:wrap;gap:6px}
+.ship-action{flex:1 1 auto;min-height:44px;min-width:44px;padding:6px 10px;border-radius:9px;border:1px solid #ffffff38;background:#ffffff10;color:#f4f8fb;font-size:12px;font-weight:700;line-height:1.2}
+.ship-action:hover{background:#ffffff22}
+.ship-action-main{background:var(--ship);border-color:var(--ship);color:#06131c}
+.ship-action-main:hover{background:color-mix(in srgb,var(--ship) 82%,#fff)}
+.ship-action[aria-disabled=true]{opacity:.65;cursor:progress}
+.ship-action:focus-visible{outline:2px solid #fff;outline-offset:2px}
+@media (prefers-reduced-motion:reduce){.ship-buy[aria-busy=true] .ship-price::after{animation:none}}
