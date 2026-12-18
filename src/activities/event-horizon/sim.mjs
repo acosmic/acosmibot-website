@@ -232,6 +232,22 @@ function deriveCourse(seed, flags, override) {
 }
 export function describeCourse(seed = 1, flags = 0) { return deriveCourse(seed, flags, null).course; }
 
+// SHAPES. V8 tracks a hidden class per object and a representation per field. A field
+// created as an integer that later holds a fraction, an array that starts empty and later
+// holds objects, or a key added after creation each force a class change that throws
+// away optimized code; the verifier's V8 runs single-threaded, so each costs a
+// recompile on the clock. Entities are therefore created with every key present, fields
+// that can hold fractions are created as doubles (values unchanged), and lists start out
+// able to hold objects.
+function asDoubles(o, keys) { for (let i = 0; i < keys.length; i++) { const k = keys[i], v = o[k]; o[k] = .5; o[k] = v; } return o; }
+function list() { const a = [null]; a.pop(); return a; }
+const RUN_DOUBLES = ['time', 'clock', 'radius', 'velocity', 'heat', 'energy', 'phase', 'guard', 'shieldClock', 'score', 'multiplier',
+  'comboClock', 'deepTime', 'nextWave', 'waveDelay', 'nextCrosser', 'nextGate', 'nextPowerup', 'nextWell', 'nextComet', 'slotAt',
+  'darkArrivedAt', 'darkDefeatedAt', 'nextBoss', 'breachAt', 'nextAttack', 'rng'];
+const RULE_DOUBLES = ['thrust', 'vmax', 'dash', 'recharge', 'shardEnergy', 'heatGain', 'heatEdge', 'heatMax', 'jetSplit', 'gravity',
+  'field', 'waveGap', 'spawnAngle', 'magnet', 'closeGap', 'chain', 'scoreScale'];
+const KNOT_DOUBLES = ['t', 'c', 'lo', 'hi'], RESERVE_DOUBLES = ['t0', 't1', 'lo', 'hi'];
+
 function newMods() {
   return { magnet: 0, shield: 0, overcharge: 0, coolant: 0, longchain: 0, lens: 0, glass: 0, overdrive: 0, blinddive: 0, ballast: 0 };
 }
@@ -241,7 +257,7 @@ function deriveRules(s) {
   let curse = 0;
   for (let i = 0; i < GATE_CURSES.length; i++) curse += m[GATE_CURSES[i]] * CURSE_BONUS[i];
   const heatEdge = has('hotzone') ? .74 : .66;
-  return {
+  return asDoubles({
     thrust: ship.thrust, vmax: ship.vmax, dash: ship.dash,
     recharge: has('starved') ? 0 : ship.recharge * (1 + .25 * m.overcharge),
     shardEnergy: has('starved') ? 12 : 5,
@@ -253,7 +269,7 @@ function deriveRules(s) {
     inverted: has('inverted'), whitehole: has('whitehole'),
     magnet: .03 * m.magnet, closeGap: CLOSE_GAP + .015 * m.lens, chain: 6 + 1.5 * m.longchain,
     scoreScale: 1 + c.scoreBonus + curse,
-  };
+  }, RULE_DOUBLES);
 }
 
 // createRun(seed, flags): flags bit0 = Daily, bits1-3 = UTC weekday (0=Mon..6=Sun).
@@ -266,11 +282,11 @@ export function createRun(seed = 1, flags = 0, override = null) {
     radius: .8, velocity: 0, heat: 0, energy: 100, phase: 0, guard: 0, shield: 0, shieldClock: 0,
     score: 0, multiplier: 1, combo: 0, comboClock: 0, maxCombo: 0, shards: 0, nearMisses: 0,
     phaseThroughs: 0, crystals: 0, deepTime: 0,
-    objects: [], crossers: [], attacks: [], specials: [], pending: [],
-    gates: [], powerups: [], mines: [], wells: [], portals: [], comets: [], flare: null, jets: null,
-    timers: { magnet: 0, slow: 0, double: 0 },
+    objects: list(), crossers: list(), attacks: list(), specials: list(), pending: list(),
+    gates: list(), powerups: list(), mines: list(), wells: list(), portals: list(), comets: list(), flare: null, jets: null,
+    timers: asDoubles({ magnet: 0, slow: 0, double: 0 }, TIMED),
     bounties: course.bounties.map(b => ({ id: b.id, target: b.target, reward: b.reward, done: false })),
-    knots: [{ t: 0, c: .8, lo: .8, hi: .8 }], reserve: [],
+    knots: list(), reserve: list(),
     nextWave: 1.1, waveDelay: 0, wave: 0, nextCrosser: plan.firstCrosser, stormStarted: false,
     nextGate: plan.firstGate, gateIndex: 0, nextPowerup: course.daily ? 15 : 25, nextWell: 0, nextComet: 0,
     slotAt: plan.firstPhase, pairStep: 0, deckIndex: 0, phaseCount: 0,
@@ -278,6 +294,8 @@ export function createRun(seed = 1, flags = 0, override = null) {
     nextBoss: course.bossAt === null ? NEVER : course.bossAt, breachAt: NEVER, nextAttack: NEVER, attackNumber: 0,
     nextId: 1, planFaults: 0, alive: true, cause: '', events: [], dashHeld: false,
   };
+  s.knots.push(asDoubles({ t: 0, c: .8, lo: .8, hi: .8 }, KNOT_DOUBLES));
+  asDoubles(s, RUN_DOUBLES);
   s.rules = deriveRules(s);
   return s;
 }
@@ -328,12 +346,14 @@ function contact(s, cause, grazePoints) {
   }
   return !die(s, cause);
 }
-function activePhase(s, kind) { for (const p of s.specials) if (p.kind === kind) return p; return null; }
+function activePhase(s, kind) { const a = s.specials; for (let i = 0; i < a.length; i++) if (a[i].kind === kind) return a[i]; return null; }
 function tideOn(p, t) { const age = t - p.start; return t >= p.start && t < p.end && age - Math.floor(age / 7) * 7 < 4; }
-function tideFactor(s, t) { for (const p of s.specials) if (p.kind === 'tide' && tideOn(p, t)) return 1.15; return 1; }
+function tideFactor(s, t) { const a = s.specials; for (let i = 0; i < a.length; i++) if (a[i].kind === 'tide' && tideOn(a[i], t)) return 1.15; return 1; }
 function tideAt(s, t) {
-  for (const p of s.specials) if (p.kind === 'tide' && tideOn(p, t)) return true;
-  for (const p of s.pending) if (p.kind === 'tide' && tideOn(p, t)) return true;
+  return tideFactor(s, t) > 1 || tideIn(s.pending, t);
+}
+function tideIn(a, t) {
+  for (let i = 0; i < a.length; i++) if (a[i].kind === 'tide' && tideOn(a[i], t)) return true;
   return false;
 }
 // Ramp time: Daily skips the quiet opening, sprint ramps twice as fast.
@@ -370,9 +390,9 @@ function bandAt(s, t) {
 }
 function knotLo(s) { return Math.max(LANE_MIN + .135, s.rules.heatEdge - .06); }
 // Radial distance the corridor may move in dt field seconds (conservative, from rest).
+function hasKind(a, kind) { for (let i = 0; i < a.length; i++) if (a[i].kind === kind) return true; return false; }
 function corridorSpeed(s) {
-  let tide = false;
-  for (let pass = 0; pass < 2; pass++) for (const p of pass ? s.pending : s.specials) if (p.kind === 'tide') tide = true;
+  const tide = hasKind(s.specials, 'tide') || hasKind(s.pending, 'tide');
   const r = s.rules, g = .46 * r.gravity * (tide ? 1.15 : 1);
   return Math.max(.05, Math.min(r.vmax, (r.thrust - g * 1.1) / 1.55, g * .9 / 1.55)) * REACH_MARGIN;
 }
@@ -380,7 +400,8 @@ function reachIn(s, dt) { return Math.max(0, corridorSpeed(s) * (dt - REACT)); }
 // Lowest corridor lane allowed at time t by a scheduled pulsar beam (0 when none).
 function beamFloor(s, t) {
   let floor = 0;
-  for (let pass = 0; pass < 2; pass++) for (const p of pass ? s.pending : s.specials) {
+  for (let pass = 0; pass < 2; pass++) for (let i = 0, a = pass ? s.pending : s.specials; i < a.length; i++) {
+    const p = a[i];
     if (p.kind !== 'pulsar' || t < p.start || t >= p.end) continue;
     const age = t - p.start, sweep = age - Math.floor(age / 8) * 8;
     if (sweep < PULSAR_SWEEP + .15) floor = Math.max(floor, PULSAR_BASE + Math.min(sweep, PULSAR_SWEEP) * PULSAR_RATE + BEAM_HALF + HULL + TUBE * .6);
@@ -388,9 +409,10 @@ function beamFloor(s, t) {
   return floor;
 }
 // Would a corridor band [lo, hi] at time t violate a reservation or a pulsar beam?
-function blocked(s, t, lo, hi) {
-  for (const r of s.reserve) if (t >= r.t0 && t <= r.t1 && hi > r.lo && lo < r.hi) return true;
-  return lo < beamFloor(s, t);
+function blocked(s, t, lo, hi) { return reserved(s, t, lo, hi) || lo < beamFloor(s, t); }
+function reserved(s, t, lo, hi) {
+  for (let i = 0, a = s.reserve; i < a.length; i++) { const r = a[i]; if (t >= r.t0 && t <= r.t1 && hi > r.lo && lo < r.hi) return true; }
+  return false;
 }
 function segmentOk(s, prev, T, lo, hi) {
   const dt = T - prev.t, steps = Math.max(2, Math.ceil(dt / .08));
@@ -412,7 +434,7 @@ function escapeNeed(s, wait, lo, hi, flo, fhi) {
   return (flo - (hi - lo) >= knotLo(s) - .02 && reach >= hi - flo + .01) || (fhi + (hi - lo) <= KNOT_HI + .02 && reach >= fhi - lo + .01);
 }
 function escapeOk(s, T, lo, hi) {
-  for (const r of s.reserve) if (r.t1 >= T && !escapeNeed(s, r.t0 - T, lo, hi, r.lo, r.hi)) return false;
+  for (let i = 0, a = s.reserve; i < a.length; i++) { const r = a[i]; if (r.t1 >= T && !escapeNeed(s, r.t0 - T, lo, hi, r.lo, r.hi)) return false; }
   for (let wait = .1; wait <= 2.05; wait += .1) {
     const span = Math.max(wait, waveInterval(s)), rise = Math.min(linearReach(s, wait), Math.max(0, KNOT_HI - hi) * wait / span);
     if (lo + rise < beamFloor(s, T + wait)) return false;
@@ -424,7 +446,7 @@ function escapeOk(s, T, lo, hi) {
 function corridorExists(s) {
   const last = lastKnot(s), base = knotLo(s), n = Math.min(31, Math.floor((KNOT_HI - base) / LANE_STEP + 1e-9) + 1);
   let end = last.t;
-  for (const r of s.reserve) end = Math.max(end, r.t1);
+  for (let i = 0; i < s.reserve.length; i++) end = Math.max(end, s.reserve[i].t1);
   let cur = 0, nearest = 0, best = 9;
   for (let i = 0; i < n; i++) {
     const lane = base + i * LANE_STEP;
@@ -439,7 +461,11 @@ function corridorExists(s) {
     for (let k = 1; k <= shift; k++) spread |= (cur << k) | (cur >>> k);
     let free = 0;
     // A lane counts as free only if it is clear at this step and the half-step before it.
-    for (let i = 0; i < n; i++) { const lane = base + i * LANE_STEP; if (!blocked(s, t, lane, lane) && !blocked(s, t - .1, lane, lane)) free |= 1 << i; }
+    const floor = beamFloor(s, t), before = beamFloor(s, t - .1);
+    for (let i = 0; i < n; i++) {
+      const lane = base + i * LANE_STEP;
+      if (!(reserved(s, t, lane, lane) || lane < floor) && !(reserved(s, t - .1, lane, lane) || lane < before)) free |= 1 << i;
+    }
     // Demand two adjacent free lanes so no hazard squeezes the corridor to a sliver.
     cur = spread & full & free & ((free >>> 1) | (free << 1));
     if (cur === 0) return false;
@@ -461,7 +487,7 @@ function chooseLane(s, T, want, spread) {
     if (!segmentOk(s, prev, T, c - spread, c + spread) || !escapeOk(s, T, c - spread, c + spread)) continue;
     if (s.reserve.length === 0) return c;
     // With reservations ahead, keep the knot only if a corridor still runs through them.
-    s.knots.push({ t: T, c, lo: c - spread, hi: c + spread });
+    s.knots.push(asDoubles({ t: T, c, lo: c - spread, hi: c + spread }, KNOT_DOUBLES));
     const ok = corridorExists(s);
     s.knots.pop();
     if (ok) return c;
@@ -478,7 +504,7 @@ function chooseVia(s, T, want, spread) {
     const lo = Math.max(knotLo(s), prev.hi - reach), hi = Math.min(KNOT_HI, prev.lo + reach);
     for (let lane = lo; lane <= hi + 1e-9; lane += LANE_STEP) {
       if (!segmentOk(s, prev, tm, lane, lane)) continue;
-      s.knots.push({ t: tm, c: lane, lo: lane, hi: lane });
+      s.knots.push(asDoubles({ t: tm, c: lane, lo: lane, hi: lane }, KNOT_DOUBLES));
       const c = chooseLane(s, T, want, spread);
       if (c === c) return c;
       s.knots.pop();
@@ -487,7 +513,7 @@ function chooseVia(s, T, want, spread) {
   return NaN;
 }
 function pushKnot(s, t, lo, hi) {
-  s.knots.push({ t, c: (lo + hi) / 2, lo, hi });
+  s.knots.push(asDoubles({ t, c: (lo + hi) / 2, lo, hi }, KNOT_DOUBLES));
   while (s.knots.length > MAX_KNOTS || (s.knots.length > 2 && s.knots[1].t < s.clock - 1)) s.knots.shift();
 }
 // Checks a hazard occupying lanes [lo, hi] (hull included) during [t0, t1] against the
@@ -505,11 +531,11 @@ function spanCheck(s, t0, t1, lo, hi) {
 // strand the current corridor or the table is full; the caller then drops the hazard.
 function reserve(s, t0, t1, lo, hi) {
   let n = 0;
-  for (const r of s.reserve) if (r.t1 >= s.clock) s.reserve[n++] = r;
+  for (let i = 0, a = s.reserve; i < a.length; i++) if (a[i].t1 >= s.clock) a[n++] = a[i];
   s.reserve.length = n;
   const last = lastKnot(s);
   if (n >= MAX_RESERVE || (hi > last.lo - .02 && lo < last.hi + .02)) return false;
-  s.reserve.push({ t0, t1, lo, hi });
+  s.reserve.push(asDoubles({ t0, t1, lo, hi }, RESERVE_DOUBLES));
   if (corridorExists(s)) return true;
   s.reserve.pop();
   return false;
@@ -549,12 +575,12 @@ function nextKind(s, partner) {
   return 'tide';
 }
 function partnerAt(s, at) {
-  for (let pass = 0; pass < 2; pass++) for (const p of pass ? s.pending : s.specials) if (p.end > at + 1e-6) return p.kind;
+  for (let pass = 0; pass < 2; pass++) for (let i = 0, a = pass ? s.pending : s.specials; i < a.length; i++) if (a[i].end > at + 1e-6) return a[i].kind;
   return null;
 }
 function queuePhase(s, kind, start, length) {
-  s.pending.push({ id: nextId(s), kind, start, end: start + length, rung: 0, direction: rand(s) < .5 ? 1 : -1,
-    beamChecked: -1, side0: rand(s) < .5 ? 0 : 1, aligned: false, base: .66, step: .04 });
+  s.pending.push(asDoubles({ id: nextId(s), kind, start, end: start + length, rung: 0, direction: rand(s) < .5 ? 1 : -1,
+    beamChecked: -1, side0: rand(s) < .5 ? 0 : 1, aligned: false, base: .66, step: .04 }, ['start', 'end', 'base', 'step']));
   s.phaseCount++;
 }
 function planSlot(s) {
@@ -580,8 +606,8 @@ function planSlot(s) {
 }
 function beginPhase(s, p) {
   s.specials.push(p);
-  if (p.kind === 'flares') s.flare = { id: nextId(s), angle: PI + 1, reach: LANE_MIN - .2, from: 0, to: 0, armed: false, checked: false, pass: 0 };
-  if (p.kind === 'jets') s.jets = { id: nextId(s), shot: -1, side: -1, mode: 'idle', from: 0, to: 0, eta: 0, checked: false, gap: 9 };
+  if (p.kind === 'flares') s.flare = asDoubles({ id: nextId(s), angle: PI + 1, reach: LANE_MIN - .2, from: 0, to: 0, armed: false, checked: false, pass: 0 }, ['angle', 'reach', 'from', 'to']);
+  if (p.kind === 'jets') s.jets = asDoubles({ id: nextId(s), shot: -1, side: -1, mode: 'idle', from: 0, to: 0, eta: 0, checked: false, gap: 9 }, ['from', 'to', 'eta', 'gap']);
   if (p.kind === 'wells') s.nextWell = s.clock + 1;
   if (p.kind === 'comets') s.nextComet = s.clock + 1;
   emit(s, { type: 'phase-start', kind: p.kind, id: p.id, end: p.end });
@@ -592,10 +618,10 @@ function endPhase(s, p) {
 }
 function directPhases(s) {
   let n = 0;
-  for (const p of s.specials) if (s.clock + 1e-8 < p.end) s.specials[n++] = p; else endPhase(s, p);
+  for (let i = 0, a = s.specials; i < a.length; i++) { const p = a[i]; if (s.clock + 1e-8 < p.end) a[n++] = p; else endPhase(s, p); }
   s.specials.length = n;
   n = 0;
-  for (const p of s.pending) if (s.clock + 1e-8 >= p.start) beginPhase(s, p); else s.pending[n++] = p;
+  for (let i = 0, a = s.pending; i < a.length; i++) { const p = a[i]; if (s.clock + 1e-8 >= p.start) beginPhase(s, p); else a[n++] = p; }
   s.pending.length = n;
   if (s.darkStage === 1 || s.darkStage === 2) return;
   if (s.clock + PLAN_LEAD >= s.slotAt) planSlot(s);
@@ -607,7 +633,7 @@ function directBoss(s) {
     for (const p of s.specials) endPhase(s, p);
     s.darkStage = 1; s.darkArrivedAt = s.clock; s.resonance = 0; s.nextBoss = NEVER;
     s.breachAt = s.clock + (s.course.format === 'bossrush' ? RUSH_INVERSION : INVERSION);
-    s.specials = []; s.pending = []; s.slotAt = NEVER;
+    s.specials.length = 0; s.pending.length = 0; s.slotAt = NEVER;
     emit(s, { type: 'dark-arrival', round: s.bossRound });
   }
   if (s.darkStage === 1 && s.clock + 1e-9 >= s.breachAt) {
@@ -617,7 +643,7 @@ function directBoss(s) {
 }
 function defeatBoss(s) {
   const bonus = BOSS_BONUS * (s.bossRound + 1);
-  s.darkStage = 3; s.darkDefeatedAt = s.time; s.attacks = []; s.nextAttack = NEVER;
+  s.darkStage = 3; s.darkDefeatedAt = s.time; s.attacks.length = 0; s.nextAttack = NEVER;
   let n = 0;
   for (const o of s.objects) if (o.type !== 'resonance') s.objects[n++] = o;
   s.objects.length = n;
@@ -633,6 +659,10 @@ function hazardKind(s) {
   return s.wave > 4 && u < .1 ? 'plasma' : s.clock > 15 && u < .17 ? 'crystal' : 'rock';
 }
 function sizeOf(s, type) { return type === 'plasma' ? .046 : type === 'crystal' ? .036 : .032 + rand(s) * .012; }
+// Every orbiting body has the same key set (see the header).
+function body(s, type, lane, angle, size, spin, shape, speed) {
+  return { id: nextId(s), type, radius: toGeo(s, lane), angle, size, spin, shape, speed, checked: false, collected: false };
+}
 function addObject(s, o) {
   if (s.objects.length >= MAX_OBJECTS) {
     let i = 0;
@@ -650,10 +680,10 @@ function put(s, w, dt, lane, type) {
   if (angle < .95 * w.w || lane < LANE_MIN - .03 || lane > LANE_MAX) return;
   if (w.avoid > 0 && Math.abs(lane - w.avoid) < .1) return;
   if (spanCheck(s, w.T + dt, w.T + dt, lane - size - HULL, lane + size + HULL) !== 1) return;
-  addObject(s, { id: nextId(s), type, radius: toGeo(s, lane), angle, size, spin, shape, speed: w.w, checked: false });
+  addObject(s, body(s, type, lane, angle, size, spin, shape, w.w));
 }
 function shard(s, w, angle, lane) {
-  addObject(s, { id: nextId(s), type: 'shard', radius: toGeo(s, lane), angle, size: .018, spin: 0, shape: 0, speed: w.w, checked: false });
+  addObject(s, body(s, 'shard', lane, angle, .018, 0, 0, w.w));
 }
 function centreAt(s, t) { bandAt(s, t); return (BAND.lo + BAND.hi) / 2; }
 // Formation library. Each places hazards around the corridor; put() enforces fairness.
@@ -722,10 +752,10 @@ function staircase(s, p, w, A) {
     if (t > lastKnot(s).t + .2) pushKnot(s, t, safe, safe);
     for (const side of [-1, 1]) {
       const type = (rung + (side > 0 ? 1 : 0)) % 4 === 0 ? 'plasma' : 'rock';
-      addObject(s, { id: nextId(s), type, radius: toGeo(s, safe + side * .15), angle, size: type === 'plasma' ? .04 : .033,
-        spin: rand(s) * 6.28, shape: Math.floor(rand(s) * 10000), speed: w, checked: false, stair: true });
+      const spin = rand(s) * 6.28, shape = Math.floor(rand(s) * 10000);
+      addObject(s, body(s, type, safe + side * .15, angle, type === 'plasma' ? .04 : .033, spin, shape, w));
     }
-    addObject(s, { id: nextId(s), type: 'shard', radius: toGeo(s, safe), angle, size: .018, spin: 0, shape: 0, speed: w, checked: false, stair: true });
+    addObject(s, body(s, 'shard', safe, angle, .018, 0, 0, w));
   }
   s.wave++; s.nextWave = s.clock + 1.45;
 }
@@ -733,7 +763,8 @@ function stairLane(p, rung) { const phase = rung % 14, level = phase <= 7 ? phas
 
 // Default side (0 inner, 1 outer) of the jet shot nearest time t, or -1 without jets.
 function jetDefaultAt(s, t) {
-  for (let pass = 0; pass < 2; pass++) for (const p of pass ? s.pending : s.specials) {
+  for (let pass = 0; pass < 2; pass++) for (let i = 0, a = pass ? s.pending : s.specials; i < a.length; i++) {
+    const p = a[i];
     if (p.kind !== 'jets' || t < p.start || t >= p.end) continue;
     const k = Math.max(0, Math.floor((t - p.start - JET_LEAD - JET_FIRE / 2) / JET_PERIOD + .5));
     return (p.side0 + k) & 1;
@@ -843,7 +874,7 @@ function spawnComet(s) {
   for (let attempt = 0; attempt < 6; attempt++) {
     const lane = .52 + rand(s) * .5, ext = HOT_HALF + HULL;
     if (!claim(s, T - .15, T + COMET_HOT, lane - ext, lane + ext)) continue;
-    const c = { id: nextId(s), radius: toGeo(s, lane), angle: COMET_ANGLE, size: .04, warning: COMET_WARN, hot: 0, checked: false };
+    const c = asDoubles({ id: nextId(s), radius: toGeo(s, lane), angle: COMET_ANGLE, size: .04, warning: COMET_WARN, hot: 0, checked: false }, ['warning', 'hot']);
     s.comets.push(c);
     emit(s, { type: 'comet', id: c.id, radius: c.radius, eta: T - s.clock });
     break;
@@ -905,7 +936,8 @@ function updateFlare(s, fdt) {
   }
 }
 function checkPulsar(s, fdt, prevLane) {
-  for (const p of s.specials) {
+  for (let i = 0; i < s.specials.length; i++) {
+    const p = s.specials[i];
     if (p.kind !== 'pulsar') continue;
     const age = s.clock - p.start, cycle = Math.floor(age / 8), sweep = age - cycle * 8;
     if (sweep >= PULSAR_SWEEP || p.beamChecked === cycle) continue;
@@ -924,8 +956,9 @@ function spawnCrosser(s) {
     const side = rand(s) < .5 ? -1 : 1, x = side * 1.45, y = -.28 - rand(s) * .88;
     const targetY = -(.56 + rand(s) * .46), dx = -x, dy = targetY - y, length = Math.sqrt(dx * dx + dy * dy);
     const speed = .74 + rand(s) * .13 + Math.min(.35, since * .002), size = .038 + rand(s) * .012;
-    const o = { id: 0, type: 'crosser', x, y, vx: dx / length * speed, vy: dy / length * speed, targetY, warning: 1.15,
-      age: 0, size, spin: rand(s) * 6.28, shape: Math.floor(rand(s) * 10000), checked: false, minDistance: 10 };
+    const o = asDoubles({ id: 0, type: 'crosser', x, y, vx: dx / length * speed, vy: dy / length * speed, targetY, warning: 1.15,
+      age: 0, size, spin: rand(s) * 6.28, shape: Math.floor(rand(s) * 10000), checked: false, minDistance: 10, tideCaptured: false },
+      ['x', 'y', 'vx', 'vy', 'targetY', 'warning', 'age', 'size', 'spin', 'minDistance']);
     if (!crosserFair(s, o)) continue;
     o.id = nextId(s); s.crossers.push(o);
     emit(s, { type: 'incoming', id: o.id });
@@ -936,8 +969,9 @@ function spawnCrosser(s) {
 // Predicts where and when the crosser passes the pilot's line (tide included) and claims it.
 function crosserFair(s, o) {
   let x = o.x, y = o.y, vx = o.vx, vy = o.vy, t = s.clock + o.warning;
+  const tide = hasKind(s.specials, 'tide') || hasKind(s.pending, 'tide');
   for (let i = 0; i < 480; i++) {
-    if (tideAt(s, t)) { const d = Math.max(.35, Math.sqrt(x * x + y * y)); vx -= x / d * .025 * DT; vy -= y / d * .025 * DT; }
+    if (tide && tideAt(s, t)) { const d = Math.max(.35, Math.sqrt(x * x + y * y)); vx -= x / d * .025 * DT; vy -= y / d * .025 * DT; }
     const nx = x + vx * DT, ny = y + vy * DT;
     t += DT;
     if ((nx > 0) !== (x > 0) || nx === 0) {
@@ -952,7 +986,8 @@ function crosserFair(s, o) {
 function moveCrossers(s, fdt, prevR, R) {
   const tide = tideFactor(s, s.clock) > 1;
   let n = 0;
-  for (const o of s.crossers) {
+  for (let i = 0, a = s.crossers; i < a.length; i++) {
+    const o = a[i];
     o.age += fdt;
     if (o.warning > 0) o.warning = Math.max(0, o.warning - fdt);
     else {
@@ -989,7 +1024,7 @@ function launchAttack(s) {
       const lane = up ? Math.max(.85, hi + .115) + k * .09 : Math.min(.72, lo - .115) - k * .09;
       if (lane < LANE_MIN - .05 || lane > LANE_MAX + .02) continue;
       if (!claim(s, T - .1, T + .1, lane - .036 - HULL, lane + .036 + HULL)) continue;
-      s.attacks.push({ id: nextId(s), type: 'claw', radius: toGeo(s, lane), angle: CLAW_ANGLE, speed, size: .036, age: 0, warning: CLAW_WARN, checked: false });
+      s.attacks.push(asDoubles({ id: nextId(s), type: 'claw', radius: toGeo(s, lane), angle: CLAW_ANGLE, speed, size: .036, age: 0, warning: CLAW_WARN, checked: false }, ['age']));
     }
   } else {
     const speed = SPEAR_SPEED * (1 + .1 * round), T = s.clock + SPEAR_WARN + 1.4 / speed, ext = .033 + HULL + TUBE + .01;
@@ -998,14 +1033,14 @@ function launchAttack(s) {
     if (lane > BAND.lo - ext && lane < BAND.hi + ext) lane = BAND.lo - ext > LANE_MIN + .02 && (lane < (BAND.lo + BAND.hi) / 2 || BAND.hi + ext > LANE_MAX) ? BAND.lo - ext : BAND.hi + ext;
     if (lane <= LANE_MAX && claim(s, T - .1, T + .1, lane - .033 - HULL, lane + .033 + HULL)) {
       const side = n % 4 === 1 ? 1 : -1;
-      s.attacks.push({ id: nextId(s), type: 'spear', x: side * 1.4, y: -toGeo(s, lane), vx: -side * speed, vy: 0, size: .033, age: 0, warning: SPEAR_WARN, checked: false });
+      s.attacks.push(asDoubles({ id: nextId(s), type: 'spear', x: side * 1.4, y: -toGeo(s, lane), vx: -side * speed, vy: 0, size: .033, age: 0, warning: SPEAR_WARN, checked: false }, ['x', 'vy', 'age']));
     }
   }
   let shards = 0;
-  for (const o of s.objects) if (o.type === 'resonance') shards++;
+  for (let i = 0; i < s.objects.length; i++) if (s.objects[i].type === 'resonance') shards++;
   if (s.resonance < 10 && shards < 4) {
     const lane = centreAt(s, s.clock + 2.4 / w);
-    addObject(s, { id: nextId(s), type: 'resonance', radius: toGeo(s, lane), angle: 2.4, size: .029, spin: 0, shape: 0, speed: w, checked: false });
+    addObject(s, body(s, 'resonance', lane, 2.4, .029, 0, 0, w));
   }
   const base = Math.max(2.4, 4.8 - .5 * round), floor = Math.max(1.6, 2.6 - .25 * round);
   s.nextAttack = s.clock + Math.max(floor, base - (s.clock - s.breachAt) * .025);
@@ -1014,7 +1049,8 @@ function advanceBreach(s, fdt, prevR, R) {
   if (s.darkStage !== 2) return;
   if (s.clock + 1e-8 >= s.nextAttack && s.attacks.length < 9) launchAttack(s);
   let n = 0;
-  for (const o of s.attacks) {
+  for (let i = 0, a = s.attacks; i < a.length; i++) {
+    const o = a[i];
     o.age += fdt;
     if (o.warning > 0) o.warning = Math.max(0, o.warning - fdt);
     else if (s.alive) {
@@ -1073,7 +1109,8 @@ function moveObjects(s, fdt, R) {
 // Returns the pilot's new geometric radius (portals move the pilot instantly).
 function movePortals(s, fdt, R) {
   let n = 0;
-  for (const p of s.portals) {
+  for (let i = 0, a = s.portals; i < a.length; i++) {
+    const p = a[i];
     p.angle -= p.speed * fdt;
     if (s.alive && !p.used && Math.abs(p.angle) < .45 && polarDist(p.radius, R, p.angle) < p.size + HULL) {
       for (const q of s.portals) if (q.pair === p.pair && q !== p) {
@@ -1090,7 +1127,8 @@ function movePortals(s, fdt, R) {
 }
 function moveGates(s, fdt, R) {
   let n = 0;
-  for (const g of s.gates) {
+  for (let i = 0, a = s.gates; i < a.length; i++) {
+    const g = a[i];
     g.angle -= g.speed * fdt;
     if (s.alive && !g.done && Math.abs(g.angle) < .45 && polarDist(g.radius, R, g.angle) < g.size + HULL) {
       const level = applyGate(s, g.effect);
@@ -1108,7 +1146,8 @@ function moveGates(s, fdt, R) {
 function movePowerups(s, fdt, R) {
   const reach = s.rules.magnet + (s.timers.magnet > 0 ? MAGNET_POWERUP : 0);
   let n = 0;
-  for (const p of s.powerups) {
+  for (let i = 0, a = s.powerups; i < a.length; i++) {
+    const p = a[i];
     p.angle -= p.speed * fdt;
     if (s.alive && Math.abs(p.angle) < .45 && polarDist(p.radius, R, p.angle) < p.size + HULL + reach) { collectPowerup(s, p); continue; }
     if (p.angle > -1.2) s.powerups[n++] = p;
@@ -1118,7 +1157,8 @@ function movePowerups(s, fdt, R) {
 // Mines drift toward the pilot's radius until they commit ~1.1 s out, then hold their lane.
 function moveMines(s, fdt, R) {
   let n = 0;
-  for (const m of s.mines) {
+  for (let i = 0, a = s.mines; i < a.length; i++) {
+    const m = a[i];
     m.angle -= m.speed * fdt;
     if (m.angle > m.commit) m.radius = clamp(m.radius + clamp(R - m.radius, -MINE_HOME * fdt, MINE_HOME * fdt), LANE_MIN, LANE_MAX);
     if (!m.near && m.angle < .6 && m.angle > 0 && Math.abs(m.radius - R) < .15) { m.near = true; emit(s, { type: 'mine-near', id: m.id, radius: m.radius, angle: m.angle }); }
@@ -1134,7 +1174,8 @@ function moveMines(s, fdt, R) {
 }
 function moveWells(s, fdt, R) {
   let n = 0;
-  for (const w of s.wells) {
+  for (let i = 0, a = s.wells; i < a.length; i++) {
+    const w = a[i];
     w.angle -= w.speed * fdt;
     if (s.alive && !w.checked && Math.abs(w.angle) < .45 && polarDist(w.radius, R, w.angle) < w.size + HULL) { w.checked = true; contact(s, CAUSE.well, 80); }
     if (w.angle > -.9) s.wells[n++] = w;
@@ -1143,7 +1184,8 @@ function moveWells(s, fdt, R) {
 }
 function moveComets(s, fdt, R) {
   let n = 0;
-  for (const c of s.comets) {
+  for (let i = 0, a = s.comets; i < a.length; i++) {
+    const c = a[i];
     if (c.warning > 0) c.warning = Math.max(0, c.warning - fdt);
     else {
       const before = c.angle;
@@ -1157,16 +1199,16 @@ function moveComets(s, fdt, R) {
   s.comets.length = n;
 }
 function inHotLane(s, R) {
-  for (const c of s.comets) if (c.hot > 0 && Math.abs(c.radius - R) < HOT_HALF + HULL) return true;
+  for (let i = 0, a = s.comets; i < a.length; i++) if (a[i].hot > 0 && Math.abs(a[i].radius - R) < HOT_HALF + HULL) return true;
   return false;
 }
 
 // ---------------------------------------------------------------- the tick
 function tickTimers(s) {
-  for (const k of TIMED) if (s.timers[k] > 0) {
-    s.timers[k] = Math.max(0, s.timers[k] - DT);
-    if (s.timers[k] === 0) emit(s, { type: 'powerup-end', kind: k });
-  }
+  const tm = s.timers;
+  if (tm.magnet > 0 && (tm.magnet = Math.max(0, tm.magnet - DT)) === 0) emit(s, { type: 'powerup-end', kind: 'magnet' });
+  if (tm.slow > 0 && (tm.slow = Math.max(0, tm.slow - DT)) === 0) emit(s, { type: 'powerup-end', kind: 'slow' });
+  if (tm.double > 0 && (tm.double = Math.max(0, tm.double - DT)) === 0) emit(s, { type: 'powerup-end', kind: 'double' });
   // A shield gate recharges an empty shield every 60 s (30 s at level 2).
   if (s.mods.shield > 0 && s.shield === 0) {
     s.shieldClock += DT;
@@ -1187,7 +1229,9 @@ function movePilot(s, input) {
   const r = s.rules, lane = s.radius;
   const gravity = (.46 + Math.max(0, .72 - lane) * .32) * tideFactor(s, s.clock) * r.gravity;
   let pull = 0;
-  for (const w of s.wells) if (w.angle < .8 && w.angle > -.4) {
+  for (let i = 0; i < s.wells.length; i++) {
+    const w = s.wells[i];
+    if (!(w.angle < .8 && w.angle > -.4)) continue;
     const d = toGeo(s, w.radius) - lane;
     if (d < .35 && d > -.35) pull += d > 0 ? WELL_PULL : -WELL_PULL; // a mild pull toward its lane
   }
@@ -1219,7 +1263,9 @@ function bountyValue(s, id) {
     : id === 'survive' ? s.time : id === 'deep' ? s.deepTime : s.phaseThroughs;
 }
 function checkBounties(s) {
-  for (const b of s.bounties) if (!b.done && bountyValue(s, b.id) >= b.target) {
+  for (let i = 0; i < s.bounties.length; i++) {
+    const b = s.bounties[i];
+    if (b.done || bountyValue(s, b.id) < b.target) continue;
     b.done = true; addLump(s, b.reward);
     emit(s, { type: 'bounty', id: b.id, target: b.target, reward: b.reward });
   }
