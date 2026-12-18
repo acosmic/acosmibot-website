@@ -1049,7 +1049,8 @@ function hitstop(ms=45){if(!reduced)hitstopUntil=Math.max(hitstopUntil,performan
 // ---- Graphics settings and the adaptive quality controller ----
 function applyQuality(){
   if(!quality||!gpu)return;
-  gpu.setQuality(qualityLevel(quality));
+  // lowAhead: the controller may step down to low, so the renderer prepares it (pixi-renderer.mjs).
+  gpu.setQuality({...qualityLevel(quality),lowAhead:quality.ladder.at(-1)?.tier==='low'});
   updatePipeline({refresh:refreshMeter.hz,target:fpsTarget});
   flightHud.setTier(pipeline.tier,pipeline.software);
   syncGraphicsStatus();

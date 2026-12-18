@@ -18,7 +18,7 @@ import { createLensFilter } from './post-fx.mjs';
 import { createRenderPipeline, detectCaps } from './render-pipeline.mjs';
 import { TIERS, tierFeatures, updatePipeline } from './pipeline.mjs';
 import { createFlameMesh } from './pixi-shaders.mjs';
-import { drawChevron, drawCone, drawGalaxy, drawGlow, drawNebula, drawReticle, drawRim, drawRing, drawSpark, drawSpeedLines, drawStar, seeded } from './vfx-art.mjs';
+import { drawChevron, drawCone, drawGalaxy, drawGlow, nebulaSteps, drawReticle, drawRim, drawRing, drawSpark, drawSpeedLines, drawStar, seeded } from './vfx-art.mjs';
 import { easeInCubic, easeOutCubic, popScale, shakeOffset, won, createVictoryClock, victoryPose } from './juice.mjs';
 import { createWarmupSet } from './pixi-warmup.mjs';
 import { createObjectFx } from './pixi-object-fx.mjs';
@@ -47,8 +47,12 @@ const LENS_EINSTEIN=.4;
 // bitmap uploads. Post-processing is tiered and only ever changes pixels.
 export async function createFlightRenderer(canvas,{onLost=()=>{},onRestored=()=>{},onBlackFrames=()=>{}}={}){
   const app=new Application();
+  // gcMaxUnusedTime: Pixi frees the GPU copy of image textures, geometry and buffers unused
+  // for a minute (default), and re-uploads them on their next draw: Darkn1de's poses and phase
+  // art came back mid-flight as 50-250 ms frames on weak machines. The scene owns and destroys
+  // its resources itself, so keep them for longer than the longest flight (10 minutes).
   await app.init({canvas,preference:'webgl',autoStart:false,antialias:true,
-    autoDensity:false,background:0x050812,resolution:1});
+    autoDensity:false,background:0x050812,resolution:1,gcMaxUnusedTime:15*60e3});
   app.stage.eventMode='none';app.stage.interactiveChildren=false;
   const lens=createLensFilter();
   // Quality is chosen by the frame loop (quality.mjs) and applied through setQuality.
@@ -68,7 +72,7 @@ export async function createFlightRenderer(canvas,{onLost=()=>{},onRestored=()=>
   let tint=[...palettes.orbit],frame=0,lost=false,destroyed=false;
   const darkMemory=createDarkMemory();
   let boostLevel=0,prevMode='intro',diveStart=-10,nextComet=12,cometStart=-10,cometPath=null;
-  let objectFx=null,victoryGlow=null,victoryRings=[],uploads=[];
+  let objectFx=null,victoryGlow=null,victoryRings=[],uploads=[],lowArt=null,lowAhead=false,nebulaWanted=false;
   const victoryClock=createVictoryClock();
   let atmosphere=null;
   let course=null;
@@ -101,7 +105,7 @@ export async function createFlightRenderer(canvas,{onLost=()=>{},onRestored=()=>
     // with no options, so a Graphics destroyed through its parent kept its GPU geometry.
     if(scene){hole?.destroy();scene.filters=null;bg.filters=null;scene.destroy({children:true,context:true});bg.destroy({children:true,context:true});scene=null;}
     for(const texture of textures)texture.destroy(true);
-    textures=[];uploads=[];labels.clear();objectTextures.clear();sourceImages=new WeakMap();objectPool=[];particlePool=[];rocketTexture=null;
+    textures=[];uploads=[];lowArt=null;labels.clear();objectTextures.clear();sourceImages=new WeakMap();objectPool=[];particlePool=[];rocketTexture=null;
   }
   // Quality tiers and what they enable: pipeline.mjs (TIER_FEATURES). Reduced
   // effects caps the tier at medium; a black-frame fallback forces low. The
@@ -116,8 +120,9 @@ export async function createFlightRenderer(canvas,{onLost=()=>{},onRestored=()=>
     scene.filters=null;
     bg.filters=features.lens?[lens.filter]:null;
     // Bloom is reserved for the black hole (pipe.bloom draws it); gameplay sprites stay crisp.
-    if(hole.disk)hole.disk.mesh.visible=features.disk;
+    if(hole.disk)hole.disk.mesh.visible=features.disk||!caps.software&&!lowArt?.warmed;
     setNebula(!features.fogScale);
+    if(lowArt&&effective!=='low'&&effective!=='medium'){uploads=uploads.filter(t=>t!==lowArt.far&&t!==lowArt.near);if(lowArt.far){retire(lowArt.far);retire(lowArt.near);}lowArt=null;}
     scene.tier=effective;
     const resolution=pipe.configure({width:config.width,height:config.height,ratio:config.ratio,deviceRatio:config.deviceRatio,tier:effective,scale,features,reduced:config.reduced});
     // One output rule for every shader that draws into the scene (pipeline.mjs).
@@ -141,6 +146,7 @@ export async function createFlightRenderer(canvas,{onLost=()=>{},onRestored=()=>
   }
   // Called by the frame loop's quality controller.
   function setQuality(next){
+    lowAhead=!!next.lowAhead;
     if(next.tier===tier&&next.scale===scale)return;
     tier=next.tier;scale=next.scale;applyTier();
   }
@@ -233,18 +239,51 @@ export async function createFlightRenderer(canvas,{onLost=()=>{},onRestored=()=>
   }
   // Tiers with fog do not need the two full-screen nebula bakes (about 14 MB each
   // at 1280x800); tiers without it (low) show them. Baked on first need, freed when fog returns.
-  function setNebula(on){
-    if(!scene||on===!!nebulaFar.baked)return;
-    if(on){
+  // Low tier draws the hole from its original artwork and shows two baked nebula sprites
+  // instead of the fog. Building them at once costs about 130 ms on an M2 (far longer on a
+  // weak CPU), so prepareLow spreads the work, one piece per frame: the hole artwork (built,
+  // uploaded, its shader compiled; the cinematic hole stays until then), then the sky, a few
+  // gradients per frame, uploaded, shown when ready (about a second). It runs at low, and at
+  // medium when the controller may step down to low, so that step only swaps layers.
+  // The sky is freed above medium. Software renderers start at low and build it at once.
+  const LOW_STEPS_PER_FRAME=3;
+  function bakeLowSky(steps){
+    if(!lowArt.far){
       const {width,height}=config,nw=width*1.25,nh=height*1.25;
-      nebulaFar.texture=bake(nw,nh,c=>{drawNebula(c,nw,nh,11,palette.nebula[0],1);const rand=seeded(5);for(let i=0;i<3;i++){c.save();c.translate(rand()*nw,rand()*nh);drawGalaxy(c,40+rand()*50,i+3);c.restore();}},NEBULA_RES).texture;
-      nebulaNear.texture=bake(nw,nh,c=>drawNebula(c,nw,nh,29,palette.nebula[1],.6),NEBULA_RES).texture;
-      nebulaFar.baked=true;
-    }else{
-      for(const n of [nebulaFar,nebulaNear]){const texture=n.texture;n.texture=Texture.EMPTY;retire(texture);}
-      nebulaFar.baked=false;
+      const far=bake(nw,nh,()=>{},NEBULA_RES),near=bake(nw,nh,()=>{},NEBULA_RES);
+      lowArt.far=far.texture;lowArt.near=near.texture;
+      lowArt.steps=(function*(){
+        yield* nebulaSteps(far.ctx,nw,nh,11,palette.nebula[0],1);
+        const rand=seeded(5);for(let i=0;i<3;i++){far.ctx.save();far.ctx.translate(rand()*nw,rand()*nh);drawGalaxy(far.ctx,40+rand()*50,i+3);far.ctx.restore();yield;}
+        yield* nebulaSteps(near.ctx,nw,nh,29,palette.nebula[1],.6);
+      })();
     }
-    nebulaFar.visible=nebulaNear.visible=on;
+    for(let i=0;i<steps&&!lowArt.baked;i++)lowArt.baked=!!lowArt.steps.next().done;
+    return lowArt.baked;
+  }
+  function prepareLow(steps=1){
+    lowArt??={far:null,near:null,steps:null,baked:false,queued:false,hole:null,warmed:false,ready:false};
+    if(!lowArt.hole){lowArt.hole=hole.prepareFallback(steps);if(lowArt.hole)uploads.push(...lowArt.hole.textures);if(steps<Infinity)return;}
+    if(!lowArt.warmed){
+      if(uploads.length&&steps<Infinity)return;
+      // Its arc shader is not in the scene's first warm-up: compile it now.
+      const root=lowArt.hole.root,shown=root.visible;root.visible=true;pipe.warmUp(root,[],{full:false});root.visible=shown;
+      lowArt.warmed=true;if(scene.tier==='low')hole.disk.mesh.visible=false;
+      if(steps<Infinity)return;
+    }
+    if(!bakeLowSky(steps*LOW_STEPS_PER_FRAME))return;
+    if(!lowArt.queued){lowArt.queued=true;uploads.push(lowArt.far,lowArt.near);if(steps<Infinity)return;}
+    if(uploads.includes(lowArt.near)&&steps<Infinity)return;
+    lowArt.ready=true;
+    if(nebulaWanted){setNebula(true);pipe.invalidateBackground();}
+  }
+  function setNebula(on){
+    nebulaWanted=on;
+    if(!scene)return;
+    if(on&&caps.software&&!lowArt?.ready)prepareLow(Infinity);
+    const ready=on&&!!lowArt?.ready;
+    nebulaFar.texture=ready?lowArt.far:Texture.EMPTY;nebulaNear.texture=ready?lowArt.near:Texture.EMPTY;
+    nebulaFar.visible=nebulaNear.visible=ready;
   }
   function objectTexture(key,size,draw){
     let entry=objectTextures.get(key);
@@ -382,6 +421,7 @@ export async function createFlightRenderer(canvas,{onLost=()=>{},onRestored=()=>
     dark.ensure(darkImages);
     // Darkn1de's pose art (4 MB each) is uploaded ahead of his first appearance, one per
     // frame from the lobby on; uploaded on first draw it cost a 67-250 ms frame mid-flight.
+    if((scene.tier==='low'||scene.tier==='medium'&&lowAhead)&&!lowArt?.ready)prepareLow();
     if(uploads.length)app.renderer.texture.initSource(uploads.shift().source);
     dark.update({view:darkView,run,g,t,reduced,tier:scene.tier,show:showDark,shipX:x,shipY:y,labelGlitch:showDark&&darkView.captionGlitch,textLayout});
     objectFx.begin({t,tier:scene.tier,run});
