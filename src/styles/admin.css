@@ -2792,3 +2792,126 @@
   width: 14px;
   height: 14px;
 }
+
+/* Event Horizon performance panel (owner FeatureSettingsTab) */
+
+.eh-perf {
+  padding-block: 0 24px;
+  margin-bottom: 24px;
+  border-bottom: 1px solid var(--border-light);
+  color: var(--text-primary);
+}
+
+.eh-perf-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px 24px;
+}
+
+.eh-perf-window {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.eh-perf-window select {
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 1px solid var(--border-light);
+  border-radius: 8px;
+  background: var(--bg-card);
+  color: var(--text-primary);
+  font: inherit;
+}
+
+.eh-perf-window select:focus-visible {
+  outline: 2px solid var(--primary-color);
+  outline-offset: 2px;
+}
+
+.eh-perf-summary {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 12px;
+  margin: 16px 0;
+}
+
+.eh-perf-summary > div {
+  padding: 12px 14px;
+  border: 1px solid var(--border-light);
+  border-radius: 10px;
+  background: var(--bg-card);
+}
+
+.eh-perf-summary dt {
+  color: var(--text-muted);
+  font-size: 0.85rem;
+  font-weight: 400;
+}
+
+.eh-perf-summary dd {
+  margin: 0;
+  color: var(--text-primary);
+  font-size: 1.4rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.eh-perf-table-wrap {
+  overflow-x: auto;
+  margin-bottom: 20px;
+}
+
+.eh-perf-table {
+  width: 100%;
+  border-collapse: collapse;
+  color: var(--text-secondary);
+  font-size: 0.9rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.eh-perf-table caption {
+  caption-side: top;
+  padding: 8px 0;
+  color: var(--text-primary);
+  font-weight: 600;
+  text-align: left;
+}
+
+.eh-perf-table th,
+.eh-perf-table td {
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--border-light);
+  text-align: left;
+  white-space: nowrap;
+}
+
+.eh-perf-table tbody th {
+  font-weight: 400;
+  color: var(--text-primary);
+}
+
+.eh-perf-bar-cell {
+  width: 45%;
+  min-width: 120px;
+}
+
+.eh-perf-bar {
+  height: 10px;
+  border-radius: 999px;
+  background: var(--bg-tertiary);
+  overflow: hidden;
+}
+
+.eh-perf-bar-fill {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--primary-color);
+}
+
+.eh-perf-error {
+  color: var(--error-color);
+}
