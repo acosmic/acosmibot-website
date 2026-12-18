@@ -8,6 +8,7 @@ import {createHeatMesh} from './pixi-heat.mjs';
 import {riderArt} from './rocket-art.mjs';
 import { Application, CanvasSource, Container, Graphics, ImageSource, Rectangle, Sprite, Texture } from 'pixi.js';
 import { createHoleScene } from './pixi-hole.mjs';
+import { createAtmosphere } from './pixi-atmosphere.mjs';
 import { drawObjectArt } from './object-art.mjs';
 import { drawPhaseReady, rocketTremble, visualHeat } from './heat-fx.mjs';
 import { rocketSize, obstacleSize } from './camera.mjs';
@@ -57,6 +58,7 @@ export async function createFlightRenderer(canvas,{onLost=()=>{},onRestored=()=>
   const darkMemory=createDarkMemory();
   let trailPoints=[],ghostData=[],lastGhost=0,boostLevel=0,prevMode='intro',diveStart=-10,nextComet=12,cometStart=-10,cometPath=null;
   let objectFx=null;
+  let atmosphere=null;
   const makeTexture=(buffer,resolution=1)=>{
     const texture=new Texture({source:new CanvasSource({resource:buffer,resolution})});textures.push(texture);return texture;
   };
@@ -78,6 +80,7 @@ export async function createFlightRenderer(canvas,{onLost=()=>{},onRestored=()=>
   function text(node,value,font,color,x,y,maxWidth){node.texture=label(value,font,color,maxWidth);node.anchor.set(.5);node.position.set(x,y);node.visible=!!value;}
   function clearScene(){
     heat?.destroy();heat=null;flame?.destroy();flame=null;dark?.destroy();dark=null;
+    atmosphere?.destroy();atmosphere=null;
     objectFx?.destroy();objectFx=null;
     if(scene){hole?.destroy();scene.filters=null;bg.filters=null;holeGlow.filters=null;scene.destroy({children:true});bg.destroy({children:true});scene=null;}
     for(const texture of textures)texture.destroy(true);
@@ -151,6 +154,7 @@ export async function createFlightRenderer(canvas,{onLost=()=>{},onRestored=()=>
     godRays.position.set(camera.cx,camera.cy);godRays.visible=false;
     holeGlow=new Container();world.addChild(holeGlow);
     hole=createHoleScene({width,height,ratio,camera,reduced,palette:palette.hole,disk:palette.disk});holeGlow.addChild(hole.stage);
+    atmosphere=createAtmosphere({renderer:app.renderer,bg,world,hole,holeGlow,nebula:[nebulaFar,nebulaNear],retire,camera,width,height,reduced,season:theme,sector:config.sector,tier});
     beamGlow=sprite(tex.ring,world);beamGlow.anchor.set(.5);beamGlow.blendMode='add';beamGlow.tint=0xffd98f;beamGlow.position.set(camera.cx,camera.cy);beamGlow.visible=false;
     // Darkn1de sits behind the debris so hazards always read; his attacks draw above it.
     darkBack=new Container();world.addChild(darkBack);
@@ -331,6 +335,7 @@ export async function createFlightRenderer(canvas,{onLost=()=>{},onRestored=()=>
     const pivotX=dive>.01||mode==='intro'?g.cx:x,pivotY=dive>.01||mode==='intro'?g.cy:y;
     for(const layer of [world,ui]){layer.pivot.set(pivotX,pivotY);layer.position.set(pivotX+offset.x,pivotY+offset.y);layer.scale.set(scale);layer.rotation=offset.rotation;}
     hole.render(t-(showDark?darkView.holeTime:0),run);holeGlow.alpha=1-(showDark?darkView.holeDim:0);
+    atmosphere?.update(t,{run,tier:scene.tier,offset,starDim:showDark?darkView.starDim:0,holeDim:showDark?darkView.holeDim:0,holeTime:t-(showDark?darkView.holeTime:0)});
     dark.ensure(darkImages);
     dark.update({view:darkView,run,g,t,reduced,tier:scene.tier,show:showDark,shipX:x,shipY:y,labelGlitch:showDark&&darkView.captionGlitch});
     objectFx.begin({t,tier:scene.tier,run});

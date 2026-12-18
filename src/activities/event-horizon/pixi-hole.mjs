@@ -4,7 +4,9 @@ import { drawBlackHole } from './black-hole.mjs';
 import { tideStrength, tideDust, TIDE_DUST_COUNT } from './tide-fx.mjs';
 import { holeGeometry, CLASSIC_HOLE } from './render-cache.mjs';
 import { DOPPLER_ANGLE } from './juice.mjs';
-import { createDiskMesh } from './pixi-shaders.mjs';
+import { createHoleMesh } from './pixi-shaders.mjs';
+import { resolveSector, sectorTheme } from './sectors.mjs';
+import { seasonTheme } from './seasonal.mjs';
 
 const vertex = `
 attribute vec2 aPosition;
@@ -66,12 +68,22 @@ function arcMesh(arcs, camera, width, height, ratio) {
   return {mesh:new Mesh({geometry,shader}),shader,geometry};
 }
 
-export function createHoleScene({width,height,ratio=2,camera,reduced=false,palette=CLASSIC_HOLE,disk:diskColors}){
+// The hole scene. On medium and higher tiers one cinematic shader (pixi-shaders.mjs)
+// draws the disk, lensed arc, photon ring and shadow. The original artwork (baked
+// bloom and core, orbiting arcs, embers) is the low-tier fallback; it is built on
+// first use, so the cinematic path does not pay for its textures. The renderer
+// toggles `disk.mesh.visible` per tier; the fallback follows that switch.
+// Tide feedback (rim and dust) and the lane markings are drawn in every tier.
+const SEASON_IDS=['classic','halloween','thanksgiving','christmas'];
+const seasonOf=palette=>SEASON_IDS.find(id=>seasonTheme(id).hole===palette)??'classic';
+const HOLE_DETAIL={low:1,medium:3,high:4,ultra:4};
+export function createHoleScene({width,height,ratio=2,camera,reduced=false,palette=CLASSIC_HOLE,disk:diskColors,season,sector,theme}){
   const stage=new Container();stage.eventMode='none';
   const textures=[],meshes=[],embers=[],dust=[];
   const mote={};
-  let textureBytes=0;
-  function staticLayer(name,extent){
+  let textureBytes=0,fallback=null,fallbackShown=null;
+  theme??=sectorTheme(resolveSector(sector),season??seasonOf(palette));
+  function staticLayer(name,extent,parent=stage){
     const {cx,cy,r}=camera;
     const left=Math.max(0,Math.floor((cx-r*extent)*ratio)/ratio);
     const top=Math.max(0,Math.floor((cy-r*extent)*ratio)/ratio);
@@ -84,21 +96,25 @@ export function createHoleScene({width,height,ratio=2,camera,reduced=false,palet
     drawBlackHole(ctx,0,camera,reduced,{},layers,0,0,palette);
     const texture=new Texture({source:new CanvasSource({resource:buffer,resolution:ratio})});
     textures.push(texture);textureBytes+=buffer.width*buffer.height*4;
-    const sprite=new Sprite(texture);sprite.position.set(left,top);stage.addChild(sprite);
+    const sprite=new Sprite(texture);sprite.position.set(left,top);parent.addChild(sprite);
   }
-  function arcs(data){const item=arcMesh(data,camera,width,height,ratio);meshes.push(item);stage.addChild(item.mesh);}
-  const geometry=holeGeometry(camera.r,reduced,palette);
-  staticLayer('bloom',.77);
-  const disk=reduced?null:createDiskMesh(camera,diskColors);
-  if(disk)stage.addChild(disk.mesh);
-  arcs(geometry.streams.map(({i,k,rr,ry,color,width})=>({rx:rr,ry,angle:i*2.39,span:1.8+i%3,speed:.08+k*.12,rotation:-.28,color,width})));
-  staticLayer('core',.36);
-  arcs(geometry.photons.flatMap(({i,rr,span,strokes})=>strokes.map(({j,color,width})=>({rx:rr,ry:rr,
-    angle:i*2.399-span+j*span/12,span:span/12+.002,speed:reduced?0:.18+i*.027,rotation:0,color,width}))));
-  if(!reduced)for(let i=0;i<60;i++){
-    const sprite=new Sprite(Texture.WHITE);sprite.tint=palette.ember[i%3?0:1];sprite.alpha=i%3?.6:.8;
-    sprite.width=sprite.height=.8+i%2;stage.addChild(sprite);embers.push(sprite);
+  function arcs(data,parent){const item=arcMesh(data,camera,width,height,ratio);meshes.push(item);parent.addChild(item.mesh);}
+  // Low-tier artwork, in the original draw order, under everything else.
+  function buildFallback(){
+    fallback=new Container();stage.addChildAt(fallback,0);
+    const geometry=holeGeometry(camera.r,reduced,palette);
+    staticLayer('bloom',.77,fallback);
+    arcs(geometry.streams.map(({i,k,rr,ry,color,width})=>({rx:rr,ry,angle:i*2.39,span:1.8+i%3,speed:.08+k*.12,rotation:-.28,color,width})),fallback);
+    staticLayer('core',.36,fallback);
+    arcs(geometry.photons.flatMap(({i,rr,span,strokes})=>strokes.map(({j,color,width})=>({rx:rr,ry:rr,
+      angle:i*2.399-span+j*span/12,span:span/12+.002,speed:reduced?0:.18+i*.027,rotation:0,color,width}))),fallback);
+    if(!reduced)for(let i=0;i<60;i++){
+      const sprite=new Sprite(Texture.WHITE);sprite.tint=palette.ember[i%3?0:1];sprite.alpha=i%3?.6:.8;
+      sprite.width=sprite.height=.8+i%2;fallback.addChild(sprite);embers.push(sprite);
+    }
   }
+  const disk=createHoleMesh(camera,theme,{ratio,detail:HOLE_DETAIL.high});
+  stage.addChild(disk.mesh);
   if(!reduced)for(let i=0;i<TIDE_DUST_COUNT;i++){
     const sprite=new Sprite(Texture.WHITE);sprite.anchor.set(.5);sprite.tint=0xffd5a2;
     sprite.height=Math.max(1,camera.r*.0018);stage.addChild(sprite);dust.push(sprite);
@@ -108,13 +124,26 @@ export function createHoleScene({width,height,ratio=2,camera,reduced=false,palet
     .circle(0,0,camera.r*.354).stroke({color:0xffdcaa,width:3,alpha:.95});
   tideRim.position.set(camera.cx,camera.cy);stage.addChild(tideRim);
   staticLayer('lane',1.07);
+  let tier='high';
   const render=(time,run)=>{
     const strength=tideStrength(run,reduced);
     tideRim.alpha=strength;tideRim.visible=strength>0;
-    disk?.update(time,strength);
-    for(const {shader} of meshes){
-      shader.resources.scene.uniforms.uTime=time;
-      shader.resources.scene.uniforms.uTide=strength;
+    const cinematic=disk.mesh.visible;
+    if(!cinematic&&!fallback)buildFallback();
+    if(fallback&&fallbackShown!==!cinematic){fallbackShown=!cinematic;fallback.visible=fallbackShown;}
+    // Reduced effects: the plasma still drifts, at a third of the speed.
+    // The disk flares a little as the pilot's heat climbs (presentation only).
+    const heat=Math.min(1,Math.max(0,(run?.heat??0)/100));
+    if(cinematic)disk.update(reduced?time*.33:time,strength,.85+.22*heat);
+    if(fallbackShown){
+      for(const {shader} of meshes){
+        shader.resources.scene.uniforms.uTime=time;
+        shader.resources.scene.uniforms.uTide=strength;
+      }
+      for(let i=0;i<embers.length;i++){
+        const angle=i*2.399+time*(.06+i%4*.025),r=camera.r*(.37+i%13*.006);
+        embers[i].position.set(camera.cx+Math.cos(angle)*r,camera.cy+Math.sin(angle)*r);
+      }
     }
     for(let i=0;i<dust.length;i++){
       const sprite=dust[i];sprite.visible=strength>0;
@@ -123,19 +152,21 @@ export function createHoleScene({width,height,ratio=2,camera,reduced=false,palet
       sprite.position.set(camera.cx+mote.x*camera.r,camera.cy+mote.y*camera.r);
       sprite.width=mote.length*camera.r;sprite.rotation=mote.angle;sprite.alpha=mote.alpha*strength;
     }
-    for(let i=0;i<embers.length;i++){
-      const angle=i*2.399+time*(.06+i%4*.025),r=camera.r*(.37+i%13*.006);
-      embers[i].position.set(camera.cx+Math.cos(angle)*r,camera.cy+Math.sin(angle)*r);
-    }
-
   };
   render(0);
-  return {stage,render,textureBytes,disk,destroy(){
-    disk?.destroy();
-    stage.destroy({children:true});
-    for(const {geometry,shader} of meshes){geometry.destroy();shader.destroy();}
-    for(const texture of textures)texture.destroy(true);
-  }};
+  return {stage,render,disk,get theme(){return theme;},get textureBytes(){return textureBytes;},
+    // Sector/season colour script and shape; uniforms only, no rebuild.
+    setTheme(next){theme=next;disk.setTheme(next);},
+    // Turbulence octaves follow the quality tier (low hides the mesh entirely).
+    setTier(next){if(next===tier)return;tier=next;disk.setDetail(HOLE_DETAIL[next]??HOLE_DETAIL.high);},
+    // Output contract with the render pipeline: HDR target and exposure.
+    setOutput(options){disk.setOutput(options);},
+    destroy(){
+      disk.destroy();
+      stage.destroy({children:true});
+      for(const {geometry,shader} of meshes){geometry.destroy();shader.destroy();}
+      for(const texture of textures)texture.destroy(true);
+    }};
 }
 
 export async function createPixiHole(options){
@@ -144,7 +175,7 @@ export async function createPixiHole(options){
     preference:'webgl',autoStart:false,backgroundAlpha:0});
   const scene=createHoleScene(options);app.stage.addChild(scene.stage);
   const render=t=>{scene.render(t);app.render();};render(0);
-  return {app,render,textureBytes:scene.textureBytes,destroy(){
+  return {app,render,get textureBytes(){return scene.textureBytes;},destroy(){
     scene.destroy();app.destroy({removeView:false,releaseGlobalResources:true});
   }};
 }
