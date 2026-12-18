@@ -71,7 +71,7 @@ test('formats: standard is endless, Sunday Daily is boss rush, other Dailies dra
   }
 });
 test('anomalies: counts, exclusions and score bonus', () => {
-  const bonus = { heavy: .12, light: 0, retro: 0, dense: .05, inverted: .2, starved: .1, hotzone: .2, whitehole: .1 };
+  const bonus = { heavy: .03, light: 0, retro: 0, dense: 0, inverted: .06, starved: .05, hotzone: .2, whitehole: .04 };
   for (let seed = 1; seed <= 4000; seed++) for (const flags of [0, DAILY(seed % 7)]) {
     const c = describeCourse(seed, flags), a = c.anomalies;
     assert.ok(a.length >= 1 && a.length <= (flags ? 3 : 2), a.join());

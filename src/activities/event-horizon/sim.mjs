@@ -21,12 +21,17 @@
 // s.clock is field time: it runs at 60% while the `slow` power-up is active, and every
 // hazard schedule (waves, phases, Darkn1de, gates, power-up spawns) uses it.
 //
-// FAIRNESS. Every wave reserves a guaranteed corridor ("knot": lane band at the arrival
-// time). Consecutive knots are reachable at the pilot's top radial speed with margin, and
-// every later hazard is placed or aimed to keep clear of that corridor (or, when it lands
-// beyond the last knot, registers a reservation that future knots must avoid). Hazards
-// that are not placed against the corridor (mines, spears) home on the pilot but commit
-// early enough to dodge. All hazards are telegraphed for at least 0.9 s.
+// FAIRNESS. The planner commits a guaranteed corridor: knots (lane band [lo, hi] at a field
+// time, linear in between) that always reach at least KEEP seconds past now and never sit
+// below the heat edge. Consecutive knots are reachable at a radial speed the pilot can
+// hold against gravity at the corridor floor, tides and well pull, with margin. Every
+// hazard, phase beam, jet, flare, comet lane, claw and spear is placed or aimed clear of
+// the committed corridor, or reserves lanes beyond it that the corridor provably can still
+// avoid (corridorExists); a hazard that cannot be proven is not spawned, and a wave with
+// no provable corridor spawns nothing. Mines alone home on the pilot; they commit 1.1 s
+// out inside their corridor band, so a late move shakes them. Gates, power-ups and portal
+// pairs sit inside the band. All hazards are telegraphed for at least 0.9 s. Checked by
+// flying the corridor: sim-v13-proof.test.mjs (dev/eh13-probe.mjs).
 //
 // STATE KEYS. Every object listed in braces has exactly these keys, in this order, on
 // every entity of its kind (sim-v13-bounds.test.mjs checks real flights against this
@@ -171,10 +176,13 @@ function segmentDistance(ax, ay, bx, by) {
 // ---------------------------------------------------------------- ids (stable forever)
 export const FORMATS = ['endless', 'sprint', 'depth', 'bossrush'];
 export const ANOMALIES = ['heavy', 'light', 'retro', 'dense', 'inverted', 'starved', 'hotzone', 'whitehole'];
-// Percent, by ANOMALIES index. Set from dev/eh13-balance.mjs (search pilot, 60 seeds, 180 s):
-// the bonus offsets each anomaly's effect on the raw score plus what it costs a human.
-// dense already pays more (faster field, more shards), hotzone shrinks the deep band.
-const ANOMALY_BONUS = [12, 0, 0, 5, 20, 10, 20, 10];
+// Percent, by ANOMALIES index. Set from dev/eh13-balance.mjs (pickup-aware search pilot,
+// 40 seeds, 180 s): the smallest bonus that keeps each anomaly within about 8% of the plain
+// course for the pilot, leaving a little for what it costs a human (the pilot does not
+// feel inverted controls). dense already pays about 5% more (faster field, more shards);
+// hotzone costs the pilot about 22% (shallower deep band) and pays 20, not more, because
+// a pilot who flies shallow anyway loses nothing to it.
+const ANOMALY_BONUS = [3, 0, 0, 0, 6, 5, 20, 4];
 export const PHASE_KINDS = ['convoy', 'tide', 'pulsar', 'flares', 'jets', 'wells', 'rift', 'comets', 'mines'];
 export const FORMATIONS = ['classic', 'wallgap', 'doublegap', 'spiral', 'zigzag', 'pincer', 'shardarc', 'checker'];
 export const GATE_BOONS = ['magnet', 'shield', 'overcharge', 'coolant', 'longchain', 'lens'];
@@ -208,10 +216,11 @@ const MIN_KNOT_GAP = .5, MAX_WAVE_DELAY = .6, PLAN_LEAD = 7;
 const MAX_OBJECTS = 128, MAX_EVENTS = 48, MAX_KNOTS = 16, MAX_RESERVE = 16, NEVER = 1e9, SCORE_CAP = 1e9;
 const NO_INPUT = { boost: false, dash: false };
 const MAX_TICKS = 36000, SPRINT_TICKS = 10800, SPRINT_BONUS = 6000, DEPTH_RATE = 1.6, BOSS_BONUS = 2500;
-// v13 pays out more scoring events than v12 (earlier hazards, more shards and close calls).
-// This factor keeps a plain-course v13 flight level with v12 for the same skill, so both
-// share the all-time board fairly. Calibrated with dev/eh13-balance.mjs.
-const SCORE_SCALE = .8;
+// v13 pays out more scoring events than v12 (earlier hazards, more shards and close calls,
+// gates, power-ups, bounties). This factor keeps a natural standard v13 flight (anomalies,
+// gates and all) level with v12 for the same skill, so both share the all-time board
+// fairly. Calibrated with dev/eh13-balance.mjs (pickup-aware pilot, equal flight length).
+const SCORE_SCALE = .69;
 const INVERSION = 45, RUSH_INVERSION = 20, RUSH_RETURN = 30;
 const GATE_SPREAD = .17, GATE_SIZE = .05, GATE_LEAD = 1.8, GATE_TRAIL = 2;
 const PU_SPREAD = .07, PU_SIZE = .035, MAGNET_POWERUP = .06;
