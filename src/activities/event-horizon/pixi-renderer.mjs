@@ -1,8 +1,8 @@
 import { seasonalCopy, seasonTheme, hazardAura, hazardRotation, ambientPose } from './seasonal.mjs';
 import { drawSeasonBit, drawAmbient, AMBIENT_VARIANTS } from './seasonal-art.mjs';
-import {darkn1deView,createDarkMemory,trackDark} from './darkn1de-fx.mjs';
+import {darkn1deView,createDarkMemory,trackDark,bossCaption} from './darkn1de-fx.mjs';
 import {createDarkScene} from './pixi-darkn1de.mjs';
-import {isInverted,resonanceReady} from './sim.mjs';
+import {resonanceReady} from './sim.mjs';
 import { debrisOpacity, tideStrength } from './tide-fx.mjs';
 import {createHeatMesh} from './pixi-heat.mjs';
 import {riderArt} from './rocket-art.mjs';
@@ -12,13 +12,14 @@ import { createAtmosphere } from './pixi-atmosphere.mjs';
 import { drawObjectArt } from './object-art.mjs';
 import { drawPhaseReady, rocketTremble, visualHeat } from './heat-fx.mjs';
 import { rocketSize, obstacleSize, lensImage } from './camera.mjs';
-import { phaseNames } from './phases-fx.mjs';
+import { phaseBlock, holeTextLayout } from './phases-fx.mjs';
+import { controlCopy } from './course-copy.mjs';
 import { createLensFilter } from './post-fx.mjs';
 import { createRenderPipeline, detectCaps } from './render-pipeline.mjs';
 import { TIERS, tierFeatures, updatePipeline } from './pipeline.mjs';
 import { createFlameMesh } from './pixi-shaders.mjs';
 import { drawChevron, drawCone, drawGalaxy, drawGlow, drawNebula, drawReticle, drawRim, drawRing, drawSpark, drawSpeedLines, drawStar, seeded } from './vfx-art.mjs';
-import { easeInCubic, easeOutCubic, popScale, shakeOffset } from './juice.mjs';
+import { easeInCubic, easeOutCubic, popScale, shakeOffset, won, createVictoryClock, victoryPose } from './juice.mjs';
 import { createWarmupSet } from './pixi-warmup.mjs';
 import { createObjectFx } from './pixi-object-fx.mjs';
 import { createCourseLayer } from './pixi-course.mjs';
@@ -62,7 +63,8 @@ export async function createFlightRenderer(canvas,{onLost=()=>{},onRestored=()=>
   let tint=[...palettes.orbit],frame=0,lost=false,destroyed=false;
   const darkMemory=createDarkMemory();
   let boostLevel=0,prevMode='intro',diveStart=-10,nextComet=12,cometStart=-10,cometPath=null;
-  let objectFx=null;
+  let objectFx=null,victoryGlow=null,victoryRings=[];
+  const victoryClock=createVictoryClock();
   let atmosphere=null;
   let course=null;
   const makeTexture=(buffer,resolution=1)=>{
@@ -90,7 +92,9 @@ export async function createFlightRenderer(canvas,{onLost=()=>{},onRestored=()=>
     objectFx?.destroy();objectFx=null;
     pipe.bloom.detach();
     course?.destroy();course=null;
-    if(scene){hole?.destroy();scene.filters=null;bg.filters=null;scene.destroy({children:true});bg.destroy({children:true});scene=null;}
+    // context:true: Pixi 8's Graphics.destroy(options) frees its own context only when called
+    // with no options, so a Graphics destroyed through its parent kept its GPU geometry.
+    if(scene){hole?.destroy();scene.filters=null;bg.filters=null;scene.destroy({children:true,context:true});bg.destroy({children:true,context:true});scene=null;}
     for(const texture of textures)texture.destroy(true);
     textures=[];labels.clear();objectTextures.clear();sourceImages=new WeakMap();objectPool=[];particlePool=[];rocketTexture=null;
   }
@@ -191,8 +195,11 @@ export async function createFlightRenderer(canvas,{onLost=()=>{},onRestored=()=>
     warning=new Container();ship.addChild(warning);
     const warningArt=centered(pad,pad,c=>{c.strokeStyle='#ffbc86';c.lineWidth=2;c.beginPath();c.moveTo(-7,-size*.65);c.lineTo(0,-size*.78);c.lineTo(7,-size*.65);c.stroke();},warning).s;
     warningArt.visible=true;
-    const warningText=sprite(Texture.EMPTY,warning);text(warningText,'BOOST TO COOL',`700 10px ${FONT}`,'#ffcca7',0,size*.78+10-3);
+    const warningText=sprite(Texture.EMPTY,warning);text(warningText,controlCopy(null).coolTag,`700 10px ${FONT}`,'#ffcca7',0,size*.78+10-3);
     shield=centered(pad,pad,c=>{c.strokeStyle='#beacff';c.lineWidth=2;c.shadowColor='#a18aff';c.shadowBlur=reduced?0:22;c.beginPath();c.arc(0,0,size*.48,0,TAU);c.stroke();},ship).s;
+    // Victory flourish (a completed sprint): a gold glow and two rings, behind the ship.
+    victoryGlow=sprite(tex.glow,ship);victoryGlow.anchor.set(.5);victoryGlow.blendMode='add';victoryGlow.tint=0xffd77a;victoryGlow.visible=false;
+    victoryRings=[0,1].map(()=>{const s=sprite(tex.ring,ship);s.anchor.set(.5);s.blendMode='add';s.tint=0xffe7a3;s.visible=false;return s;});
     ship.addChild(shipTurn);
     const [nozzleX,nozzleY]=rider.nozzle;
     engineGlow=sprite(tex.glow,shipTurn);engineGlow.anchor.set(.5);engineGlow.blendMode='add';engineGlow.tint=palette.engine;engineGlow.position.set(nozzleX*size,nozzleY*size);
@@ -200,15 +207,16 @@ export async function createFlightRenderer(canvas,{onLost=()=>{},onRestored=()=>
     rocketFallback=new Graphics().poly([size*.4,0,-size*.3,-size*.2,-size*.2,size*.2],true).fill(0x75efff);shipTurn.addChild(rocketFallback);
     rocketSprite=sprite(Texture.EMPTY,shipTurn);rocketSprite.anchor.set(.5);
     heat=createHeatMesh(rider.nose);shipTurn.addChild(heat.mesh);
-    scene.particles=new Container();world.addChild(scene.particles);
+    // Particles sit behind the ship: a burst at the pilot never hides it.
+    scene.particles=new Container();world.addChildAt(scene.particles,world.getChildIndex(ship));
     storm=new Container();world.addChild(storm);storm.visible=false;
     for(let i=0;i<24;i++){const s=sprite(tex.spark,storm);s.anchor.set(.5);s.blendMode='add';s.tint=0xffb27a;}
     // UI (unbloomed, follows world shake): persistent phase label, combo, YOU marker.
-    phaseLabels=new Container();ui.addChild(phaseLabels);for(let i=0;i<3;i++)sprite(Texture.EMPTY,phaseLabels);
+    phaseLabels=new Container();ui.addChild(phaseLabels);for(let i=0;i<4;i++)sprite(Texture.EMPTY,phaseLabels);
     darkUi=new Container();ui.addChild(darkUi);
     dark=createDarkScene({back:darkBack,front:darkFront,ui:darkUi,tex,bake,text,font:FONT,track:texture=>textures.push(texture)});
     you=sprite(Texture.EMPTY,ui);text(you,'YOU',`700 11px ${FONT}`,'#d6faff',0,0);
-    combo=new Container();ui.addChild(combo);for(let i=0;i<2;i++){const s=sprite(Texture.EMPTY,combo);s.anchor.set(.5);}
+    combo=new Container();ui.addChild(combo);for(let i=0;i<3;i++){const s=sprite(Texture.EMPTY,combo);s.anchor.set(.5);}
     // Overlay (screen space): speed lines, flash, low-tier heat border.
     speedLines=sprite(bake(width,height,c=>drawSpeedLines(c,width,height),.5).texture,overlay);speedLines.anchor.set(.5);speedLines.position.set(width/2,height/2);speedLines.blendMode='add';speedLines.visible=false;
     flash=sprite(Texture.WHITE,overlay);flash.width=width;flash.height=height;flash.blendMode='add';flash.visible=false;
@@ -278,8 +286,8 @@ export async function createFlightRenderer(canvas,{onLost=()=>{},onRestored=()=>
       entry.used=frame;streak.texture=entry.texture;streak.anchor.set((entry.length+entry.pad/2)/(entry.length+entry.pad),.5);streak.rotation=Math.atan2(o.vy,o.vx);streak.blendMode='add';
     }
   }
-  function drawPhase(run,state,show,t){
-    const {camera:g,reduced}=config;phaseGraphics.clear();phaseGraphics.position.set(g.cx,g.cy);phaseLabels.position.set(g.cx,g.cy);phaseLabels.visible=show&&!!run.specials.length&&!darkView?.captionGlitch;phaseLabels.alpha=darkView?.sight>=0?1-.7*darkView.opacity:darkView?.defeating?.25:1;
+  function drawPhase(run,state,show,t,textLayout){
+    const {camera:g,reduced}=config;phaseGraphics.clear();phaseGraphics.position.set(g.cx,g.cy);phaseLabels.position.set(g.cx,g.cy);phaseLabels.visible=show&&!!run.specials.length;phaseLabels.alpha=darkView?.sight>=0?1-.7*darkView.opacity:darkView?.defeating?.25:1;
     const pulsar=show&&!reduced&&state.kinds?.includes('pulsar');
     godRays.visible=pulsar;
     if(pulsar)godRays.children.forEach((s,i)=>{s.rotation=t*.18+i*TAU/3;s.width=g.r*1.7;s.height=g.r*.5;s.alpha=.10+.04*Math.sin(t*2+i);});
@@ -289,11 +297,13 @@ export async function createFlightRenderer(canvas,{onLost=()=>{},onRestored=()=>
       const d=state.beam*g.r*2*1.13;beamGlow.width=beamGlow.height=d;beamGlow.alpha=reduced?.3:.32+.08*Math.sin(t*9);
       phaseGraphics.beginPath().circle(0,0,state.beam*g.r).stroke({color:0xffe2a3,width:g.r*.036});phaseGraphics.beginPath().arc(0,0,g.r*.98,-Math.PI*.85,-Math.PI*.15).stroke({color:0xcab987,alpha:.4,width:1});
     }
-    if(show){const stacked=state.kinds.length>1,parts=stacked?state.kinds.map(k=>phaseNames[k]):phaseNames[state.kind].split(' ');
-      const font=`700 ${Math.max(12,Math.min(stacked?18:24,g.r*.064))}px ${FONT}`;
-      text(phaseLabels.children[0],seasonalCopy(parts[0],theme),font,'#eee7da',0,-18,g.r*.72);text(phaseLabels.children[1],seasonalCopy(parts.slice(1).join(' '),theme),font,'#eee7da',0,2,g.r*.72);
-      const cue=state.beam!==null?'CLIMB OUTWARD':state.gravity>1?'STRONG PULL +15%':stacked?'DOUBLE PRESSURE':state.kind==='convoy'?'RIDE THE STAIRCASE':'NORMAL PULL';
-      text(phaseLabels.children[2],cue,`${state.gravity>1?700:600} ${Math.max(11,Math.min(18,g.r*.052))}px ${FONT}`,state.gravity>1?'#ffd099':'#b9cbd5',0,30,g.r*.72);
+    // Labels: the in-hole text layout (phases-fx.mjs holeTextLayout) decides headline or compact line.
+    const [a,b,c,compact]=phaseLabels.children;for(const child of phaseLabels.children)child.visible=false;
+    if(show&&textLayout){
+      const lines=textLayout.headline?.kind==='phase'?textLayout.headline.lines:[];
+      lines.forEach((line,i)=>{const node=[a,b,c][i];if(!node)return;const cue=line.role==='cue',strong=cue&&state.gravity>1;
+        text(node,cue?line.text:seasonalCopy(line.text,theme),`${cue?(strong?700:600):700} ${line.size}px ${FONT}`,cue?(strong?'#ffd099':'#b9cbd5'):'#eee7da',0,line.y,g.r*.72);});
+      if(textLayout.compact?.kind==='phase')text(compact,seasonalCopy(textLayout.compact.text,theme),`700 ${textLayout.compact.size}px ${FONT}`,'#eee7da',0,textLayout.compact.y,g.r*.62);
     }
   }
   function drawBackground(t,dt,offset,reduced,kinds,starDim=0){
@@ -345,24 +355,31 @@ export async function createFlightRenderer(canvas,{onLost=()=>{},onRestored=()=>
     const darkFx=showDark?darkView.fx:null;
     if(darkFx?.shake){const s=darkFx.shake*g.r*.03;offset.x+=s*Math.sin(t*61)*Math.cos(t*23);offset.y+=s*Math.sin(t*53+1.7)*Math.cos(t*29);offset.rotation+=darkFx.shake*.012*Math.sin(t*47);}
     const kinds=phase.kinds.length?phase.kinds:[phase.kind];
+    // In-hole text: one headline at a time (phases-fx.mjs holeTextLayout).
+    const comboOn=mode==='playing'&&t<comboUntil,card=showDark&&darkView.title&&darkView.title.alpha>.01;
+    const bossArt=showDark&&darkView.layers.some(l=>l.alpha*(1-(l.dissolve??0))>.08);
+    const textLayout=holeTextLayout({r:g.r,phase:mode!=='intro'?phaseBlock(run,phase):null,combo:comboOn?{title:comboTitle,text:comboText}:null,
+      boss:bossArt,card:!!card,glitch:showDark&&darkView.captionGlitch,caption:showDark?bossCaption(run):['',''],eyes:showDark?darkView.voidEyes:null});
     drawBackground(t,dt,offset,reduced,kinds,showDark?darkView.starDim:0);
-    const x=g.cx,size=rocketSize(g.r);let y=g.cy-run.radius*g.r;
-    y=g.cy-drawRadius(run,mode)*g.r;
+    const x=g.cx,size=rocketSize(g.r);let y=g.cy-drawRadius(run,mode)*g.r;
     // Camera: lobby wide shot, dive into orbit on launch, punch toward the ship.
     const dive=reduced?0:1-easeOutCubic((t-diveStart)/DIVE_SECONDS);
     const intro=mode==='intro'&&!reduced?.92+.012*Math.sin(t*.25):1;
     const scale=(mode==='intro'?intro:1-.08*dive)+(juice&&!reduced?juice.zoom:0)+(darkFx?.zoom??0);
     const pivotX=dive>.01||mode==='intro'?g.cx:x,pivotY=dive>.01||mode==='intro'?g.cy:y;
     for(const layer of [world,ui]){layer.pivot.set(pivotX,pivotY);layer.position.set(pivotX+offset.x,pivotY+offset.y);layer.scale.set(scale);layer.rotation=offset.rotation;}
+    // A completed sprint is a win: the ship stays, boosts on and climbs (juice.mjs victoryPose).
+    const victoryAge=victoryClock(won(run),t),victory=victoryAge>=0,vic=victoryPose(victoryAge,g.r,reduced);
+    y+=vic.dy;
     course.frameStart(arguments[0]);
     hole.render(t-(showDark?darkView.holeTime:0),run);holeGlow.alpha=1-(showDark?darkView.holeDim:0);
     atmosphere?.update(t,{run,tier:scene.tier,offset,starDim:showDark?darkView.starDim:0,holeDim:showDark?darkView.holeDim:0,holeTime:t-(showDark?darkView.holeTime:0)});
     dark.ensure(darkImages);
-    dark.update({view:darkView,run,g,t,reduced,tier:scene.tier,show:showDark,shipX:x,shipY:y,labelGlitch:showDark&&darkView.captionGlitch});
+    dark.update({view:darkView,run,g,t,reduced,tier:scene.tier,show:showDark,shipX:x,shipY:y,labelGlitch:showDark&&darkView.captionGlitch,textLayout});
     objectFx.begin({t,tier:scene.tier,run});
     let index=0;if(mode!=='intro'){for(const o of run.objects)drawObject(o,index++,t);for(const o of run.crossers)drawObject(o,index++,t);}
     for(let i=index;i<objectPool.length;i++)objectPool[i].node.visible=false;
-    drawPhase(run,phase,mode!=='intro',t);phaseGraphics.visible=mode!=='intro';
+    drawPhase(run,phase,mode!=='intro',t,textLayout);phaseGraphics.visible=mode!=='intro';
     storm.visible=mode!=='intro'&&!reduced&&kinds.includes('asteroids');
     if(storm.visible)storm.children.forEach((s,i)=>{const r=seeded(i*7+1),speed=width*(.9+r()*.8),span=width+300,px=width+150-((r()*span+t*speed)%span),py=((r()*height+t*speed*.35)%(height+100))-50;
       s.position.set(px,py);s.rotation=Math.atan2(.35,-1);s.width=30+r()*60;s.height=1.6;s.alpha=.22;});
@@ -370,20 +387,25 @@ export async function createFlightRenderer(canvas,{onLost=()=>{},onRestored=()=>
     let deathProgress=0;
     if(mode==='dead'&&death)deathProgress=clamp((t-death.t0)/.95,0,1);
     const spaghetti=mode==='dead'&&death?.fell&&deathProgress<1&&!reduced;
-    ship.visible=spaghetti||!(mode==='dead'||(watching&&!run.alive));
-    if(spaghetti){const e=easeInCubic(deathProgress);y=death.y+(g.cy-death.y)*e*.82;}
+    ship.visible=spaghetti||victory||!(mode==='dead'||(watching&&!run.alive));
+    // Through the horizon the ship is pulled into the hole; a white hole flings it outward.
+    if(spaghetti){const e=easeInCubic(deathProgress);y=death.y+(g.cy-death.y)*e*(death.out?-.7:.82);}
     ship.position.set(x,y);
     ship.rotation=0;ship.scale.set(1);ship.alpha=1;
     const pulse=reduced?0:(1+Math.sin(t*Math.PI*1.2))/2;
-    ready.visible=!spaghetti&&(run.energy>=100||resonanceReady(run))&&run.phase<=0;ready.scale.set(reduced?1:(.59+pulse*.025)/.615);ready.alpha=.8+pulse*.2;
-    warning.visible=!spaghetti&&run.heat>=65;shield.visible=!spaghetti&&run.phase>0;
-    text(warning.children[1],isInverted(run)?'RELEASE TO COOL':'BOOST TO COOL',`700 10px ${FONT}`,'#ffcca7',0,size*.78+7);
+    ready.visible=!spaghetti&&!victory&&(run.energy>=100||resonanceReady(run))&&run.phase<=0;ready.scale.set(reduced?1:(.59+pulse*.025)/.615);ready.alpha=.8+pulse*.2;
+    warning.visible=!spaghetti&&!victory&&run.heat>=65;shield.visible=!spaghetti&&run.phase>0;
+    text(warning.children[1],controlCopy(run).coolTag,`700 10px ${FONT}`,'#ffcca7',0,size*.78+7);
     text(you,'YOU',`700 11px ${FONT}`,'#d6faff',0,0);
     const tremble=rocketTremble(run.multiplier,run.time,reduced);shipTurn.position.set(tremble.x,tremble.y);shipTurn.rotation=Math.PI*.23-run.velocity*.6+tremble.angle;
     if(spaghetti){const e=easeInCubic(deathProgress);ship.rotation=Math.PI/2;shipTurn.rotation+=e*6;ship.scale.set(1+e*2.6,1-e*.8);ship.alpha=1-e;}
-    boostLevel+=((boost&&flying?1:0)-boostLevel)*(1-Math.exp(-dt*14));
+    shipTurn.rotation+=vic.tilt;
+    victoryGlow.visible=victory;
+    if(victory){victoryGlow.width=victoryGlow.height=size*2.4;victoryGlow.alpha=.55*vic.glow;}
+    victoryRings.forEach((s,i)=>{const k=vic.rings[i];s.visible=k!==undefined;if(s.visible){s.width=s.height=size*(1+easeOutCubic(k)*3.2);s.alpha=(1-k)*.85;}});
+    boostLevel+=((boost&&flying||victory?1:0)-boostLevel)*(1-Math.exp(-dt*14));
     const flicker=reduced?1:.92+.08*Math.sin(t*61)+.05*Math.sin(t*37);
-    const flameOn=flying||mode==='ready';
+    const flameOn=flying||mode==='ready'||victory;
     flame.mesh.visible=flameOn&&!spaghetti;
     flame.mesh.scale.set(size*(.2+.48*boostLevel)*flicker,size*(.2+.12*boostLevel));
     flame.update(reduced?0:t,.55+.45*boostLevel,run.phase>0?[.7,.55,1]:palette.flame);
@@ -391,8 +413,8 @@ export async function createFlightRenderer(canvas,{onLost=()=>{},onRestored=()=>
     rocketFallback.visible=!(rocket.complete&&rocket.naturalWidth);
     if(rocket.complete&&rocket.naturalWidth){let texture=sourceImages.get(rocket);if(!texture){texture=new Texture({source:new ImageSource({resource:rocket})});textures.push(texture);sourceImages.set(rocket,texture);}rocketTexture=texture;rocketSprite.texture=texture;rocketSprite.width=rocketSprite.height=size;}
     heat.update(size,visualHeat(run.heat,run.multiplier),run.time,reduced);
-    objectFx.frame({x,y,size,rotation:shipTurn.rotation,worldRotation:ship.rotation,nozzle:rider.nozzle,flying,boost,run,dt,texture:rocketTexture,visible:ship.visible&&!spaghetti,mode});
-    course.update({...arguments[0],x,y,size,tier:scene.tier,warningText:warning.children[1]});
+    objectFx.frame({x,y,size,rotation:shipTurn.rotation,worldRotation:ship.rotation,nozzle:rider.nozzle,flying:flying||victory,boost:boost||victory,run,dt,texture:rocketTexture,visible:ship.visible&&!spaghetti,mode});
+    course.update({...arguments[0],x,y,size,tier:scene.tier,warningText:warning.children[1],textLayout});
     you.visible=flying&&run.time<8&&ship.visible;you.position.set(x,y-size*.55-5);
     drawParticles(particles);
     // Screen-space overlays and post-processing.
@@ -403,15 +425,19 @@ export async function createFlightRenderer(canvas,{onLost=()=>{},onRestored=()=>
     const darkFlash=darkFx?.flash??0,juiceFlash=juice?juice.flash*.5:0,flashColor=darkFlash>juiceFlash?darkFx.flashColor:juice?.flashColor;
     flash.visible=Math.max(darkFlash,juiceFlash)>.005;
     if(flash.visible){flash.alpha=Math.max(darkFlash,juiceFlash);flash.tint=((flashColor[0]*255)<<16)|((flashColor[1]*255)<<8)|(flashColor[2]*255);}
-    combo.visible=mode==='playing'&&t<comboUntil;
-    if(combo.visible){const fontSize=Math.min(28,g.r*.045),cy=g.cy-g.r*.20,font=`700 ${fontSize}px ${FONT}`,age=t-(comboUntil-1.3);
-      text(combo.children[0],comboTitle,font,'#9af3ff',g.cx,cy-fontSize*.55,g.r*.48);text(combo.children[1],comboText,font,'#f3f7fa',g.cx,cy+fontSize*.55,g.r*.48);
+    combo.visible=comboOn;
+    if(combo.visible){const age=t-(comboUntil-1.3),head=textLayout.headline?.kind==='combo'?textLayout.headline.lines:[],small=textLayout.compact?.kind==='combo'?textLayout.compact:null;
+      for(const child of combo.children)child.visible=false;
+      head.forEach((line,i)=>text(combo.children[i],line.text,`700 ${line.size}px ${FONT}`,line.role==='title'?'#9af3ff':'#f3f7fa',g.cx,g.cy+line.y,g.r*.6));
+      if(small)text(combo.children[2],small.text,`700 ${small.size}px ${FONT}`,'#9af3ff',g.cx,g.cy+small.y,g.r*.62);
       const s=reduced?1:popScale(age);for(const child of combo.children)child.scale.set(s);combo.alpha=Math.min(1,(comboUntil-t)/.25);}
     if(effective!=='low'){
       lens.update({cx:g.cx,cy:g.cy,einstein:g.r*LENS_EINSTEIN,tide:reduced?0:tideStrength(run,reduced),time:t,ring:.3});
-      const waves=(juice?.waves??[]).map(w=>{const age=t-w.t0;return {x:w.x,y:w.y,radius:age*720,strength:reduced?0:w.strength*(1-age/1.4)};});
-      // His shockwaves radiate from the hole and take priority over the two juice slots.
-      if(darkFx?.waves.length)waves.unshift(...darkFx.waves.slice(-2).map(w=>({x:g.cx,y:g.cy,radius:w.age*720,strength:w.strength})));
+      // Juice waves start at the pilot and leave the ship unwarped; his radiate from the
+      // hole, leave the text inside it crisp, and take priority over the two juice slots.
+      const waveSpeed=720*Math.max(.35,Math.min(1.25,g.r/448));
+      const waves=(juice?.waves??[]).map(w=>{const age=t-w.t0;return {x:w.x,y:w.y,radius:age*waveSpeed,strength:reduced?0:w.strength*(1-age/1.4),clear:size*.75*scale};});
+      if(darkFx?.waves.length)waves.unshift(...darkFx.waves.slice(-2).map(w=>({x:g.cx+offset.x,y:g.cy+offset.y,radius:w.age*waveSpeed,strength:w.strength,clear:g.r*.36*scale})));
       post.update({width,height,cx:g.cx+offset.x,cy:g.cy+offset.y,r:g.r*scale,time:t,chroma:reduced?0:Math.max(juice?.chroma??0,darkFx?.chroma??0),grain:reduced?0:.032,vignette:.9,saturation:darkFx?.saturation??1,gain:darkFx?.gain,
         heat:flying&&run.heat>65?clamp((run.heat-65)/35,0,1)*.55:0,haze:0,waves});
     }

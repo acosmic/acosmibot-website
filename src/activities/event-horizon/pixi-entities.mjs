@@ -226,7 +226,8 @@ void main(){
   vec2 p = vLocal * uExtent / uR;
   vec2 dir = vec2(sin(uAxis), -cos(uAxis));
   float along = dot(p, dir), across = dot(p, vec2(-dir.y, dir.x));
-  float dist = abs(along);
+  // One beam, on the pilot's side of the hole: the far side never fires.
+  float dist = along;
   float span = smoothstep(uInner - .01, uInner + .01, dist) * (1. - smoothstep(uOuter - .01, uOuter + .01, dist));
   float x = across / uWidth;
   float body = exp(-x * x * 1.6) * span;

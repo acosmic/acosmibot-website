@@ -1,9 +1,15 @@
 import { tideDust, TIDE_DUST_COUNT } from './tide-fx.mjs';
 import { holeGeometry, CLASSIC_HOLE } from './render-cache.mjs';
+import { laneMarks } from './course-geometry.mjs';
+import { LANE_COPY } from './course-copy.mjs';
 const allLayers={};
+// The approved plain-course lane art (render-cache.test.mjs pins its exact commands).
+const PLAIN_LANES=Object.freeze({whitehole:false,deadly:.47,heatEdge:.66,safe:1.065,heat:[.47,.66],hot:.60});
 
 // Cache belongs to one camera/resolution. The optional layer mask is for the
 // renderer experiment; the game draws every layer in the original order.
+// layers.look (course-geometry courseLook) places the lane art for the course: the heat
+// edge follows rules.heatEdge and a white hole mirrors the bands (default: a plain course).
 export function drawBlackHole(ctx,t,{cx,cy,r},reduced,cache={},layers=allLayers,tide=0,tideTime=t,palette=CLASSIC_HOLE){
   const geometry=cache.geometry??=holeGeometry(r,reduced,palette);
   ctx.save(); ctx.translate(cx,cy);
@@ -54,16 +60,17 @@ export function drawBlackHole(ctx,t,{cx,cy,r},reduced,cache={},layers=allLayers,
   }
   if(layers.lane!==false){
     // The risk region is visibly separated from both the hole and safe orbit.
-    ctx.fillStyle='#ff613409';ctx.beginPath();ctx.arc(0,0,r*.66,0,Math.PI*2);ctx.arc(0,0,r*.47,0,Math.PI*2,true);ctx.fill();
-    for(const [rad,color] of [[.47,'#ff92654d'],[.66,'#ffb27930'],[1.065,'#8bd9ff35']]){
-      ctx.strokeStyle=color;ctx.lineWidth=1;ctx.setLineDash(rad===.66?[3,12]:[]);ctx.beginPath();ctx.arc(0,0,r*rad,0,Math.PI*2);ctx.stroke();
+    const marks=layers.look?{...laneMarks(layers.look),hot:null}:PLAIN_LANES,[h0,h1]=marks.heat;
+    ctx.fillStyle=marks.whitehole?'#ff613414':'#ff613409';ctx.beginPath();ctx.arc(0,0,r*h1,0,Math.PI*2);ctx.arc(0,0,r*h0,0,Math.PI*2,true);ctx.fill();
+    for(const [rad,color,dash] of [[marks.deadly,marks.whitehole?'#ff6a48cc':'#ff92654d',false],[marks.heatEdge,'#ffb27930',true],[marks.safe,marks.whitehole?'#a9e6ff80':'#8bd9ff35',false]]){
+      ctx.strokeStyle=color;ctx.lineWidth=1;ctx.setLineDash(dash?[3,12]:[]);ctx.beginPath();ctx.arc(0,0,r*rad,0,Math.PI*2);ctx.stroke();
   }
   ctx.setLineDash([]);
-  ctx.fillStyle='#d6b8bb';ctx.textAlign='center';ctx.font=`600 ${Math.max(9,r*.028)}px system-ui`;
+  ctx.fillStyle=marks.whitehole?'#e6f4ff':'#d6b8bb';ctx.textAlign='center';ctx.font=`600 ${Math.max(9,r*.028)}px system-ui`;
   // Measure each glyph so the stationary title follows the upper inner rim.
   ctx.save();ctx.textBaseline='middle';
-  const title='EVENT HORIZON',titleRadius=r*.30,tracking=Math.max(.6,r*.002);
-  const advances=cache.titleAdvances??=Array.from(title,char=>ctx.measureText(char).width+tracking);
+  const title=marks.whitehole?LANE_COPY.title.white:LANE_COPY.title.black,titleRadius=r*.30,tracking=Math.max(.6,r*.002);
+  const advances=(cache.titleAdvances??={})[title]??=Array.from(title,char=>ctx.measureText(char).width+tracking);
   let angle=-Math.PI/2-advances.reduce((sum,w)=>sum+w,0)/(2*titleRadius);
   Array.from(title).forEach((char,i)=>{
     const half=advances[i]/(2*titleRadius);angle+=half;
@@ -71,7 +78,10 @@ export function drawBlackHole(ctx,t,{cx,cy,r},reduced,cache={},layers=allLayers,
     ctx.rotate(angle+Math.PI/2);ctx.fillText(char,0,0);ctx.restore();angle+=half;
   });
   ctx.restore();
-  ctx.fillStyle='#ffcca9';ctx.font=`500 ${Math.max(9,r*.025)}px system-ui`;ctx.fillText('HOT ORBIT · HIGH SCORE',0,r*.60);
+  // The hot-orbit label sits in the heat band: below the hole, or beside it under a white hole.
+  ctx.fillStyle='#ffcca9';ctx.font=`500 ${Math.max(9,r*.025)}px system-ui`;
+  const mid=(marks.hot??(h0+h1)/2)*r;
+  if(marks.whitehole)ctx.fillText(LANE_COPY.hot,Math.sin(.78)*mid,-Math.cos(.78)*mid);else ctx.fillText(LANE_COPY.hot,0,mid);
   }
   ctx.restore();
 }

@@ -10,6 +10,7 @@
 // geometric = 1.53 - lane. Game angle 0 points straight up from the hole (the pilot);
 // x = sin(angle) * radius, y = -cos(angle) * radius.
 import { pilotRadius } from './sim.mjs';
+import { TIERS, tierFeatures } from './pipeline.mjs';
 
 const TAU = Math.PI * 2;
 
@@ -46,10 +47,13 @@ export const laneToGeo = (lane, whitehole) => whitehole ? LANE_SUM - lane : lane
 
 // The lobby flies a dummy run (seed 42, which happens to be a retro course), so outside
 // a flight the look is neutral: no mirror, no white hole, default heat edge, and the
-// sector of the Daily course when the lobby supplies one (sector 0 otherwise).
+// sector of the Daily course when the lobby supplies one (sector 0 otherwise). The dummy
+// run is also on screen while a flight is being prepared and while a watcher waits for
+// the first snapshot, so callers that know pass `lobby` for those moments too.
 export const NEUTRAL_LOOK = Object.freeze({ mirror: false, whitehole: false, heatEdge: ENGINE.HEAT_EDGE, sector: 0, flight: false });
-export function courseLook(run, mode, lobbyCourse = null) {
-  if (mode === 'intro' || !run) {
+export const lobbyMode = mode => mode === 'intro' || mode === 'preparing';
+export function courseLook(run, mode, lobbyCourse = null, lobby = lobbyMode(mode)) {
+  if (lobby || !run) {
     const sector = Number.isInteger(lobbyCourse?.sector) ? lobbyCourse.sector : 0;
     return sector === 0 ? NEUTRAL_LOOK : { ...NEUTRAL_LOOK, sector };
   }
@@ -67,6 +71,13 @@ export function courseLook(run, mode, lobbyCourse = null) {
 export function drawRadius(run, mode) {
   if (mode === 'intro') return run.radius;
   return pilotRadius(run);
+}
+// How a dead pilot left the lanes: 'in' (fell through the event horizon), 'out' (thrown
+// over a white hole's outer edge) or null (hit by something). The engine kills when the
+// lane drops below LANE_MIN; the cause text is copy and is not matched here.
+export function edgeDeath(run) {
+  if (!run || run.alive || !(run.radius < ENGINE.LANE_MIN + 1e-9)) return null;
+  return run.rules?.whitehole ? 'out' : 'in';
 }
 export const lookKey = look => `${look.whitehole ? 'w' : 'n'}:${look.heatEdge.toFixed(3)}`;
 
@@ -214,21 +225,20 @@ export function bentByWell(o, well) {
 export const magnetReach = run => (run?.rules?.magnet ?? 0) + ((run?.timers?.magnet ?? 0) > 0 ? ENGINE.MAGNET_POWERUP : 0);
 
 // ---- Per-tier knobs -------------------------------------------------------------------
-// The one place that decides what each quality tier spends on the v13 entity layer, for
-// merging into the shared tier table. low is the cheapest readable version: flat vector
-// telegraphs instead of noise shaders, baked sprites instead of lit meshes, few sparks.
+// What each quality tier spends on the v13 entity layer. The numbers live in the one
+// shared tier table (pipeline.mjs TIER_FEATURES: entityShaders, lit, courseSparks,
+// fieldLines, slowTint, whiteGlow); this is the entity layer's view of it. low is the
+// cheapest readable version: flat vector telegraphs instead of noise shaders, baked
+// sprites instead of lit meshes, few sparks.
 //   shaders    animated meshes for flare, jets, hot lanes, wells and portals
 //   lit        normal-mapped mines and power-ups (crystals follow objectFx's own `lit`)
 //   particles  shatter / pickup / flash sprites alive at once
-//   fieldLines well-to-rock bend lines and magnet pull lines
+//   fieldLines magnet pull lines (well bend arrows are a telegraph and always draw)
 //   tint       full-screen slow-time tint (the ship ring always shows)
 //   whiteGlow  the white-hole core glow
-export const COURSE_TIERS = Object.freeze({
-  low: Object.freeze({ shaders: false, lit: false, particles: 8, fieldLines: false, tint: true, whiteGlow: false }),
-  medium: Object.freeze({ shaders: true, lit: true, particles: 16, fieldLines: true, tint: true, whiteGlow: true }),
-  high: Object.freeze({ shaders: true, lit: true, particles: 28, fieldLines: true, tint: true, whiteGlow: true }),
-  ultra: Object.freeze({ shaders: true, lit: true, particles: 40, fieldLines: true, tint: true, whiteGlow: true }),
-});
+const courseTier = f => Object.freeze({ shaders: f.entityShaders, lit: f.lit, particles: f.courseSparks,
+  fieldLines: f.fieldLines, tint: f.slowTint, whiteGlow: f.whiteGlow });
+export const COURSE_TIERS = Object.freeze(Object.fromEntries(TIERS.map(tier => [tier, courseTier(tierFeatures(tier))])));
 // Reduced effects keeps every telegraph but drops motion: no pulsing, fewer sparks.
 export function courseFxSettings(tier = 'high', reduced = false) {
   const base = COURSE_TIERS[tier] ?? COURSE_TIERS.high;

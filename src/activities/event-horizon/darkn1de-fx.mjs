@@ -7,6 +7,7 @@
 // run's own schedule (bossTimeline). The constants below are the v12 schedule,
 // still used for v12 states (no `course`) and as the shape the sightings scale from.
 import { isInverted } from './sim.mjs';
+import { holeTextLayout } from './phases-fx.mjs';
 export const SIGHTINGS = [30, 82, 127, 172, 217];
 export const SIGHT_SECONDS = [3.2, 2.6, 3.6, 3.6, 4.2];
 export const ARRIVAL = 240, BREACH = 285, LEAD_IN = 1.5, EMERGE_SECONDS = 3.6, IGNITE = 1.35, DEFEAT_SECONDS = 3.2;
@@ -305,7 +306,15 @@ function fallbackShapes(run, view) {
   if (view.emp) shapes.push({ circle: view.emp.radius, color: cyan, alpha: view.emp.alpha * .7, width: .012 });
   return shapes;
 }
-export function drawDarkn1de(ctx, g, run, images, reduced, memory = null) {
+// The in-hole text layout for a frame (phases-fx.mjs holeTextLayout), with Darkn1de's
+// presence read from his staging. The Canvas fallback uses this; the WebGL renderer
+// builds the same call from the view it already has.
+export function holeTextFor({ g, run, reduced = false, phase = null, combo = null, view = null }) {
+  const v = view ?? darkn1deView(run, reduced);
+  return holeTextLayout({ r: g.r, phase, combo, boss: v.layers.some(l => l.alpha * (1 - (l.dissolve ?? 0)) > .08),
+    card: !!(v.title && v.title.alpha > .01), glitch: v.captionGlitch, caption: bossCaption(run), eyes: v.voidEyes });
+}
+export function drawDarkn1de(ctx, g, run, images, reduced, memory = null, textLayout = null) {
   const view = darkn1deView(run, reduced, memory);
   ctx.save(); ctx.translate(g.cx, g.cy);
   for (const item of view.layers) {
@@ -322,7 +331,13 @@ export function drawDarkn1de(ctx, g, run, images, reduced, memory = null) {
     else for (let i = 0; i < shape.points.length; i += 2) { if (i) ctx.lineTo(shape.points[i] * g.r, shape.points[i + 1] * g.r); else ctx.moveTo(shape.points[i] * g.r, shape.points[i + 1] * g.r); }
     ctx.stroke();
   }
-  ctx.globalAlpha = 1; ctx.textAlign = 'center'; ctx.fillStyle = '#dceff5'; ctx.font = `700 ${Math.max(10, g.r * .034)}px system-ui`;
-  bossCaption(run).forEach((text, i) => ctx.fillText(text, 0, g.r * (.32 + i * .05), g.r * .85));
+  // Rows are centre lines (holeTextLayout spaces them by font size), so draw them centred.
+  ctx.globalAlpha = 1; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#dceff5';
+  const rows = textLayout?.caption ?? { name: { y: g.r * .32 }, cue: { y: g.r * .37 } };
+  bossCaption(run).forEach((text, i) => {
+    const row = i ? rows.cue : rows.name;
+    ctx.font = `700 ${row.size ?? Math.max(10, g.r * .034)}px system-ui`;
+    ctx.fillText(text, 0, row.y, g.r * .85);
+  });
   ctx.restore();
 }

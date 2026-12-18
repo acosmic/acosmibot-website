@@ -10,7 +10,8 @@
 //   drawCourseCanvas(ctx, g, run, mode, t, reduced)   after the objects, before the ship
 // Text drawn while the world is mirrored stays upright (installUprightText).
 import { ENGINE, courseLook, laneMarks, screenAngle, polarPoint, polarDistance, flareRegion, jetRegion,
-  hotLaneRegion, flareEta, cometEta, wellPull, drawRadius, magnetReach, mirrorAlign, runKey } from './course-geometry.mjs';
+  hotLaneRegion, flareEta, cometEta, wellPull, bentByWell, drawRadius, magnetReach, mirrorAlign, runKey } from './course-geometry.mjs';
+import { LANE_COPY } from './course-copy.mjs';
 import { TONES, gateTone, drawGate, drawPowerUp, drawMine, drawMineHalo, drawGravityWell, drawPortal, drawCometHead } from './entity-art.mjs';
 
 const TAU = Math.PI * 2;
@@ -34,15 +35,15 @@ export function installUprightText(ctx) {
   ctx.__uprightText = true;
 }
 
-export function beginCanvasWorld(ctx, g, run, mode, lobbyCourse = null) {
+export function beginCanvasWorld(ctx, g, run, mode, lobbyCourse = null, lobby = undefined) {
   installUprightText(ctx);
-  const look = courseLook(run, mode, lobbyCourse);
+  const look = courseLook(run, mode, lobbyCourse, lobby);
   if (look.mirror) { ctx.translate(2 * g.cx, 0); ctx.scale(-1, 1); }
   return look;
 }
 
 // The lane layer: heat zone, multiplier thresholds, deadly edge and safe wall.
-export function drawCourseLanes(ctx, g, look) {
+export function drawCourseLanes(ctx, g, look, { arc = true } = {}) {
   const marks = laneMarks(look), { cx, cy, r } = g;
   ctx.save(); ctx.translate(cx, cy);
   const [h0, h1] = marks.heat;
@@ -79,13 +80,14 @@ export function drawCourseLanes(ctx, g, look) {
   };
   const small = Math.max(9, Math.min(12, r * .026));
   ctx.fillStyle = marks.whitehole ? '#e6f4ff' : '#d6b8bb'; ctx.font = `600 ${Math.max(9, r * .028)}px system-ui`;
-  ctx.fillText(marks.whitehole ? 'WHITE HOLE' : 'EVENT HORIZON', cx, cy - r * .30);
+  // The rim title gives way while Darkn1de fills the hole (phases-fx.mjs holeTextLayout).
+  if (arc) ctx.fillText(marks.whitehole ? LANE_COPY.title.white : LANE_COPY.title.black, cx, cy - r * .30);
   if (!marks.whitehole) {
-    ctx.fillStyle = '#ffcca9'; ctx.font = `500 ${Math.max(9, r * .025)}px system-ui`; ctx.fillText('HOT ORBIT · HIGH SCORE', cx, cy + r * .6);
+    ctx.fillStyle = '#ffcca9'; ctx.font = `500 ${Math.max(9, r * .025)}px system-ui`; ctx.fillText(LANE_COPY.hot, cx, cy + (marks.heat[0] + marks.heat[1]) / 2 * r);
   } else {
-    label('HOT ORBIT · HIGH SCORE', (marks.heat[0] + marks.heat[1]) / 2, .78, '#ffcca9', small);
-    label('DEADLY EDGE', marks.deadly + .05, -.78, '#ff9c84', Math.max(10, Math.min(13, r * .028)), 700);
-    label('SAFE WALL', marks.safe + .045, -.9, '#bfe9ff', small);
+    label(LANE_COPY.hot, (marks.heat[0] + marks.heat[1]) / 2, .78, '#ffcca9', small);
+    label(LANE_COPY.deadly, marks.deadly + .05, -.78, '#ff9c84', Math.max(10, Math.min(13, r * .028)), 700);
+    label(LANE_COPY.safe, marks.safe + .045, -.9, '#bfe9ff', small);
   }
   for (const band of marks.bands) label(`×${band.multiplier}`, band.radius, -.5, '#ffd9b099', Math.max(9, Math.min(11, r * .024)), 700);
   ctx.restore();
@@ -165,6 +167,15 @@ export function drawCourseCanvas(ctx, g, run, mode, t, reduced) {
   // Gravity well: body, lethal ring, its lane ahead, and pull arrows by the ship.
   for (const w of list(run.wells)) {
     const p = polarPoint(g, w.radius, w.angle);
+    // Its reach (where it bends rocks) and a curved arrow on every rock it is bending.
+    const a0 = screenAngle(w.angle - ENGINE.WELL_BEND_ANGLE), a1 = screenAngle(w.angle + ENGINE.WELL_BEND_ANGLE);
+    annular(ctx, cx, cy, Math.max(.3, w.radius - ENGINE.WELL_BEND_RANGE) * r, (w.radius + ENGINE.WELL_BEND_RANGE) * r, a0, a1);
+    ctx.fillStyle = 'rgba(255,154,80,.07)'; ctx.fill(); ctx.setLineDash([5, 6]); ctx.strokeStyle = 'rgba(255,176,112,.45)'; ctx.lineWidth = 1.2; ctx.stroke(); ctx.setLineDash([]);
+    for (const o of list(run.objects)) {
+      if (!bentByWell(o, w)) continue;
+      const q = polarPoint(g, o.radius, o.angle), mid = polarPoint(g, o.radius + (w.radius - o.radius) * .2, o.angle - .08), to = polarPoint(g, o.radius + (w.radius - o.radius) * .8, o.angle - .12);
+      ctx.strokeStyle = 'rgba(255,192,128,.8)'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(q.x, q.y); ctx.quadraticCurveTo(mid.x, mid.y, to.x, to.y); ctx.stroke();
+    }
     at(ctx, p, () => drawGravityWell(ctx, w.size * r * 5.2));
     ctx.strokeStyle = '#ffcf8ae6'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(p.x, p.y, w.size * r, 0, TAU); ctx.stroke();
     if (w.angle > 0) {

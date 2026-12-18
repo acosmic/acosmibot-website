@@ -1,9 +1,9 @@
 import { SEASONS, readSeason, saveSeason, seasonalCopy, seasonEnabled, seasonState, normalizeAvailability, seasonTheme, paintBackdrop, hazardRotation } from './seasonal.mjs';
 import { seasonBitCount } from './seasonal-art.mjs';
 import { seasonIcon } from './season-icons.mjs';
-import {drawDarkn1de,createDarkCues,POSE_NAMES} from './darkn1de-fx.mjs';
+import {drawDarkn1de,createDarkCues,POSE_NAMES,holeTextFor} from './darkn1de-fx.mjs';
 import { createRun, step, DT, clamp, specialState, thrustActive, isInverted, resonanceReady, comboBonus, comboWindow, pilotRadius } from './sim.mjs';
-import { createPhaseBackdrop, drawSpecial, phaseNames } from './phases-fx.mjs';
+import { createPhaseBackdrop, drawSpecial, phaseNames, phaseBlock } from './phases-fx.mjs';
 import { flightCamera, rocketSize, obstacleSize } from './camera.mjs';
 import { drawNoseHeat, drawPhaseReady, visualHeat, rocketTremble } from './heat-fx.mjs';
 import { riderArt } from './rocket-art.mjs';
@@ -20,12 +20,12 @@ import { drawObjectArt } from './object-art.mjs';
 import { tideStrength, debrisOpacity } from './tide-fx.mjs';
 import { drawBlackHole } from './black-hole.mjs';
 import { beginCanvasWorld, drawCourseLanes, drawCourseCanvas } from './canvas-course.mjs';
-import { drawRadius } from './course-geometry.mjs';
+import { drawRadius, edgeDeath } from './course-geometry.mjs';
 import { SnapshotPlayback } from './playback.mjs';
 import { renderViewers } from './viewers.mjs';
 import { Presence } from './presence.mjs';
 import { DISCORD_INVITE_URL } from '../../seo/publicRoutes';
-import { createJuice, addTrauma, punch, shockwave, updateJuice, rollToward, haptic, heatTier, easeOutCubic } from './juice.mjs';
+import { createJuice, addTrauma, punch, shockwave, updateJuice, rollToward, haptic, heatTier, easeOutCubic, won, createVictoryClock, victoryPose } from './juice.mjs';
 import { createAudio } from './audio.mjs';
 import { createInterpolator, tickAlpha } from './interp.mjs';
 import { createQualityController, configure as configureQuality, sampleFrame, setBudget, restart as restartQuality, level as qualityLevel,
@@ -590,8 +590,9 @@ function finish(immediate=false) {
 // The crash burst for the live death and for the crash replay. Visual and audio only.
 function crashFx(){
   const p=point(pilotRadius(run)); shake=reduced?0:12;
-  const fell=/event horizon/i.test(run.cause);
-  death={t0:visualTime,x:p.x,y:p.y,fell};
+  // Falling in (or being thrown out by a white hole) stretches the ship; a hit breaks it up.
+  const edge=edgeDeath(run),fell=!!edge;
+  death={t0:visualTime,x:p.x,y:p.y,fell,out:edge==='out'};
   const fx=seasonTheme(season).fx;
   burst(p.x,p.y,fx.death,fell?30:70,{speed:fell?120:260,sparks:.7,ring:fell?0:170,smoke:fell?0:8,bits:fell?0:12});
   if(!fell)burst(p.x,p.y,fx.deathCore,24,{speed:360,sparks:1});
@@ -603,6 +604,15 @@ function crashFx(){
 function completeFx(){
   death=null;shake=0;
   const p=point(pilotRadius(run));shockwave(juice,p.x,p.y,.8,visualTime);juice.slowUntil=reduced?0:visualTime+.6;
+}
+// After a completed sprint the ship flies on with a gold exhaust (juice.mjs victoryPose).
+const victoryClock=createVictoryClock();
+function victoryTrail(){
+  const age=victoryClock(won(run),visualTime);
+  if(age<0||reduced||Math.random()>.7)return age;
+  const p=point(pilotRadius(run)),size=rocketSize(geo().r),[sx,sy]=riderArt(seasonTheme(season).rider).sparks,dy=victoryPose(age,geo().r).dy;
+  particles.push({x:p.x+size*sx,y:p.y+dy+size*sy,vx:-150-Math.random()*110,vy:20+Math.random()*50,life:.45,max:.45,color:Math.random()<.5?COLORS.finish:'#fff6d8',size:1+Math.random()*1.6,kind:'spark',drag:1});
+  return age;
 }
 // Near-miss, graze, and lost-combo presentation, shared by live flight and the crash replay.
 function comboEvent(e,live){
@@ -828,10 +838,15 @@ function background(t) {
   }
   ctx.globalAlpha=1;
 }
-function blackHole(t) {
-  const look=beginCanvasWorld(ctx,geo(),run,mode);
+// The lobby dummy run is on screen in the lobby, while a flight is prepared and while a
+// watcher waits for the first snapshot: those show the lobby look, which takes today's
+// Daily sector while the Daily is on offer (and drops it once it is used).
+function lobbyView(){return mode==='intro'||mode==='preparing'||(watching&&!watchedCourse);}
+function lobbyCourse(){return lobbyView()&&dailyAvailable()?dailyCourse:null;}
+function blackHole(t,holeText=null) {
+  const look=beginCanvasWorld(ctx,geo(),run,mode,lobbyCourse(),lobbyView());
   drawBlackHole(ctx,t,geo(),reduced,holeCache??={},{lane:false},tideStrength(run,reduced),run.time,seasonTheme(season).hole);
-  drawCourseLanes(ctx,geo(),look);
+  drawCourseLanes(ctx,geo(),look,{arc:holeText?.arc??true});
 }
 function object(o) {
   const g=geo();
@@ -864,19 +879,22 @@ function ship(t) {
   if(mode==='playing') {
     if(thrustActive(run,watching?!!(watchedInput&1):boosting())&&Math.random()<.7){particles.push({x:p.x-size*.28,y:p.y+size*.12,vx:-80-Math.random()*90,vy:25+Math.random()*30,life:.3,max:.3,color:'#53eaff',size:1.2+Math.random()*2});}
   }
-  if((mode==='dead'&&!(killcam&&!killcam.ended))||(watching&&!run.alive))return;
-  ctx.save();ctx.translate(p.x,p.y);
+  const victoryAge=victoryTrail(),vic=victoryPose(victoryAge,geo().r,reduced);
+  if(victoryAge<0&&((mode==='dead'&&!(killcam&&!killcam.ended))||(watching&&!run.alive)))return;
+  ctx.save();ctx.translate(p.x,p.y+vic.dy);
+  if(victoryAge>=0){ctx.globalAlpha=.4*vic.glow;ctx.fillStyle='#ffd77a';ctx.beginPath();ctx.arc(0,0,size*.9,0,Math.PI*2);ctx.fill();
+    ctx.strokeStyle='#ffe7a3';ctx.lineWidth=2;for(const k of vic.rings){ctx.globalAlpha=(1-k)*.85;ctx.beginPath();ctx.arc(0,0,size*(.5+easeOutCubic(k)*1.6),0,Math.PI*2);ctx.stroke();}ctx.globalAlpha=1;}
   drawPhaseReady(ctx,size,resonanceReady(run)?100:run.energy,run.phase,t,reduced);
-  if(run.heat>=65){
+  if(run.heat>=65&&victoryAge<0){
     ctx.strokeStyle='#ffbc86';ctx.lineWidth=2;
     ctx.beginPath();ctx.moveTo(-7,-size*.65);ctx.lineTo(0,-size*.78);ctx.lineTo(7,-size*.65);ctx.stroke();
-    ctx.font='700 10px system-ui';ctx.textAlign='center';ctx.fillStyle='#ffcca7';ctx.fillText(isInverted(run)?'RELEASE TO COOL':'BOOST TO COOL',0,size*.78+10);
+    ctx.font='700 10px system-ui';ctx.textAlign='center';ctx.fillStyle='#ffcca7';ctx.fillText(controlCopy(run).coolTag,0,size*.78+10);
   }
   if(run.phase>0){ctx.strokeStyle='#beacff';ctx.lineWidth=2;ctx.shadowColor='#a18aff';ctx.shadowBlur=reduced?0:22;ctx.beginPath();ctx.arc(0,0,size*.48,0,Math.PI*2);ctx.stroke();ctx.shadowBlur=0;}
   const tremble=rocketTremble(run.multiplier,run.time,reduced);
   ctx.translate(tremble.x,tremble.y);
-  ctx.rotate(Math.PI*.23-run.velocity*.6+tremble.angle);
-  if(thrustActive(run,watching?!!(watchedInput&1):boosting())&&mode==='playing'){
+  ctx.rotate(Math.PI*.23-run.velocity*.6+tremble.angle+vic.tilt);
+  if(victoryAge>=0||thrustActive(run,watching?!!(watchedInput&1):boosting())&&mode==='playing'){
     const [nx,ny]=rider.nozzle;
     ctx.fillStyle='#a0faff';ctx.beginPath();ctx.moveTo(size*(nx-.055),size*(ny-.04));ctx.lineTo(size*(nx-.415-Math.sin(t*60)*.05),size*(ny+.28));ctx.lineTo(size*(nx+.055),size*(ny+.04));ctx.closePath();ctx.fill();
   }
@@ -895,9 +913,10 @@ function renderPixi(rawDt){
   if(mode==='intro')run.radius=.83+Math.sin(visualTime*.7)*.025;
   const flying=mode==='playing'||!!killcam||(watching&&watchedStatus==='playing');
   const boost=thrustActive(run,killcam?!!(killcam.input&1):watching?!!(watchedInput&1):boosting());
+  victoryTrail();
   if(flying&&boost&&!reduced&&Math.random()<.45){const p=point(pilotRadius(run)),size=rocketSize(geo().r),[sx,sy]=riderArt(seasonTheme(season).rider).sparks;particles.push({x:p.x+size*sx,y:p.y+size*sy,vx:-110-Math.random()*90,vy:30+Math.random()*40,life:.3,max:.3,color:seasonTheme(season).exhaust,size:1+Math.random()*1.4,kind:'spark',drag:1});}
   for(const p of particles){p.life-=dt;if(p.drag){const k=Math.exp(-p.drag*dt);p.vx*=k;p.vy*=k;}p.x+=p.vx*dt;p.y+=p.vy*dt;}
-  gpu.render({run,mode:killcam?(killcam.ended?'dead':'playing'):mode,watching,boost,flying,t:visualTime,dt,frameMs,phase:specialState(run),particles,comboUntil,comboText,comboTitle,rocket:pilotArt(),darkImages,juice,death,season});
+  gpu.render({run,mode:killcam?(killcam.ended?'dead':'playing'):mode,watching,boost,flying,t:visualTime,dt,frameMs,phase:specialState(run),particles,comboUntil,comboText,comboTitle,rocket:pilotArt(),darkImages,juice,death,season,course:lobbyCourse(),lobby:lobbyView()});
   compactParticles(particles,particleCap());
   if(mode!=='playing'&&!killcam)comboUntil=0;
   if(visualTime>toastUntil)setText('toast','');
@@ -906,27 +925,27 @@ function render(dt) {
   visualTime+=dt;updateJuice(juice,dt,visualTime);ctx.save();ctx.setTransform(ratio,0,0,ratio,0,0);
   if(shake>0&&!reduced){ctx.translate(Math.sin(visualTime*100)*shake,Math.cos(visualTime*87)*shake);shake=Math.max(0,shake-dt*25);}
   const phaseView=specialState(run);
-  background(visualTime);phaseBackdrop(ctx,width,height,phaseView.kinds.length?phaseView.kinds:phaseView.kind,dt,reduced);blackHole(visualTime);
+  // In-hole text: one headline at a time, the same rule as the WebGL renderer (phases-fx.mjs).
+  const comboOn=(mode==='playing'||!!killcam)&&visualTime<comboUntil;
+  const holeText=mode!=='intro'?holeTextFor({g:geo(),run,reduced,phase:phaseBlock(run,phaseView),combo:comboOn?{title:comboTitle,text:comboText}:null}):null;
+  background(visualTime);phaseBackdrop(ctx,width,height,phaseView.kinds.length?phaseView.kinds:phaseView.kind,dt,reduced);blackHole(visualTime,holeText);
   if(mode!=='intro'){for(const o of run.objects)object(o);for(const o of run.crossers)object(o);}
   if(mode!=='intro')drawCourseCanvas(ctx,geo(),run,mode,visualTime,reduced);
-  if(mode!=='intro')drawDarkn1de(ctx,geo(),run,darkImages,reduced);
-  if(mode!=='intro')drawSpecial(ctx,geo(),run,phaseView,reduced,true,season);
+  if(mode!=='intro')drawDarkn1de(ctx,geo(),run,darkImages,reduced,null,holeText);
+  if(mode!=='intro')drawSpecial(ctx,geo(),run,phaseView,reduced,true,season,holeText);
   if(mode==='intro'){run.radius=.83+Math.sin(visualTime*.7)*.025;}
-  ship(visualTime);
+  // Particles sit behind the ship so a burst at the pilot never hides it.
   for(const p of particles){p.life-=dt;p.x+=p.vx*dt;p.y+=p.vy*dt;ctx.globalAlpha=Math.max(0,p.life/p.max);ctx.fillStyle=p.color;ctx.fillRect(p.x,p.y,p.size,p.size);}
   compactParticles(particles,particleCap());ctx.globalAlpha=1;
+  ship(visualTime);
   if(mode==='playing'&&run.heat>65){ctx.strokeStyle=`rgba(255,117,86,${(run.heat-65)/90})`;ctx.lineWidth=6;ctx.strokeRect(3,3,width-6,height-6);}
   ctx.restore();
-  if ((mode === 'playing' || killcam) && visualTime < comboUntil) {
-    const {cx, cy, r} = geo();
+  if (comboOn && holeText) {
+    const {cx, cy, r} = geo(), head = holeText.headline?.kind === 'combo' ? holeText.headline.lines : [], small = holeText.compact?.kind === 'combo' ? holeText.compact : null;
     ctx.save();
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.fillStyle = '#9af3ff';
-    const size=Math.min(28,r*.045),y=cy-r*.20;
-    ctx.font = `700 ${size}px system-ui`;
-    ctx.fillText(comboTitle, cx, y-size*.55, r*.48);
-    ctx.fillStyle = '#f3f7fa';
-    ctx.fillText(comboText, cx, y+size*.55, r*.48);
+    for (const line of head) { ctx.fillStyle = line.role === 'title' ? '#9af3ff' : '#f3f7fa'; ctx.font = `700 ${line.size}px system-ui`; ctx.fillText(line.text, cx, cy + line.y, r * .6); }
+    if (small) { ctx.fillStyle = '#9af3ff'; ctx.font = `700 ${small.size}px system-ui`; ctx.fillText(small.text, cx, cy + small.y, r * .62); }
     ctx.restore();
   } else if (mode !== 'playing' && !killcam) { comboUntil = 0; }
   if(visualTime>toastUntil)setText('toast','');
@@ -961,6 +980,7 @@ function frame(now) {
     const view=playback.sample(now);
     if(view){run=view.state;watchedInput=view.input;syncHUD();setText('watch-charge',resonanceReady(run)?'Resonance Pulse ready':`Phase Shift ${Math.floor(run.energy)}%`);}
     if(watchAlive&&!run.alive&&!completed(run)){const p=point(pilotRadius(run));burst(p.x,p.y,seasonTheme(season).fx.death,40,{speed:220,ring:150,smoke:5,bits:8});shockwave(juice,p.x,p.y,1,visualTime);addTrauma(juice,.5);}
+    else if(watchAlive&&!run.alive){const p=point(pilotRadius(run));burst(p.x,p.y,COLORS.finish,60,{speed:200,sparks:.8,ring:260});shockwave(juice,p.x,p.y,1.3,visualTime);}
     watchAlive=run.alive;
     if(now-lastWatchFrame>3000&&['playing','ready','paused'].includes(watchedStatus)){$('watch-status').textContent='Live view delayed · reconnecting…';watchedStatus='reconnecting';}
   }

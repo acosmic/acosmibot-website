@@ -21,6 +21,7 @@ import {
   courseFxSettings, drawRadius, mirrorAnchor, runKey,
 } from './course-geometry.mjs';
 import { resolveSector, sectorTheme } from './sectors.mjs';
+import { LANE_COPY } from './course-copy.mjs';
 import {
   TONES, gateTone, drawGate, drawPowerUp, drawMine, drawMineHalo, drawCrystalFragment, drawCometHead,
   drawGravityWell, drawPortal, drawIcon, PORTAL_COLORS,
@@ -88,7 +89,8 @@ export function createCourseLayer({ scene, world, ui, overlay, objects, holeGlow
   world.addChildAt(entities, world.getChildIndex(objects) + 1);
   world.addChildAt(shipBack, world.getChildIndex(ship));
   world.addChildAt(shipFront, world.getChildIndex(ship) + 1);
-  world.addChildAt(sparks, world.getChildIndex(shipFront) + 1);
+  // Sparks (shatters, pick-up pops, icons flying in) pass behind the ship, never over it.
+  world.addChildAt(sparks, world.getChildIndex(shipBack));
   // The hole's own static lane art assumes a plain course; this layer replaces it.
   if (hole?.laneLayer) hole.laneLayer.visible = false;
 
@@ -121,16 +123,16 @@ export function createCourseLayer({ scene, world, ui, overlay, objects, holeGlow
   // Sizes in pixels for this camera. Gates draw their ring where the pilot's centre must
   // pass (size + hull): fly the ship's centre through the ring and the gate is yours.
   const gateBox = rr => Math.ceil(rr * 2 / .78);
+  // The bubble is a rim: its middle stays clear so the ship inside always reads.
   const shieldTexture = baked('shield-bubble', R * .42, (c, s) => {
     const r = s * .44;
-    const grad = c.createRadialGradient(0, 0, r * .55, 0, 0, r);
-    grad.addColorStop(0, 'rgba(255,240,190,0)'); grad.addColorStop(.75, 'rgba(255,232,170,.18)'); grad.addColorStop(1, 'rgba(255,246,214,.75)');
+    const grad = c.createRadialGradient(0, 0, r * .8, 0, 0, r);
+    grad.addColorStop(0, 'rgba(255,240,190,0)'); grad.addColorStop(.6, 'rgba(255,232,170,.16)'); grad.addColorStop(1, 'rgba(255,246,214,.75)');
     c.fillStyle = grad; c.beginPath(); c.arc(0, 0, r, 0, TAU); c.fill();
-    c.strokeStyle = 'rgba(255,244,206,.55)'; c.lineWidth = Math.max(1, s * .012);
-    for (let i = 0; i < 6; i++) { // a faint hex lattice so it reads as a force field
-      const a = i * TAU / 6; c.beginPath(); c.moveTo(Math.cos(a) * r * .5, Math.sin(a) * r * .5); c.lineTo(Math.cos(a) * r * .97, Math.sin(a) * r * .97); c.stroke();
+    c.strokeStyle = 'rgba(255,244,206,.5)'; c.lineWidth = Math.max(1, s * .012);
+    for (let i = 0; i < 12; i++) { // a short lattice in the rim so it reads as a force field
+      const a = i * TAU / 12; c.beginPath(); c.moveTo(Math.cos(a) * r * .84, Math.sin(a) * r * .84); c.lineTo(Math.cos(a) * r * .97, Math.sin(a) * r * .97); c.stroke();
     }
-    c.beginPath(); for (let i = 0; i <= 6; i++) { const a = i * TAU / 6; c[i ? 'lineTo' : 'moveTo'](Math.cos(a) * r * .5, Math.sin(a) * r * .5); } c.stroke();
   });
   const fieldRingTexture = baked('magnet-ring', R * .42, (c, s) => {
     const r = s * .44; c.lineWidth = Math.max(1.2, s * .02); c.strokeStyle = '#ffffff';
@@ -271,9 +273,11 @@ export function createCourseLayer({ scene, world, ui, overlay, objects, holeGlow
   function memoFor(run) {
     const key = runKey(run);
     if (!memo || memo.key !== key || run.tick < memo.tick) {
+      // fresh: the first frame of this flight on this screen (a new run, the crash replay or
+      // a watcher joining mid-flight). Whatever is already spent then is not a new event.
       memo = { key, tick: run.tick, gates: new Map(), pickup: null, crystals: new Map(), shield: run.shield ?? 0,
-        portals: new Map(), timers: {}, jetShot: null, effects: [], used: new Map() };
-    }
+        portals: new Map(), timers: {}, jetShot: null, effects: [], used: new Map(), fresh: true };
+    } else memo.fresh = false;
     memo.tick = run.tick;
     return memo;
   }
@@ -316,7 +320,7 @@ export function createCourseLayer({ scene, world, ui, overlay, objects, holeGlow
       lanes.circle(cx, cy, marks.safe * R).stroke({ width: 1.8, color: 0xa9e6ff, alpha: .6 });
     }
     // The curved title on the hole's rim, upright on both layouts.
-    const label = marks.whitehole ? 'WHITE HOLE' : 'EVENT HORIZON';
+    const label = marks.whitehole ? LANE_COPY.title.white : LANE_COPY.title.black;
     const key = `title:${label}`;
     if (!cache.has(key)) {
       const size = Math.ceil(R * .72);
@@ -342,13 +346,14 @@ export function createCourseLayer({ scene, world, ui, overlay, objects, holeGlow
       text(sprite, value, f, color, p.x, p.y); sprite.alpha = alpha;
     };
     if (!marks.whitehole) {
-      text(laneLabels[0], 'HOT ORBIT · HIGH SCORE', `500 ${Math.max(9, R * .025)}px ${font}`, '#ffcca9', g.cx, g.cy + R * .6);
+      // Under the hole, in the middle of the heat band (it moves out with the hot zone).
+      text(laneLabels[0], LANE_COPY.hot, `500 ${Math.max(9, R * .025)}px ${font}`, '#ffcca9', g.cx, g.cy + (marks.heat[0] + marks.heat[1]) / 2 * R);
       laneLabels[0].alpha = 1;
       laneLabels[1].visible = laneLabels[2].visible = false;
     } else {
-      at(laneLabels[0], 'HOT ORBIT · HIGH SCORE', small, '#ffcca9', (marks.heat[0] + marks.heat[1]) / 2, .78, .9);
-      at(laneLabels[1], 'DEADLY EDGE', `700 ${Math.max(10, Math.min(13, R * .028))}px ${font}`, '#ff9c84', marks.deadly + .05, -.78);
-      at(laneLabels[2], 'SAFE WALL', small, '#bfe9ff', marks.safe + .045, -.9, .85);
+      at(laneLabels[0], LANE_COPY.hot, small, '#ffcca9', (marks.heat[0] + marks.heat[1]) / 2, .78, .9);
+      at(laneLabels[1], LANE_COPY.deadly, `700 ${Math.max(10, Math.min(13, R * .028))}px ${font}`, '#ff9c84', marks.deadly + .05, -.78);
+      at(laneLabels[2], LANE_COPY.safe, small, '#bfe9ff', marks.safe + .045, -.9, .85);
     }
     marks.bands.forEach((band, i) => at(laneLabels[3 + i], `×${band.multiplier}`, tiny, '#ffd9b0', band.radius, -.5, .6));
   }
@@ -378,8 +383,8 @@ export function createCourseLayer({ scene, world, ui, overlay, objects, holeGlow
 
   // ---- Frame -------------------------------------------------------------------------
   function frameStart(options) {
-    const { run, mode, course } = options;
-    look = courseLook(run, mode, course);
+    const { run, mode, course, lobby } = options;
+    look = courseLook(run, mode, course, lobby ?? undefined);
     applyLook(look);
     mirror = look.mirror;
     // World mirrors about the hole's vertical axis (the pivot sits on it: x = cx).
@@ -388,7 +393,7 @@ export function createCourseLayer({ scene, world, ui, overlay, objects, holeGlow
   }
 
   function update(options) {
-    const { run, mode, t, dt = 1 / 60, x: sx, y: sy, size, tier, warningText } = options;
+    const { run, mode, t, dt = 1 / 60, x: sx, y: sy, size, tier, warningText, textLayout } = options;
     const settings = live.settings = courseFxSettings(tier, reducedScene);
     live.t = t; live.sparkBudget = settings.particles - sparkPool.reduce((n, p) => n + (p.life > 0 ? 1 : 0), 0);
     const flying = mode !== 'intro';
@@ -397,6 +402,8 @@ export function createCourseLayer({ scene, world, ui, overlay, objects, holeGlow
 
     // Text that lives in the (possibly mirrored) world stays upright.
     title.scale.x = mirror ? -1 : 1;
+    // The rim title gives way while Darkn1de fills the hole (phases-fx.mjs holeTextLayout).
+    title.visible = textLayout?.arc ?? true;
     for (const s of laneLabels) upright(s);
     upright(warningText);
     // Crosser captions ("INCOMING") are the last child of each pooled object node.
@@ -658,12 +665,25 @@ export function createCourseLayer({ scene, world, ui, overlay, objects, holeGlow
       dashedArc(overGfx, g.cx, g.cy, well.radius * R, screenAngle(-.08), screenAngle(well.angle - well.size * 1.5), 6, 7, settings.pulse ? -t * 30 : 0);
       overGfx.stroke({ width: 2, color: HOT, alpha: .55 });
     }
-    // Rocks inside its reach bend toward its lane: faint lines show the tug.
-    if (settings.fieldLines) for (const o of list(run.objects)) {
+    // Its reach: the window in which it bends rocks toward its lane (angle +- WELL_BEND_ANGLE,
+    // radius +- WELL_BEND_RANGE), a warm field with a dashed rim that travels with it.
+    const reach0 = Math.max(.3, well.radius - ENGINE.WELL_BEND_RANGE) * R, reach1 = (well.radius + ENGINE.WELL_BEND_RANGE) * R;
+    const ra0 = screenAngle(well.angle - ENGINE.WELL_BEND_ANGLE), ra1 = screenAngle(well.angle + ENGINE.WELL_BEND_ANGLE);
+    sector(fieldGfx, g.cx, g.cy, reach0, reach1, ra0, ra1);
+    fieldGfx.fill({ color: 0xff9a50, alpha: .07 });
+    for (const rr of [reach0, reach1]) dashedArc(overGfx, g.cx, g.cy, rr, ra0, ra1, 5, 6, settings.pulse ? t * 18 : 0);
+    overGfx.stroke({ width: 1.2, color: 0xffb070, alpha: .45 });
+    // Rocks inside its reach bend toward its lane: a curved arrow from each rock to where
+    // the well is pulling it, brighter the closer it is to the lane.
+    for (const o of list(run.objects)) {
       if (!bentByWell(o, well)) continue;
-      const q = polarPoint(g, o.radius, o.angle), k = 1 - Math.abs(well.radius - o.radius) / ENGINE.WELL_BEND_RANGE;
-      overGfx.moveTo(q.x, q.y).lineTo(q.x + (p.x - q.x) * .55, q.y + (p.y - q.y) * .55);
-      overGfx.stroke({ width: 1.2, color: 0xffb070, alpha: .15 + .35 * k });
+      const k = 1 - Math.abs(well.radius - o.radius) / ENGINE.WELL_BEND_RANGE, q = polarPoint(g, o.radius, o.angle);
+      const towards = polarPoint(g, o.radius + (well.radius - o.radius) * .8, o.angle - .12);
+      const mid = polarPoint(g, o.radius + (well.radius - o.radius) * .2, o.angle - .08);
+      overGfx.moveTo(q.x, q.y).quadraticCurveTo(mid.x, mid.y, towards.x, towards.y);
+      const dx = towards.x - mid.x, dy = towards.y - mid.y, len = Math.hypot(dx, dy) || 1, ux = dx / len, uy = dy / len, s = 5;
+      overGfx.moveTo(towards.x - ux * s - uy * s * .6, towards.y - uy * s + ux * s * .6).lineTo(towards.x, towards.y).lineTo(towards.x - ux * s + uy * s * .6, towards.y - uy * s - ux * s * .6);
+      overGfx.stroke({ width: settings.fieldLines ? 2 : 1.5, color: 0xffc080, alpha: .45 + .5 * k });
     }
     // The pilot feels it too: arrows by the ship toward the well's radius.
     const pull = wellPull(well, run);
@@ -686,6 +706,7 @@ export function createCourseLayer({ scene, world, ui, overlay, objects, holeGlow
     for (const portal of items) {
       if (i >= portalFx.length) break;
       const fx = portalFx[i++], p = polarPoint(g, portal.radius, portal.angle), rr = portal.size * R;
+      if (portal.used && !m.used.has(portal.id) && m.fresh) m.used.set(portal.id, -Infinity); // closed before we joined
       if (portal.used && !m.used.has(portal.id)) {
         m.used.set(portal.id, t);
         const color = rgbHex(PORTAL_COLORS[portal.exit ? 1 : 0]);
@@ -941,8 +962,9 @@ export function createCourseLayer({ scene, world, ui, overlay, objects, holeGlow
       for (const p of [...pickups, ...mines]) p.lit.destroy();
       for (const texture of litBakes.values()) texture.destroy(true);
       litBakes.clear();
-      quad.destroy();
-      for (const layer of [laneLayer, fieldBack, entities, shipBack, shipFront, sparks]) layer.destroy({ children: true });
+      quad.destroy(true); // Geometry.destroy() keeps its GL buffers unless told otherwise
+      // context: true frees each Graphics' own context (and its GPU buffers); see clearScene.
+      for (const layer of [laneLayer, fieldBack, entities, shipBack, shipFront, sparks]) layer.destroy({ children: true, context: true });
       tint.destroy();
       cache.clear();
       memo = null;

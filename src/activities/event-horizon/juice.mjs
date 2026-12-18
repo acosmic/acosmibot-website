@@ -71,3 +71,30 @@ export function heatTier(multiplier){return multiplier>=4?'blaze':multiplier>=3?
 export function haptic(pattern,enabled=true){
   try{if(enabled&&typeof navigator!=='undefined'&&navigator.vibrate)navigator.vibrate(pattern);}catch{/* never block flight */}
 }
+
+// ---- Victory lap ---------------------------------------------------------------------
+// A sprint that ends with cause 'complete' is a win, not a crash: the ship stays on
+// screen, keeps its engine at full boost and climbs a little away from the hole while a
+// gold flourish plays. Both renderers and the spark emitter use the same pose.
+export const won = run => !!run && !run.alive && run.cause === 'complete';
+// Seconds since a run was first seen won at visual time t (-1 while it is not won).
+export function createVictoryClock() {
+  let start = null;
+  return (isWon, t) => {
+    if (!isWon) { start = null; return -1; }
+    if (start === null || t < start) start = t;
+    return t - start;
+  };
+}
+// Offset (pixels, screen up is negative) and nose tilt for a victory age in seconds.
+export function victoryPose(age, r, reduced = false) {
+  if (!(age >= 0)) return { dy: 0, tilt: 0, glow: 0, rings: [] };
+  const climb = easeOutCubic(age / 1.6), settle = reduced ? 0 : Math.sin(age * 2.4) * .006 * Math.min(1, age);
+  return {
+    dy: -r * (.07 * climb + settle),
+    tilt: reduced ? -.12 : -.22 * Math.sin(Math.min(1, age / .5) * Math.PI / 2) + .06 * Math.sin(age * 3) * Math.min(1, age),
+    glow: Math.min(1, age / .25) * (.75 + (reduced ? 0 : .25 * Math.sin(age * 5))),
+    // Two gold rings leave the ship, the second a beat later (none with reduced effects).
+    rings: reduced ? [] : [0, .35].map(delay => (age - delay) / .9).filter(k => k >= 0 && k < 1),
+  };
+}

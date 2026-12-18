@@ -121,17 +121,22 @@ uniform vec3 uLift;
 uniform float uSaturation;
 uniform vec4 uWave0;
 uniform vec4 uWave1;
+uniform vec2 uWaveClear;
+uniform float uWaveScale;
 uniform float uHdr;
 uniform float uExposure;
 uniform float uKnee;
 uniform float uDither;
 float hash(vec2 p){ return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); }
 vec3 scene(vec2 p){ return texture2D(uScene,clamp(p/uScreen,uSceneClamp.xy,uSceneClamp.zw)).rgb; }
-vec2 wave(vec2 p,vec4 w){
+// A wave leaves its own origin undistorted (radius clear): a shockwave from the pilot
+// must not warp the ship, and one from the hole must not smear the text inside it.
+float clearOf(vec2 p,vec4 w,float clear){ return smoothstep(clear*.7,clear*1.5,length(p-w.xy)); }
+vec2 wave(vec2 p,vec4 w,float clear){
   if(w.w<=0.)return vec2(0.);
   vec2 d=p-w.xy;float dist=max(length(d),1.);
-  float x=(dist-w.z)/38.;
-  return d/dist*sin(x*3.14159)*exp(-x*x*1.6)*16.*w.w;
+  float x=(dist-w.z)/(38.*uWaveScale);
+  return d/dist*sin(x*3.14159)*exp(-x*x*1.6)*16.*uWaveScale*w.w*clearOf(p,w,clear);
 }
 // Identity below the knee, so sprites, text and the sky look exactly as
 // authored. Above it the brightest channel rolls off along a long
@@ -148,13 +153,17 @@ vec3 shoulder(vec3 c){
 }
 void main(){
   vec2 pos=vUV*uScreen;
-  vec2 offset=wave(pos,uWave0)+wave(pos,uWave1);
+  vec2 offset=wave(pos,uWave0,uWaveClear.x)+wave(pos,uWave1,uWaveClear.y);
   float rn=length(pos-uCenter)/max(uRadius,1.);
   float band=smoothstep(.44,.5,rn)*(1.-smoothstep(.62,.72,rn));
   offset+=vec2(sin(pos.y*.09+uTime*7.),cos(pos.x*.07-uTime*5.3))*uHaze*band;
   vec2 p=pos+offset;
+  // Chromatic aberration lives at the screen's edges: none in the middle of the frame,
+  // where the hole, its text and the lane labels are, rising toward the corners.
   vec2 fromCenter=(pos-uScreen*.5)/max(uScreen.x,uScreen.y);
-  vec2 ca=fromCenter*uChroma*14.;
+  vec2 uv0=pos/uScreen;
+  float edge0=length((uv0-.5)*vec2(1.,uScreen.y/uScreen.x)*1.25);
+  vec2 ca=fromCenter*uChroma*14.*smoothstep(.42,.85,edge0);
   vec3 color;
   if(uChroma>.002){
     color=vec3(scene(p+ca).r,scene(p).g,scene(p-ca).b);
@@ -162,8 +171,8 @@ void main(){
   // Exposure only exists in HDR mode (1 otherwise): see the output rule in pipeline.mjs.
   color*=uExposure;
   float waveGlow=0.;
-  if(uWave0.w>0.)waveGlow+=exp(-pow((length(pos-uWave0.xy)-uWave0.z)/22.,2.))*uWave0.w;
-  if(uWave1.w>0.)waveGlow+=exp(-pow((length(pos-uWave1.xy)-uWave1.z)/22.,2.))*uWave1.w;
+  if(uWave0.w>0.)waveGlow+=exp(-pow((length(pos-uWave0.xy)-uWave0.z)/(22.*uWaveScale),2.))*uWave0.w*clearOf(pos,uWave0,uWaveClear.x);
+  if(uWave1.w>0.)waveGlow+=exp(-pow((length(pos-uWave1.xy)-uWave1.z)/(22.*uWaveScale),2.))*uWave1.w*clearOf(pos,uWave1,uWaveClear.y);
   color+=vec3(1.,.8,.6)*waveGlow*.12;
   // The lift term assumes display-range colour; HDR highlights only get the gain.
   color=color*uGain+uLift*(1.-min(color,1.));
@@ -194,6 +203,9 @@ export const GRADES = {
   breachstorm: { gain: [1.16, .88, .94], lift: [.035, 0, .016], saturation: 1 },
 };
 
+// Chromatic aberration never exceeds this (about 4 px at the corners, none mid-frame):
+// above it, lane labels and hazards smear at a long chain of close calls.
+export const CHROMA_MAX = .5;
 // Where the shoulder starts: everything darker than this is untouched.
 export const TONE_KNEE = .8;
 // One 8-bit step, split between two uniform hashes (triangular noise).
@@ -211,7 +223,7 @@ export function createPresentPass() {
       uRadius: ['f32', 1], uTime: ['f32', 0], uChroma: ['f32', 0], uGrain: ['f32', .035], uVignette: ['f32', .9],
       uHeat: ['f32', 0], uHaze: ['f32', 0], uGain: ['vec3<f32>', new Float32Array([1, 1, 1])],
       uLift: ['vec3<f32>', new Float32Array(3)], uSaturation: ['f32', 1],
-      uWave0: ['vec4<f32>', new Float32Array(4)], uWave1: ['vec4<f32>', new Float32Array(4)],
+      uWave0: ['vec4<f32>', new Float32Array(4)], uWave1: ['vec4<f32>', new Float32Array(4)], uWaveClear: ['vec2<f32>', new Float32Array(2)], uWaveScale: ['f32', 1],
       uHdr: ['f32', 0], uExposure: ['f32', 1], uKnee: ['f32', TONE_KNEE], uDither: ['f32', DITHER],
     }),
   } });
@@ -232,12 +244,17 @@ export function createPresentPass() {
     clearSource() { shader.resources.uScene = Texture.WHITE.source; shader.resources.uSceneSampler = Texture.WHITE.source.style; },
     update(s) {
       u.uScreen[0] = s.width; u.uScreen[1] = s.height; u.uCenter[0] = s.cx; u.uCenter[1] = s.cy;
-      u.uRadius = s.r; u.uTime = s.time; u.uChroma = s.chroma; u.uGrain = s.grain; u.uVignette = s.vignette;
+      u.uRadius = s.r; u.uTime = s.time; u.uChroma = Math.min(CHROMA_MAX, s.chroma);
+      // Shockwaves are sized for the desktop field (hole radius 448 px) and scale with it,
+      // so on a phone a crash ripple does not swallow the whole hole.
+      u.uWaveScale = Math.max(.35, Math.min(1.25, (s.r || 448) / 448)); u.uGrain = s.grain; u.uVignette = s.vignette;
       u.uHeat = s.heat; u.uHaze = s.haze; u.uSaturation = grade.saturation * (s.saturation ?? 1);
       for (let i = 0; i < 3; i++) { u.uGain[i] = grade.gain[i] * (s.gain?.[i] ?? 1); u.uLift[i] = grade.lift[i]; }
-      for (const [slot, w] of [[u.uWave0, s.waves[0]], [u.uWave1, s.waves[1]]]) {
+      [s.waves[0], s.waves[1]].forEach((w, i) => {
+        const slot = i ? u.uWave1 : u.uWave0;
         if (w) { slot[0] = w.x; slot[1] = w.y; slot[2] = w.radius; slot[3] = w.strength; } else slot[3] = 0;
-      }
+        u.uWaveClear[i] = w?.clear ?? 0;
+      });
     },
     blendGrade(kinds, blend) {
       const targets = kinds.map(k => GRADES[k] ?? GRADES.orbit);

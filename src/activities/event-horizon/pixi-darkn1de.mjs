@@ -87,6 +87,10 @@ function poseLayer(texture, pose, rect = [0, 0, 1, 1], feather = 0) {
   return { mesh, aspect, rect, pose, u: shader.resources.boss.uniforms, destroy() { mesh.destroy(); geometry.destroy(true); shader.destroy(); } };
 }
 
+// A throwaway art layer for the lobby warm-up, so his shader is linked before he arrives
+// instead of on his first frame (pixi-warmup.mjs).
+export function createBossArtWarmup() { return poseLayer(Texture.WHITE, { pivot: [.5, .3] }); }
+
 function drawEye(ctx, w, h) {
   // One slanted, flat-bottomed eye; the other is mirrored.
   ctx.translate(w / 2, h / 2); ctx.rotate(-.3);
@@ -177,7 +181,7 @@ export function createDarkScene({ back, front, ui, tex, bake, text, font, track 
     path(graphics, points, { color: color === RED ? HOT : 0xffffff, alpha: alpha * .95, width: Math.max(.6, width * .5 * r) });
   }
 
-  function update({ view, run, g, t, reduced, tier, show, shipX, shipY, labelGlitch }) {
+  function update({ view, run, g, t, reduced, tier, show, shipX, shipY, labelGlitch, textLayout = null }) {
     back.visible = front.visible = title.visible = captions.visible = show;
     if (!show) return;
     const { r } = g, lite = tier === 'low', time = run.time;
@@ -313,9 +317,11 @@ export function createDarkScene({ back, front, ui, tex, bake, text, font, track 
       for (const child of title.children) { child.blendMode = child === title.children[2] ? 'normal' : 'add'; child.scale.set(card.scale); }
     }
     const small = `700 ${Math.max(10, r * .034)}px ${font}`;
-    text(captions.children[0], card ? '' : name, small, '#dceff5', g.cx, g.cy + r * .32, r * .85);
+    // Caption rows come from the shared in-hole text layout (phases-fx.mjs) when given.
+    const rows = textLayout?.caption ?? { name: { y: r * .32 }, cue: { y: r * .37 } };
+    text(captions.children[0], card ? '' : name, small, '#dceff5', g.cx, g.cy + rows.name.y, r * .85);
     // While the title card is up the cue is the only instruction on screen, so it grows.
-    text(captions.children[1], cue, card ? `700 ${Math.max(13, r * .05)}px ${font}` : small, run.darkStage === 1 ? '#ffd3d9' : '#8afff5', g.cx, g.cy + r * (card ? .43 : .37), r * .95);
+    text(captions.children[1], cue, card ? `700 ${Math.max(13, r * .05)}px ${font}` : small, run.darkStage === 1 ? '#ffd3d9' : '#8afff5', g.cx, g.cy + (card ? r * .43 : rows.cue.y), r * .95);
     text(captions.children[2], labelGlitch ? 'D4RKN1DE' : '', `700 ${Math.max(12, Math.min(24, r * .064))}px ${font}`, '#ff5a70', g.cx + (hash(Math.floor(t * 30)) - .5) * r * .04, g.cy - 8, r * .72);
   }
   return { update, ensure, destroy() { for (const item of made) item.destroy(); made.length = 0; layers.clear(); handLayers.length = 0; } };
