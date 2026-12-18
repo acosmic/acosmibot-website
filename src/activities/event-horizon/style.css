@@ -900,11 +900,48 @@ h1 span{filter:none}
 @media(max-width:960px) and (min-width:601px) and (pointer:fine){.course-hud{width:min(420px,calc(100% - 500px))}.course-hud .course-chip .chip-name{display:none}.course-bounty{width:156px}}
 
 /* ---- Tiers, reduced effects, reduced motion ----------------------------------------------- */
+/* Raster warm-up (hud-warm.mjs): copies of the flight HUD painted once in the lobby on the static
+   tier. Its own compositor layer, so the copies rasterise like the real panels; 1% opacity. */
+.hud-warm{position:absolute;inset:0;z-index:7;pointer-events:none;opacity:.01;will-change:opacity;overflow:hidden}
+/* A tick repaints parts of every copy (partial raster of tiles that are already drawn). */
+.hud-warm.tick :is(svg,.course-icon){color:#fdfdfd}
 /* Static tier (low quality or software rendering): the material without loops or blur. */
 #game[data-hud-fx=static] .glass::after,#game[data-hud-fx=static] .heat-grad::after{animation:none!important;opacity:0}
 /* The banner title's blur and letter-spacing sweep re-filter (and re-lay out) a large text layer
    every frame: 150-350 ms frames on a software renderer. Static fades and slides it instead. */
 #game[data-hud-fx=static] #phase-banner.show .banner-title{animation-name:banner-in}
+/* Static tier raster diet. A software GPU (SwiftShader) compiles a raster pipeline the first time
+   each kind of drawing is used (100-500 ms each); a path anywhere in a tile (a dash, a clip path)
+   also makes the whole tile multisampled, which needs a second set. So the static HUD keeps the
+   same panels, colours and text with none of: blurred shadows and text glows (crisp 1px shadows
+   instead), dashed borders (solid), clip paths, filters, or group opacity on the corner brackets.
+   Each panel is its own compositor layer, so what one panel draws never changes the tiles of
+   another (and the lobby warm-up, hud-warm.mjs, rasterises the same tiles). */
+#game[data-hud-fx=static] :is(#hud,#course-hud,#course-feed,#course-card,#toast,#toast-rule,#phase-banner,#flight-controls){will-change:opacity}
+#game[data-hud-fx=static] :is(#hud,#course-hud,#flight-controls) :is(.glass,.glass[data-record],.glass[data-state],.glass.active),#game[data-hud-fx=static] :is(#course-feed,#course-card),
+#game[data-hud-fx=static] :is(.gate-frame,.gate-option.chosen .gate-frame,.effect-badge,.card-footer){box-shadow:none}
+#game[data-hud-fx=static] :is(#hud,#course-hud,#course-feed,#course-card,#flight-controls) .glass::before,#game[data-hud-fx=static] :is(#course-feed,#course-card)::before{opacity:1}
+#game[data-hud-fx=static] :is(#hud,#course-hud,#course-feed,#course-card,#flight-controls) .eyebrow::before{clip-path:none;width:4px;height:4px;transform:rotate(45deg)}
+#game[data-hud-fx=static] :is(#score,#combo-count,#multiplier,#flight-tip,.banner-kicker,.banner-cue,.card-format,.score-gain,.combo-ghost){text-shadow:0 1px 0 #000c}
+#game[data-hud-fx=static] .banner-title{text-shadow:0 2px 0 #000c}
+#game[data-hud-fx=static] #toast{text-shadow:0 1px 0 #000,0 -1px 0 #000b,1px 0 0 #000b,-1px 0 0 #000b}
+#game[data-hud-fx=static] .ring-fill{filter:none}
+#game[data-hud-fx=static] .heat-glow{filter:none;inset:-2px;border-radius:4px}
+#game[data-hud-fx=static] :is(.effect-curse .effect-badge,.gate-curse .gate-kind),#game[data-hud-fx=static] .gate-curse .gate-frame::before{border-style:solid}
+#game[data-hud-fx=static] .gate-option.chosen .gate-frame{outline:2px solid #ffe7a3;outline-offset:1px}
+#game[data-hud-fx=static] .card-footer::before{box-shadow:none}
+#game[data-hud-fx=static] .course-bounty.celebrate .bounty-sheen::before{animation:none}
+/* Moving fills stay compositor layers; their tracks clip square (a rounded clip over a layer is a
+   compositor mask pipeline of its own). The Phase Shift button does not clip its charge rail. */
+#game[data-hud-fx=static] :is(.combo-timer,.bounty-bar,.heat-track){border-radius:0}
+#game[data-hud-fx=static] #flight-controls button{overflow:visible}
+#game[data-hud-fx=static] .boost-thrust{border-radius:inherit}
+#game[data-hud-fx=static] #desktop-charge-fill{left:12px;right:4px;bottom:3px;height:4px}
+/* A taken gate: the other two dim by colour (a translucent group is drawn through a layer). */
+#game[data-hud-fx=static] .course-feed.resolved .gate-option:not(.chosen){opacity:1;transition:none}
+#game[data-hud-fx=static] .course-feed.resolved .gate-option:not(.chosen) :is(.gate-frame,.gate-name,.gate-lane,.gate-blurb,.gate-kind){color:#7f8c98;border-color:#46525d;background:#0b141b}
+#game[data-hud-fx=static] .course-feed.resolved .gate-option:not(.chosen) .gate-frame::before{border-color:#46525d;background:#0b141b}
+#game[data-hud-fx=static] .course-feed.resolved .gate-option:not(.chosen) .effect-mark{background:#46525d}
 #game[data-hud-fx=static] .heat-fill,#game[data-hud-fx=static] .heat-grad,#game[data-hud-fx=static] .charge-flow,#game[data-hud-fx=static] .bounty-fill,#game[data-hud-fx=static] .ring-fill{transition:none}
 #game.reduced-fx .glass::after{opacity:0}
 #game.reduced-fx #phase-banner .banner-kicker,#game.reduced-fx #phase-banner .banner-title,#game.reduced-fx #phase-banner .banner-cue,#game.reduced-fx .course-card .card-line{opacity:1}
