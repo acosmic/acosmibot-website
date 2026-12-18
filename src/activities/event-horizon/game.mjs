@@ -948,10 +948,11 @@ function syncGraphicsStatus(){
   const tier=pipeline.tier[0].toUpperCase()+pipeline.tier.slice(1);
   setText('quality-status',`${qualityMode==='auto'?'Auto · ':''}${tier} · ${Math.round(pipeline.scale*100)}% resolution${pipeline.hdr?' · HDR':''}`);
 }
+let lastPerfBody=null;
 function sendFlightPerf(){
   if(!gpu)return;
   const body=perfBody(perf,{flightSeconds:run.time,gpu:gpu.caps.gpu,target:fpsTarget,auto:qualityMode==='auto',mobile:mobileControls.matches});
-  resetPerfSampler(perf);
+  resetPerfSampler(perf);lastPerfBody=body;
   void sendPerfSample(api,body);
 }
 setProp('quality','value',qualityMode);setProp('fps-target','value',fpsTarget);
@@ -993,6 +994,6 @@ async function bootRenderer(){
 }
 // Local visual QA only; stripped from production builds.
 if(import.meta.env.DEV)window.__eventHorizonDev={connectLive(options){live?.stop();live=new LiveClient({...options,onMessage:liveMessage,onStatus:setLiveStatus});$('live-lobby').hidden=false;live.start();},fly(){casualAvailable=true;setConnectionState('casual');void start();},lobby(used=false){rankedConnected=true;casualAvailable=false;dailyAttemptedDay=used?utcDay():null;setConnectionState('ready');},banner(){showBanner('NEW PHASE','GRAVITY TIDE','The hole surges · hold altitude','tide');},state:()=>({mode,score:run.score,heat:run.heat,frameMs,stats:gpu?.stats(),pipeline:{tier:pipeline.tier,scale:pipeline.scale,resolution:pipeline.resolution,hdr:pipeline.hdr,refresh:refreshMeter.hz,divisor:frameDivisorNow,budget:quality?.budgetMs,changes:quality?.changes,software:pipeline.software,gpu:gpu?.caps.gpu}}),run:()=>run,
-  alphas:()=>devAlphas.slice(),hitstop,perf:()=>perfBody(perf,{flightSeconds:run.time,gpu:gpu?.caps.gpu,target:fpsTarget,auto:qualityMode==='auto',mobile:mobileControls.matches})};
+  alphas:()=>devAlphas.slice(),hitstop,lockQuality(tier,scale=1){quality=null;gpu?.setQuality({tier,scale});},gpu:()=>gpu,lastPerf:()=>lastPerfBody,perf:(seconds=run.time)=>perfBody(perf,{flightSeconds:seconds,gpu:gpu?.caps.gpu,target:fpsTarget,auto:qualityMode==='auto',mobile:mobileControls.matches})};
 window.addEventListener('pagehide',event=>{if(event.persisted)return;disposed=true;cancelAnimationFrame(animationFrame);resizeObserver.disconnect();gpu?.destroy();});
 void bootRenderer();

@@ -93,7 +93,8 @@ test('reduced effects caps the ladder at medium', () => {
   const ladder = ladderFor('auto', 'medium');
   assert.ok(ladder.every(r => r.tier === 'medium' || r.tier === 'low'));
   const q = createQualityController({ maxTier: 'medium' });
-  assert.equal(level(q).tier, 'medium');
+  assert.deepEqual(level(q), { tier: 'medium', scale: 1 });
+  assert.deepEqual(ladderFor('auto', 'low')[0], { tier: 'low', scale: 1 });
   configure(q, { maxTier: 'ultra' });
   run(q, 30, gpu(4));
   assert.equal(level(q).tier, 'ultra');

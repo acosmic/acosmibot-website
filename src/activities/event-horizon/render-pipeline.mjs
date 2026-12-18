@@ -150,7 +150,7 @@ export function createRenderPipeline(app, caps, { onBlack = () => {} } = {}) {
 
   function sceneFormat() { return hdr ? 'rgba16float' : 'rgba8unorm'; }
   function ensureSceneTarget() {
-    if (sceneTarget && sceneTarget.source.format !== sceneFormat()) { sceneTarget.destroy(true); sceneTarget = null; }
+    if (sceneTarget && sceneTarget.source.format !== sceneFormat()) { present.clearSource(); sceneTarget.destroy(true); sceneTarget = null; }
     if (!sceneTarget) sceneTarget = RenderTexture.create({ width, height, resolution, format: sceneFormat() });
     else if (sceneTarget.width !== width || sceneTarget.height !== height || sceneTarget.source.resolution !== resolution) sceneTarget.resize(width, height, resolution);
   }
@@ -170,7 +170,7 @@ export function createRenderPipeline(app, caps, { onBlack = () => {} } = {}) {
       backgroundDirty = true;
     }
     if (features.post) ensureSceneTarget();
-    else if (sceneTarget) { sceneTarget.destroy(true); sceneTarget = null; }
+    else if (sceneTarget) { present.clearSource(); sceneTarget.destroy(true); sceneTarget = null; }
     if (sceneTarget) present.setSource(sceneTarget, { hdr });
     if ((resized || layoutChanged) && features.post && !failed) probe.arm();
     return resolution;
@@ -223,6 +223,6 @@ export function createRenderPipeline(app, caps, { onBlack = () => {} } = {}) {
       const bytes = t => t ? t.source.pixelWidth * t.source.pixelHeight * (t.source.format === 'rgba16float' ? 8 : 4) : 0;
       return bytes(sceneTarget) + bytes(background);
     },
-    destroy() { probe.destroy(); present.destroy(); presentRoot.destroy(); sceneTarget?.destroy(true); background.destroy(true); },
+    destroy() { probe.destroy(); present.clearSource(); present.destroy(); presentRoot.destroy(); sceneTarget?.destroy(true); background.destroy(true); },
   };
 }

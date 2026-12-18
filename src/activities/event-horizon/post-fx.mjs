@@ -222,6 +222,8 @@ export function createPresentPass() {
       u.uSceneClamp[2] = w - .5 / source.pixelWidth; u.uSceneClamp[3] = h - .5 / source.pixelHeight;
       u.uHdr = hdr ? 1 : 0; u.uExposure = exposure;
     },
+    // Unbind before the scene target is destroyed or replaced.
+    clearSource() { shader.resources.uScene = Texture.WHITE.source; shader.resources.uSceneSampler = Texture.WHITE.source.style; },
     update(s) {
       u.uScreen[0] = s.width; u.uScreen[1] = s.height; u.uCenter[0] = s.cx; u.uCenter[1] = s.cy;
       u.uRadius = s.r; u.uTime = s.time; u.uChroma = s.chroma; u.uGrain = s.grain; u.uVignette = s.vignette;

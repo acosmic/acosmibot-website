@@ -50,7 +50,10 @@ export function ladderFor(mode, maxTier = 'ultra') {
     const tier = TIERS[Math.min(TIERS.indexOf(mode), cap)] ?? 'high';
     return PINNED_SCALES.map(scale => ({ tier, scale }));
   }
-  return LADDER.filter(rung => TIERS.indexOf(rung.tier) <= cap);
+  const ladder = LADDER.filter(rung => TIERS.indexOf(rung.tier) <= cap);
+  // A capped ladder (reduced effects, black-frame fallback) starts at full resolution.
+  if (ladder[0] && ladder[0].scale < 1) ladder.unshift({ tier: ladder[0].tier, scale: 1 });
+  return ladder;
 }
 
 // `start`: 'default' (high at full resolution, or the top of a pinned ladder)
