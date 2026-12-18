@@ -40,10 +40,13 @@ export function quad(x0, y0, x1, y1, u0, v0, u1, v1) {
 // up into rings. Doppler beaming makes the approaching (left) side brighter and
 // bluer. Output is premultiplied: emission is additive, the shadow and the
 // optically thick gas occlude what is behind them.
-// Output contract: uHdr = 1 -> linear values that may exceed 1 (a later pass
-// tone maps); uHdr = 0 -> own soft tone curve plus ordered dithering for 8-bit.
+// Output contract (pipeline.mjs): uHdr = 1 -> linear light that may exceed 1;
+// the present pass applies exposure, the tone curve and dither once. uHdr = 0
+// (8-bit scene) -> its own hue-preserving soft curve plus dither, as before.
 // ---------------------------------------------------------------------------
 export const HOLE_EXTENT = .8;
+// Linear brightness of the hole in HDR mode (see the output contract above).
+export const HOLE_HDR_LEVEL = .8;
 const holeFragment = `
 precision highp float;
 varying vec2 vUV;
@@ -52,10 +55,11 @@ uniform float uTime;uniform float uTide;uniform float uIntensity;
 uniform vec3 uHot;uniform vec3 uMid;uniform vec3 uCool;uniform vec3 uRing;uniform vec3 uGlow;
 uniform float uTilt;uniform float uOuter;uniform float uLens;uniform float uRingSharp;
 uniform float uTurb;uniform float uFlow;uniform float uBeam;uniform float uStreaks;
-uniform float uDetail;uniform float uPixel;uniform float uHdr;uniform float uExposure;
+uniform float uDetail;uniform float uPixel;uniform float uHdr;
 const float RS=.35;
 const float RIN=.372;
 const float TAU=6.2831853;
+const float HDR_LEVEL=${HOLE_HDR_LEVEL.toFixed(3)};
 float hash(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
 // Value noise that tiles every period cells in x (the orbital direction).
 float tnoise(vec2 p,float period){
@@ -169,18 +173,19 @@ void main(){
   farDens*=1.-shadow;
   vec3 col=(back+front)*uIntensity*tide;
   float alpha=max(shadow,max(nearDens*.85,farDens*.7));
-  if(uHdr<.5){
+  if(uHdr>.5){
+    // Linear light, calibrated so mid-bright gas lands where the 8-bit curve
+    // below puts it once the present pass's shoulder has rolled it off.
+    col*=HDR_LEVEL;
+  }else{
     // Hue-preserving soft shoulder: bright gas stays amber (or blue, or green)
     // instead of clipping to white; only the hottest cores bleach toward white.
-    col*=uExposure;
     float peak=max(col.r,max(col.g,col.b));
     col*=(1.-exp(-peak*1.25))/max(peak,1e-4);
     col=mix(col,vec3(1.),clamp((peak-1.6)*.18,0.,.35));
     // Ordered (Bayer-like) plus hash dither breaks 8-bit banding in the halo.
     col+=(hash(gl_FragCoord.xy+fract(uTime*7.31)*97.)-.5)/180.;
     col=max(col,0.);
-  }else{
-    col*=uExposure;
   }
   gl_FragColor=vec4(col*uColor.rgb,alpha*uColor.a);
 }`;
@@ -198,7 +203,7 @@ export function createHoleMesh(camera, theme, { ratio = 2, detail = 4 } = {}) {
     uTilt: f32(theme.tilt), uOuter: f32(theme.outer), uLens: f32(lensStrength(theme.tilt)),
     uRingSharp: f32(theme.ringSharpness), uTurb: f32(theme.turbulence), uFlow: f32(theme.flow),
     uBeam: f32(theme.beam), uStreaks: f32(theme.streaks), uDetail: f32(detail),
-    uPixel: f32(1 / (r * ratio)), uHdr: f32(0), uExposure: f32(1),
+    uPixel: f32(1 / (r * ratio)), uHdr: f32(0),
   } } });
   const mesh = new Mesh({ geometry, shader });
   const u = shader.resources.hole.uniforms;
@@ -211,7 +216,8 @@ export function createHoleMesh(camera, theme, { ratio = 2, detail = 4 } = {}) {
       u.uTurb = t.turbulence; u.uFlow = t.flow; u.uBeam = t.beam; u.uStreaks = t.streaks;
     },
     setDetail(octaves) { u.uDetail = octaves; },
-    setOutput({ hdr = false, exposure = 1 } = {}) { u.uHdr = hdr ? 1 : 0; u.uExposure = exposure; },
+    // Exposure belongs to the present pass; only the HDR switch matters here.
+    setOutput({ hdr = false } = {}) { u.uHdr = hdr ? 1 : 0; },
     destroy() { mesh.destroy(); geometry.destroy(); shader.destroy(); } };
 }
 

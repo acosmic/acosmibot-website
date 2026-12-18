@@ -1,22 +1,29 @@
 // How a frame reaches the screen. The renderer (pixi-renderer.mjs) builds the
 // scene graph; this module owns the targets and passes around it:
 //
-//   bg ──(lens filter, refreshed at features.bgHz)──> background cache
-//   scene (cached background sprite, world, ui, overlay)
+//   bg ──(lens filter, refreshed at features.bgHz)──> background cache (8-bit)
+//   hole container ──(bloom: source, threshold, blur chain)──> glow sprite above the hole
+//   scene (cached background sprite, world incl. hole and glow, ui, overlay)
 //     ├─ tiers with post: ──> scene target (half-float when supported)
 //     │                        └─ present pass (grade, tone curve, dither) ──> canvas
 //     └─ low tier:        ──> canvas directly (no intermediate, no filters)
+//
+// Output rule (see pipeline.mjs): with a half-float scene target every shader
+// writes linear light and the present pass alone applies exposure, the tone
+// curve and dither; with an 8-bit target the hole keeps its own curve.
 //
 // Dynamic resolution resizes the canvas backing store and both targets; the
 // browser scales the canvas to its CSS size and the DOM HUD stays native.
 // Presentation only: nothing here reads or writes simulation state.
 import { Container, RenderTexture } from 'pixi.js';
-import { createPresentPass } from './post-fx.mjs';
+import { createHoleBloom, createPresentPass } from './post-fx.mjs';
 import { gpuClass, isSoftwareRenderer } from './quality.mjs';
 
 const MIN_RESOLUTION = .5;     // device pixels per CSS pixel never drop below this
 const ULTRA_MAX_RATIO = 3;     // ultra may render above the usual 2x cap on dense screens
 const WARMUP_SIZE = 64;        // offscreen target used to compile every shader once
+// Linear scene exposure in HDR mode, applied once by the present pass.
+export const HDR_EXPOSURE = 1;
 
 // ---- GPU capabilities ----
 
@@ -141,8 +148,9 @@ export function createRenderPipeline(app, caps, { onBlack = () => {} } = {}) {
   const presentRoot = new Container();
   presentRoot.addChild(present.mesh);
   const probe = createBlackFrameProbe(renderer.gl, caps.webgl2, () => { failed = true; onBlack(); });
+  const bloom = createHoleBloom(renderer);
   let failed = false;
-  let width = 1, height = 1, resolution = 1, hdr = false;
+  let width = 1, height = 1, resolution = 1, hdr = false, post = false;
   let sceneTarget = null;
   // The background cache persists across scene rebuilds; only its size changes.
   const background = RenderTexture.create({ width: 1, height: 1, resolution: 1 });
@@ -161,9 +169,13 @@ export function createRenderPipeline(app, caps, { onBlack = () => {} } = {}) {
     const reference = tier === 'ultra' && !reduced ? Math.max(ratio, Math.min(deviceRatio, ULTRA_MAX_RATIO)) : ratio;
     const nextResolution = Math.max(MIN_RESOLUTION, Math.round(reference * scale * 100) / 100);
     const nextHdr = !failed && caps.hdr && features.post && features.hdr;
-    const resized = w !== width || h !== height || nextResolution !== resolution;
-    const layoutChanged = nextHdr !== hdr;
-    width = w; height = h; resolution = nextResolution; hdr = nextHdr;
+    const sizeChanged = w !== width || h !== height;
+    const resized = sizeChanged || nextResolution !== resolution;
+    // The black-frame probe watches for a pass layout that renders nothing
+    // (seen on iOS). A new resolution keeps the layout, so it does not re-arm
+    // the probe: each probe read is a GPU round trip that can stall a frame.
+    const layoutChanged = nextHdr !== hdr || features.post !== post;
+    width = w; height = h; resolution = nextResolution; hdr = nextHdr; post = features.post;
     if (resized) {
       renderer.resize(width, height, resolution);
       background.resize(width, height, resolution);
@@ -171,8 +183,9 @@ export function createRenderPipeline(app, caps, { onBlack = () => {} } = {}) {
     }
     if (features.post) ensureSceneTarget();
     else if (sceneTarget) { present.clearSource(); sceneTarget.destroy(true); sceneTarget = null; }
-    if (sceneTarget) present.setSource(sceneTarget, { hdr });
-    if ((resized || layoutChanged) && features.post && !failed) probe.arm();
+    if (sceneTarget) present.setSource(sceneTarget, { hdr, exposure: hdr ? HDR_EXPOSURE : 1 });
+    bloom.configure({ enabled: features.post && features.bloom, hdr, scale: features.bloomScale, levels: features.bloomLevels, resolution });
+    if ((sizeChanged || layoutChanged) && features.post && !failed) probe.arm();
     return resolution;
   }
 
@@ -214,15 +227,17 @@ export function createRenderPipeline(app, caps, { onBlack = () => {} } = {}) {
   }
 
   return {
-    present, background, probe, configure, refreshBackground, draw, warmUp,
+    present, background, probe, bloom, configure, refreshBackground, draw, warmUp,
+    // What shaders that draw into the scene should output (pipeline.mjs).
+    get output() { return { hdr, exposure: hdr ? HDR_EXPOSURE : 1 }; },
     invalidateBackground() { backgroundDirty = true; },
     get resolution() { return resolution; },
     get hdr() { return hdr; },
     get failed() { return failed; },
     get textureBytes() {
       const bytes = t => t ? t.source.pixelWidth * t.source.pixelHeight * (t.source.format === 'rgba16float' ? 8 : 4) : 0;
-      return bytes(sceneTarget) + bytes(background);
+      return bytes(sceneTarget) + bytes(background) + bloom.textureBytes;
     },
-    destroy() { probe.destroy(); present.clearSource(); present.destroy(); presentRoot.destroy(); sceneTarget?.destroy(true); background.destroy(true); },
+    destroy() { probe.destroy(); bloom.destroy(); present.clearSource(); present.destroy(); presentRoot.destroy(); sceneTarget?.destroy(true); background.destroy(true); },
   };
 }

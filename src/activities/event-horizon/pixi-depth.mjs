@@ -7,8 +7,10 @@
 //
 // Foreground: a few huge, heavily blurred, near-black rock silhouettes pass slowly in
 // front of the playfield, as if very close to the camera. They are kept faint and favour
-// the screen's top and bottom bands so they never hide a hazard.
-import { CanvasSource, Container, Sprite, Texture } from 'pixi.js';
+// the screen's top and bottom bands so they never hide a hazard, and they fade out over
+// the black hole: a dark slab or its disk-lit rim drawn over the shadow would lift the
+// shadow's clean black to brown (this is what washed out the merged v13 picture).
+import { CanvasSource, Container, Geometry, Mesh, Shader, Sprite, Texture } from 'pixi.js';
 import { shadowShape } from './lit-art.mjs';
 import { seeded } from './vfx-art.mjs';
 
@@ -76,15 +78,55 @@ export function drawForegroundRim(ctx, size, seed) {
   ctx.globalCompositeOperation = 'source-over';
 }
 
+// Debris quad: samples its silhouette and fades with screen distance from the hole.
+const debrisVertex = `
+precision highp float;
+attribute vec2 aPosition;attribute vec2 aUV;
+uniform mat3 uProjectionMatrix;uniform mat3 uWorldTransformMatrix;uniform mat3 uTransformMatrix;
+varying vec2 vUV;varying vec2 vScreen;
+void main(){
+  vUV=aUV;
+  vec3 s=uWorldTransformMatrix*uTransformMatrix*vec3(aPosition,1.);
+  vScreen=s.xy;
+  vec3 p=uProjectionMatrix*s;
+  gl_Position=vec4(p.xy,0.,1.);
+}`;
+const debrisFragment = `
+precision highp float;
+varying vec2 vUV;varying vec2 vScreen;
+uniform sampler2D uTexture;
+uniform vec4 uColor;
+uniform vec3 uHole;   // screen x, y and radius (CSS px)
+void main(){
+  float d=length(vScreen-uHole.xy)/uHole.z;
+  gl_FragColor=texture2D(uTexture,vUV)*smoothstep(HOLE_CLEAR,HOLE_FADE,d)*uColor;
+}`;
+// Inside HOLE_CLEAR hole radii the debris is invisible (the shadow is .35, the disk
+// fades out by .465); it reaches full strength at HOLE_FADE.
+export const HOLE_CLEAR = .5, HOLE_FADE = .78;
+function debrisMesh(geometry, texture) {
+  const shader = Shader.from({ gl: { vertex: debrisVertex,
+    fragment: debrisFragment.replace('HOLE_CLEAR', HOLE_CLEAR.toFixed(3)).replace('HOLE_FADE', HOLE_FADE.toFixed(3)) },
+  resources: { uTexture: texture.source, uTextureSampler: texture.source.style,
+    debris: { uHole: { value: new Float32Array([0, 0, 1]), type: 'vec3<f32>' } } } });
+  const mesh = new Mesh({ geometry, shader });
+  mesh.visible = false;
+  return mesh;
+}
+
 export function createDepthFx({ shadowLayer, foregroundLayer, width, height }) {
   const shadowTexture = bakeShadowTexture();
   const debrisTextures = [0, 1, 2].map(i => canvasTexture(256, 256, ctx => drawForegroundDebris(ctx, 256, i + 1), 1));
   const rimTextures = [0, 1, 2].map(i => canvasTexture(256, 256, ctx => drawForegroundRim(ctx, 256, i + 1), 1));
   const shadows = [];
   const debris = [];
+  const quad = new Geometry({ attributes: {
+    aPosition: { buffer: new Float32Array([-.5, -.5, .5, -.5, .5, .5, -.5, .5]), format: 'float32x2' },
+    aUV: { buffer: new Float32Array([0, 0, 1, 0, 1, 1, 0, 1]), format: 'float32x2' },
+  }, indexBuffer: new Uint16Array([0, 1, 2, 0, 2, 3]) });
   for (let i = 0; i < 5; i++) {
-    const s = new Sprite(debrisTextures[i % 3]); s.anchor.set(.5); s.visible = false;
-    const rim = new Sprite(rimTextures[i % 3]); rim.anchor.set(.5); rim.blendMode = 'add'; rim.visible = false;
+    const s = debrisMesh(quad, debrisTextures[i % 3]);
+    const rim = debrisMesh(quad, rimTextures[i % 3]); rim.blendMode = 'add';
     foregroundLayer.addChild(s, rim);
     const rand = seeded(i * 31 + 5);
     // Alternate top and bottom bands; each pass crosses the screen in 50-90 seconds.
@@ -117,13 +159,19 @@ export function createDepthFx({ shadowLayer, foregroundLayer, width, height }) {
         const w = size * 1.15 * d.scale * 1.5, h = size * 1.15 * d.scale;
         // Keep the rotation small so the stretched silhouette stays a wide slab.
         const toHole = hole ? Math.atan2(hole.cy - y, hole.cx - x) - Math.PI / 2 : 0;
-        for (const sprite of [s, d.rim]) { sprite.position.set(x, y); sprite.width = w; sprite.height = h; sprite.rotation = toHole; }
+        for (const mesh of [s, d.rim]) {
+          mesh.position.set(x, y); mesh.scale.set(w, h); mesh.rotation = toHole;
+          const u = mesh.shader.resources.debris.uniforms.uHole;
+          if (hole) { u[0] = hole.cx; u[1] = hole.cy; u[2] = hole.r; } else u[2] = 1e-3;
+        }
         s.alpha = .5 * darkness;
         d.rim.alpha = .22 * darkness;
       }
     },
     hideForeground() { for (const d of debris) d.s.visible = d.rim.visible = false; },
     destroy() {
+      for (const d of debris) for (const mesh of [d.s, d.rim]) { mesh.shader.destroy(); mesh.destroy(); }
+      quad.destroy();
       shadowTexture.destroy(true);
       for (const t of [...debrisTextures, ...rimTextures]) t.destroy(true);
     },

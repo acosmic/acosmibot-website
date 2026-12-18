@@ -7,6 +7,7 @@ import { DOPPLER_ANGLE } from './juice.mjs';
 import { createHoleMesh } from './pixi-shaders.mjs';
 import { resolveSector, sectorTheme } from './sectors.mjs';
 import { seasonTheme } from './seasonal.mjs';
+import { tierFeatures } from './pipeline.mjs';
 
 const vertex = `
 attribute vec2 aPosition;
@@ -76,7 +77,6 @@ function arcMesh(arcs, camera, width, height, ratio) {
 // Tide feedback (rim and dust) and the lane markings are drawn in every tier.
 const SEASON_IDS=['classic','halloween','thanksgiving','christmas'];
 const seasonOf=palette=>SEASON_IDS.find(id=>seasonTheme(id).hole===palette)??'classic';
-const HOLE_DETAIL={low:1,medium:3,high:4,ultra:4};
 export function createHoleScene({width,height,ratio=2,camera,reduced=false,palette=CLASSIC_HOLE,disk:diskColors,season,sector,theme}){
   const stage=new Container();stage.eventMode='none';
   const textures=[],meshes=[],embers=[],dust=[];
@@ -113,7 +113,7 @@ export function createHoleScene({width,height,ratio=2,camera,reduced=false,palet
       sprite.width=sprite.height=.8+i%2;fallback.addChild(sprite);embers.push(sprite);
     }
   }
-  const disk=createHoleMesh(camera,theme,{ratio,detail:HOLE_DETAIL.high});
+  const disk=createHoleMesh(camera,theme,{ratio,detail:tierFeatures('high').holeDetail});
   stage.addChild(disk.mesh);
   if(!reduced)for(let i=0;i<TIDE_DUST_COUNT;i++){
     const sprite=new Sprite(Texture.WHITE);sprite.anchor.set(.5);sprite.tint=0xffd5a2;
@@ -158,7 +158,7 @@ export function createHoleScene({width,height,ratio=2,camera,reduced=false,palet
     // Sector/season colour script and shape; uniforms only, no rebuild.
     setTheme(next){theme=next;disk.setTheme(next);},
     // Turbulence octaves follow the quality tier (low hides the mesh entirely).
-    setTier(next){if(next===tier)return;tier=next;disk.setDetail(HOLE_DETAIL[next]??HOLE_DETAIL.high);},
+    setTier(next){if(next===tier)return;tier=next;disk.setDetail(tierFeatures(next).holeDetail);},
     // Output contract with the render pipeline: HDR target and exposure.
     setOutput(options){disk.setOutput(options);},
     destroy(){

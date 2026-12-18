@@ -12,10 +12,11 @@
 // a few hundred KB of texture instead of two full-screen baked bitmaps.
 // Reduced effects: the fog is drawn once and never moves.
 import { Container, Geometry, Mesh, RenderTexture, Shader } from 'pixi.js';
+import { TIER_FEATURES, tierFeatures } from './pipeline.mjs';
 
-// Linear downscale of the fog texture per tier (0 = fog off).
-export const FOG_SCALE = Object.freeze({ low: 0, medium: 4, high: 3, ultra: 2 });
-export function fogScale(tier) { return FOG_SCALE[tier] ?? FOG_SCALE.high; }
+// Linear downscale of the fog texture per tier (pipeline.mjs, features.fogScale; 0 = fog off).
+export const FOG_SCALE = Object.freeze(Object.fromEntries(Object.entries(TIER_FEATURES).map(([tier, f]) => [tier, f.fogScale])));
+export function fogScale(tier) { return tierFeatures(tier).fogScale; }
 
 function rect(x0, y0, x1, y1, u0, v0, u1, v1) {
   return new Geometry({ attributes: {
@@ -76,29 +77,35 @@ void main(){
   gl_FragColor=vec4(col,lane);
 }`;
 
+// The fog is part of the cached background, which is an 8-bit texture in every
+// mode, so it always dithers here and never tone maps: its values stay well
+// below 1 and the present pass's tone curve leaves them untouched.
 const displayFragment = `
 precision highp float;
 varying vec2 vUV;
 uniform sampler2D uFog;
-uniform vec4 uColor;uniform float uTime;uniform float uHdr;uniform float uExposure;uniform float uDim;
+uniform vec4 uColor;uniform float uTime;uniform float uDim;
 float hash(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
 void main(){
   vec4 f=texture2D(uFog,vUV);
-  f.rgb*=uExposure*uDim;f.a*=uDim;
-  // Dither at full resolution: the upscaled 8-bit fog would otherwise band.
-  if(uHdr<.5)f.rgb=max(f.rgb+(hash(gl_FragCoord.xy+fract(uTime*3.7)*61.)-.5)/160.,0.);
+  f*=uDim;
+  // Dither at full resolution: the upscaled fog would otherwise band.
+  f.rgb=max(f.rgb+(hash(gl_FragCoord.xy+fract(uTime*3.7)*61.)-.5)/160.,0.);
   gl_FragColor=f*uColor.a;
 }`;
 
+const targetSize = (width, height, scale) => [Math.max(8, Math.ceil(width / scale)), Math.max(8, Math.ceil(height / scale))];
+
 export function createFog({ renderer, width, height, theme, camera, tier = 'high', reduced = false }) {
-  // The texture keeps the resolution of the tier it was built for; a later tier
-  // change only shows, hides or throttles it.
-  const scale = fogScale(tier) || FOG_SCALE.medium;
-  const tw = Math.max(8, Math.ceil(width / scale)), th = Math.max(8, Math.ceil(height / scale));
+  // The fog texture follows the tier's resolution (features.fogScale); a tier
+  // without fog keeps the last texture but hides the view.
+  let features = tierFeatures(tier), scale = features.fogScale || FOG_SCALE.medium;
+  let [tw, th] = targetSize(width, height, scale);
   const target = RenderTexture.create({ width: tw, height: th, resolution: 1 });
   const f32 = value => ({ value, type: 'f32' });
   const vec3 = value => ({ value: new Float32Array(value), type: 'vec3<f32>' });
-  const gasGeometry = rect(0, 0, tw, th, 0, 0, width, height);
+  // The gas quad covers the target; its UVs are screen CSS pixels.
+  const gasGeometry = rect(0, 0, 1, 1, 0, 0, width, height);
   const gasShader = Shader.from({ gl: { vertex, fragment: gasFragment }, resources: { gas: {
     uTime: f32(0), uScreen: { value: new Float32Array([width, height]), type: 'vec2<f32>' },
     uOffset: { value: new Float32Array(2), type: 'vec2<f32>' },
@@ -107,16 +114,17 @@ export function createFog({ renderer, width, height, theme, camera, tier = 'high
     uDensity: f32(theme.fogDensity), uWarp: f32(theme.warp),
   } } });
   const gas = new Mesh({ geometry: gasGeometry, shader: gasShader });
+  gas.scale.set(tw, th);
   const gasStage = new Container();
   gasStage.addChild(gas);
   const displayGeometry = rect(0, 0, width, height, 0, 0, 1, 1);
   const displayShader = Shader.from({ gl: { vertex, fragment: displayFragment }, resources: {
     uFog: target.source, uFogSampler: target.source.style,
-    display: { uTime: f32(0), uHdr: f32(0), uExposure: f32(1), uDim: f32(1) },
+    display: { uTime: f32(0), uDim: f32(1) },
   } });
   const view = new Mesh({ geometry: displayGeometry, shader: displayShader });
   const g = gasShader.resources.gas.uniforms, d = displayShader.resources.display.uniforms;
-  let frame = 0, drawn = false, visible = fogScale(tier) > 0, throttle = tier === 'medium' ? 2 : 1;
+  let frame = 0, drawn = false, visible = features.fogScale > 0;
   // A random start so each flight's sky is a little different.
   const start = Math.random() * 600;
   view.visible = visible;
@@ -130,26 +138,34 @@ export function createFog({ renderer, width, height, theme, camera, tier = 'high
     get visible() { return visible; },
     get textureBytes() { return tw * th * 4; },
     setTier(next) {
-      visible = fogScale(next) > 0; view.visible = visible;
-      throttle = next === 'medium' ? 2 : 1;
+      features = tierFeatures(next);
+      visible = features.fogScale > 0; view.visible = visible;
+      if (visible && features.fogScale !== scale) {
+        scale = features.fogScale;
+        [tw, th] = targetSize(width, height, scale);
+        target.resize(tw, th, 1);
+        gas.scale.set(tw, th);
+        drawn = false;
+      }
     },
     // time in seconds; offset = camera shake/kick in CSS px; dim 0..1 (Darkn1de).
     update(time, { offset, dim = 0 } = {}) {
       if (!visible) return;
       d.uDim = 1 - dim;
-      // Reduced effects: a still sky. The first frames are redrawn because a
-      // render texture's very first pass can run before its uniforms settle.
-      if (reduced) { if (!drawn || frame < 3) { frame++; draw(0); } return; }
+      // Reduced effects: a still sky, drawn once (again after a tier or theme change).
+      if (reduced) { if (!drawn) draw(0); return; }
       d.uTime = time;
       if (offset) { g.uOffset[0] = offset.x; g.uOffset[1] = offset.y; }
-      if (frame++ % throttle === 0 || !drawn) draw(time);
+      if (!drawn || ++frame % features.fogEvery === 0) draw(time);
     },
     setTheme(t) {
       for (const [key, value] of [['uFog0', t.fog[0]], ['uFog1', t.fog[1]], ['uFog2', t.fog[2]], ['uGlow', t.glow]])
         for (let i = 0; i < 3; i++) g[key][i] = value[i];
-      g.uDensity = t.fogDensity; g.uWarp = t.warp; drawn = false; frame = 0;
+      g.uDensity = t.fogDensity; g.uWarp = t.warp; drawn = false;
     },
-    setOutput({ hdr = false, exposure = 1 } = {}) { d.uHdr = hdr ? 1 : 0; d.uExposure = exposure; },
+    // Output contract (see pipeline.mjs): the fog lives in the 8-bit background
+    // cache, so it ignores the scene's HDR mode and always dithers.
+    setOutput() {},
     destroy() {
       view.destroy(); gasStage.destroy({ children: true });
       gasGeometry.destroy(); displayGeometry.destroy(); gasShader.destroy(); displayShader.destroy();

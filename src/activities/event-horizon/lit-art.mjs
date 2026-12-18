@@ -6,37 +6,42 @@
 // far edge so the silhouette always separates from space, and the rocket's engine adds
 // a coloured point light when it passes close by.
 
+import { tierFeatures } from './pipeline.mjs';
+
 const clamp = (n, a, b) => Math.max(a, Math.min(b, n));
 
 // ---- Feature tiers ----
-// One table decides what each quality tier and "reduced effects" can afford. Unknown
-// tier names (for example a future "ultra") fall back to the closest known level.
+// The budgets live in the shared tier table (pipeline.mjs, TIER_FEATURES); this
+// adds the reduced-effects rule on top: no motion-only extras, lighting stays.
+// Unknown tier names fall back to high.
 const ORDER = ['low', 'medium', 'high', 'ultra'];
 export function tierLevel(tier) {
   const i = ORDER.indexOf(tier);
   return i < 0 ? 2 : i;
 }
 export function objectFxSettings(tier = 'high', reduced = false) {
-  const level = tierLevel(tier);
+  const f = tierFeatures(tier);
   return {
     // Normal-mapped, lit hazards. Low keeps the baked sprite art (cheapest path).
-    lit: level >= 1,
+    lit: f.lit,
     // Engine and flare point lights on lit objects.
-    pointLights: level >= 1,
+    pointLights: f.pointLights,
     // Long soft shadows pointing away from the hole.
-    shadows: level >= 1,
-    // Ribbon trail points kept (head to tail); low still gets the ribbon, just shorter.
-    trailSeconds: reduced ? 0 : level >= 3 ? .62 : level >= 1 ? .5 : .32,
+    shadows: f.shadows,
+    // Ribbon trail length in seconds; low still gets the ribbon, just shorter.
+    trailSeconds: reduced ? 0 : f.trailSeconds,
     // Animated glint sweep over shards and pickups; static in reduced effects.
-    glint: !reduced && level >= 1,
+    glint: !reduced && f.glint,
     // Dash afterimages.
-    ghosts: reduced ? 0 : level >= 3 ? 12 : level >= 1 ? 10 : 6,
+    ghosts: reduced ? 0 : f.ghosts,
     // World-space speed streaks at depth and under boost.
-    streaks: reduced ? 0 : level >= 3 ? 36 : level >= 2 ? 26 : level >= 1 ? 14 : 0,
+    streaks: reduced ? 0 : f.streaks,
     // Hull heat shimmer and disk light on the ship.
-    hullLight: level >= 1,
+    hullLight: f.hullLight,
     // Big blurred foreground debris silhouettes.
-    foreground: reduced ? 0 : level >= 3 ? 5 : level >= 2 ? 3 : 0,
+    foreground: reduced ? 0 : f.foreground,
+    // New lit bakes per frame; objects without a bake yet show their sprite art.
+    bakesPerFrame: f.bakesPerFrame,
   };
 }
 

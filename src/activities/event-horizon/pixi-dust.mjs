@@ -11,17 +11,18 @@
 // buffer is sized once for the largest budget; a tier change only changes
 // `instanceCount`.
 import { Geometry, Mesh, Shader } from 'pixi.js';
+import { TIER_FEATURES, tierFeatures } from './pipeline.mjs';
 
-// Specks per quality tier. Unknown tiers (a future one) get the high budget.
-export const DUST_BUDGET = Object.freeze({ low: 0, medium: 4000, high: 16000, ultra: 40000 });
+// Specks per quality tier (pipeline.mjs, features.dust). Unknown tiers get the high budget.
+export const DUST_BUDGET = Object.freeze(Object.fromEntries(Object.entries(TIER_FEATURES).map(([tier, f]) => [tier, f.dust])));
 // The budgets are for a 1280x800 view; smaller screens get proportionally fewer
 // specks (never under 30%) so a phone is not carpeted in dust.
 export function dustBudget(tier, reduced = false, area = 1280 * 800) {
   if (reduced) return 0;
-  const base = DUST_BUDGET[tier] ?? DUST_BUDGET.high;
+  const base = tierFeatures(tier).dust;
   return Math.round(base * Math.min(1, Math.max(.3, area / (1280 * 800))));
 }
-const CAPACITY = DUST_BUDGET.ultra;
+const CAPACITY = Math.max(...Object.values(DUST_BUDGET));
 
 const vertex = `
 precision highp float;
@@ -65,10 +66,10 @@ void main(){
 const fragment = `
 precision highp float;
 varying vec2 vLocal;varying float vAlpha;varying float vHeat;
-uniform vec4 uColor;uniform vec3 uDust;uniform vec3 uHot;uniform float uDim;uniform float uExposure;
+uniform vec4 uColor;uniform vec3 uDust;uniform vec3 uHot;uniform float uDim;
 void main(){
   float d=length(vLocal);
-  float a=vAlpha*(1.-smoothstep(.25,1.,d))*uDim*uExposure;
+  float a=vAlpha*(1.-smoothstep(.25,1.,d))*uDim;
   vec3 c=mix(uDust,uHot,vHeat);
   gl_FragColor=vec4(c*a,a)*uColor.a;
 }`;
@@ -104,7 +105,7 @@ export function createDust({ camera, theme, width = 1280, height = 800, tier = '
     uSize: f32(Math.min(1.6, Math.max(.9, camera.r / 300))),
     uDust: { value: new Float32Array(theme.dust), type: 'vec3<f32>' },
     uHot: { value: new Float32Array(theme.disk[0]), type: 'vec3<f32>' },
-    uDim: f32(1), uExposure: f32(1),
+    uDim: f32(1),
   } } });
   const mesh = new Mesh({ geometry, shader });
   mesh.blendMode = 'add';
@@ -131,7 +132,9 @@ export function createDust({ camera, theme, width = 1280, height = 800, tier = '
       u.uDust[0] = t.dust[0]; u.uDust[1] = t.dust[1]; u.uDust[2] = t.dust[2];
       u.uHot[0] = t.disk[0][0]; u.uHot[1] = t.disk[0][1]; u.uHot[2] = t.disk[0][2];
     },
-    setOutput({ exposure = 1 } = {}) { u.uExposure = exposure; },
+    // Output contract (pipeline.mjs): faint additive light, never above 1;
+    // exposure and the tone curve belong to the present pass.
+    setOutput() {},
     destroy() { mesh.destroy(); geometry.destroy(); shader.destroy(); },
   };
 }

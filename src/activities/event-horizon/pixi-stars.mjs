@@ -11,14 +11,16 @@
 // A tier change only changes `instanceCount` (bright stars and galaxies are
 // stored first so they survive every budget).
 import { Geometry, Mesh, Shader } from 'pixi.js';
+import { TIER_FEATURES, tierFeatures } from './pipeline.mjs';
 
-export const STAR_BUDGET = Object.freeze({ low: 0, medium: 700, high: 1500, ultra: 2600 });
+// Dim stars per tier (pipeline.mjs, features.stars).
+export const STAR_BUDGET = Object.freeze(Object.fromEntries(Object.entries(TIER_FEATURES).map(([tier, f]) => [tier, f.stars])));
 export const BRIGHT_STARS = 14, GALAXIES = 3;
 export function starBudget(tier) {
-  const dim = STAR_BUDGET[tier] ?? STAR_BUDGET.high;
+  const dim = tierFeatures(tier).stars;
   return dim ? dim + BRIGHT_STARS + GALAXIES : 0;
 }
-const CAPACITY = STAR_BUDGET.ultra + BRIGHT_STARS + GALAXIES;
+const CAPACITY = Math.max(...Object.values(STAR_BUDGET)) + BRIGHT_STARS + GALAXIES;
 
 // aStar: x, y (0..1 of the screen), size (CSS px), kind + random (kind 0 dim, 1 bright, 2 galaxy).
 // aLook: depth (0 far .. 1 near), twinkle phase, colour pick, rotation.
@@ -53,7 +55,7 @@ void main(){
 const fragment = `
 precision highp float;
 varying vec2 vLocal;varying vec3 vColor;varying float vKind;
-uniform vec4 uColor;uniform float uDim;uniform float uExposure;
+uniform vec4 uColor;uniform float uDim;
 void main(){
   float d=length(vLocal);
   float a;
@@ -70,7 +72,7 @@ void main(){
     float arms=.5+.5*sin(2.*ang-log(r+.02)*5.);
     a=(exp(-r*r*60.)*1.2+exp(-r*4.5)*(.25+.55*arms*arms))*(1.-smoothstep(.75,1.,r))*.7;
   }
-  a*=(1.-smoothstep(.8,1.,d))*uDim*uExposure;
+  a*=(1.-smoothstep(.8,1.,d))*uDim;
   gl_FragColor=vec4(vColor*a,0.)*uColor.a;
 }`;
 
@@ -104,7 +106,7 @@ export function createStars({ width, height, theme, tier = 'high', reduced = fal
     uScreen: { value: new Float32Array([width, height]), type: 'vec2<f32>' },
     uTime: f32(0), uOffset: { value: new Float32Array(2), type: 'vec2<f32>' }, uMotion: f32(reduced ? 0 : 1),
     uStar0: vec3(theme.stars[0]), uStar1: vec3(theme.stars[1]), uStar2: vec3(theme.stars[2]),
-    uDim: f32(1), uExposure: f32(1),
+    uDim: f32(1),
   } } });
   const mesh = new Mesh({ geometry, shader });
   mesh.blendMode = 'add';
@@ -128,7 +130,9 @@ export function createStars({ width, height, theme, tier = 'high', reduced = fal
       for (const [key, value] of [['uStar0', t.stars[0]], ['uStar1', t.stars[1]], ['uStar2', t.stars[2]]])
         for (let i = 0; i < 3; i++) u[key][i] = value[i];
     },
-    setOutput({ exposure = 1 } = {}) { u.uExposure = exposure; },
+    // Output contract (pipeline.mjs): faint additive light, never above 1;
+    // exposure and the tone curve belong to the present pass.
+    setOutput() {},
     destroy() { mesh.destroy(); geometry.destroy(); shader.destroy(); },
   };
 }
