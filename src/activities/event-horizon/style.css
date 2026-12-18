@@ -485,6 +485,8 @@ h1 span{filter:none}
      and corner brackets on the two square corners (instrument, not web card).
    - Motion: one-shots are Web Animations from hud-fx.mjs/course-hud.mjs (transform and
      opacity only). CSS loops run only on the full tier and only while a state is live.
+   - Edge lights run a couple of passes when a state turns live, then rest: during flight
+     every running animation restyles its element on each frame.
    - No CSS transitions on values written every frame (heat, charge, fills, depth): each
      write would start a new main-thread transition. Those values step directly.
    - Tiers: #game[data-hud-fx] = full | lite | static. Reduced effects (#game.reduced-fx)
@@ -541,7 +543,7 @@ h1 span{filter:none}
 .score-block[data-record=true] #best{color:var(--gold-ink);font-weight:700;letter-spacing:.16em}
 .score-block[data-record=true] #best::before{content:"★ ";letter-spacing:0}
 .score-block[data-record=true]{--edge-speed:2.6s}
-#game[data-hud-fx=full] .score-block[data-record=true]::after{animation:edge-run 2.6s linear infinite}
+#game[data-hud-fx=full] .score-block[data-record=true]::after{animation:edge-run 2.6s linear 3}
 
 /* Run time. */
 .run-clock{grid-area:clock;display:grid;align-content:center;gap:1px;min-width:92px;padding:6px 12px 7px}
@@ -564,7 +566,7 @@ h1 span{filter:none}
 .combo-block[data-tier=mythic]{--combo:#fff6d6;--combo-a:#7ff1ff;--combo-b:#ffd76a;--edge-light:#fff6d6;--edge-speed:1.4s}
 .combo-block:is([data-tier=hot],[data-tier=blaze],[data-tier=nova],[data-tier=mythic]){border-color:color-mix(in srgb,var(--combo-a) 60%,transparent)}
 .combo-block:is([data-tier=hot],[data-tier=blaze],[data-tier=nova],[data-tier=mythic]) #combo-count{text-shadow:0 0 14px color-mix(in srgb,var(--combo-a) 60%,transparent),0 2px 8px #000a}
-#game[data-hud-fx=full] .combo-block:is([data-tier=hot],[data-tier=blaze],[data-tier=nova],[data-tier=mythic])::after{animation:edge-run var(--edge-speed) linear infinite}
+#game[data-hud-fx=full] .combo-block:is([data-tier=hot],[data-tier=blaze],[data-tier=nova],[data-tier=mythic])::after{animation:edge-run var(--edge-speed) linear 2}
 .combo-block[data-urgent=true]{--combo-a:#ff5a4a;--combo-b:#ff9a7a}
 @keyframes tremble{0%{transform:translate(0,0)}25%{transform:translate(.8px,-.4px)}50%{transform:translate(-.7px,.5px)}75%{transform:translate(.5px,.6px)}100%{transform:translate(0,0)}}
 #game:not([data-hud-fx=static]) .combo-block[data-urgent=true] .combo-timer{animation:tremble .16s linear infinite}
@@ -582,7 +584,7 @@ h1 span{filter:none}
 #zone{justify-self:end;text-align:right;font-size:10px;font-weight:700;letter-spacing:.16em;text-transform:uppercase;color:var(--hud-accent);white-space:nowrap}
 .telemetry[data-tier=hot]{--edge-light:#ffb08a;--edge-speed:2.8s}
 .telemetry[data-tier=blaze]{--edge-light:#ffc6a6;--edge-speed:1.7s}
-#game[data-hud-fx=full] .telemetry:is([data-tier=hot],[data-tier=blaze])::after{animation:edge-run var(--edge-speed) linear infinite}
+#game[data-hud-fx=full] .telemetry:is([data-tier=hot],[data-tier=blaze])::after{animation:edge-run var(--edge-speed) linear 2}
 .telemetry[data-heat=critical]{--edge:#ff5a4acc;--bracket:#ff8a6a;border-color:#ff5a4acc}
 .heat-gauge{grid-column:1/-1;position:relative;display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:8px;margin-top:4px}
 .heat-label{min-width:4.4em;font-size:10px;font-weight:700;letter-spacing:.16em;color:var(--hud-dim)}
@@ -625,7 +627,7 @@ h1 span{filter:none}
 .course-format[data-state=off]{color:var(--hud-dim)}
 .course-format[data-state=urgent]{--edge:#ff6a52;--bracket:#ffb3a0;--edge-light:#ffd0c0;--edge-speed:1s;color:#ffd0c0}
 .course-format[data-state=urgent] .format-icon{color:#ff8a6a}
-#game[data-hud-fx=full] .course-format:is([data-state=lit],[data-state=urgent])::after{animation:edge-run var(--edge-speed,2.4s) linear infinite}
+#game[data-hud-fx=full] .course-format:is([data-state=lit],[data-state=urgent])::after{animation:edge-run var(--edge-speed,2.4s) linear 2}
 .course-format[data-final=true]{background:linear-gradient(180deg,#ff5a4a33,transparent 60%),color-mix(in srgb,#2a0a0a 88%,transparent)}
 .course-chips{display:flex;flex-wrap:wrap;justify-content:center;gap:5px}
 .course-chip{display:inline-flex;align-items:center;gap:6px;padding:4px 9px 4px 7px;font-size:11px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;color:var(--ink);--corner:2px 8px 2px 8px}
@@ -724,12 +726,11 @@ h1 span{filter:none}
 .charge-flow::after{content:"";position:absolute;right:0;top:0;bottom:0;width:14px;background:linear-gradient(90deg,transparent,#fff)}
 .charge-flow::before{content:"";position:absolute;inset:0 -24px 0 0;background:repeating-linear-gradient(115deg,transparent 0 8px,#ffffff38 8px 12px)}
 @keyframes flow{from{transform:translateX(-24px)}to{transform:translateX(0)}}
-#game[data-hud-fx=full] #dash[data-state=charging] .charge-flow::before{animation:flow .6s linear infinite}
 #dash[data-state=ready],#dash[data-state=pulse]{--edge:#d9c8ff;color:#fff;background:linear-gradient(180deg,#a57bff4d,transparent 70%),color-mix(in srgb,#140a2a 90%,transparent);box-shadow:inset 0 0 18px #a57bff4d,0 0 0 1px #c3a6ff,0 0 22px #a57bff66}
 #dash[data-state=ready] #charge,#dash[data-state=pulse] #charge{color:#fff}
 #dash[data-state=pulse]{--edge:#8afff5;--bracket:#bffff9;--edge-light:#dffffb;background:linear-gradient(180deg,#5ff0e04d,transparent 70%),color-mix(in srgb,#062226 90%,transparent);box-shadow:inset 0 0 18px #5ff0e04d,0 0 0 1px #8afff5,0 0 22px #5ff0e066}
 #dash[data-state=active]{--edge:#9ff3ff;color:#e6fdff;box-shadow:inset 0 0 22px #7ff1ff55,0 0 18px #7ff1ff55}
-#game[data-hud-fx=full] #dash:is([data-state=ready],[data-state=pulse])::after{animation:edge-run 1.6s linear infinite}
+#game[data-hud-fx=full] #dash:is([data-state=ready],[data-state=pulse])::after{animation:edge-run 1.6s linear 2}
 .dash-ignite{position:absolute;left:50%;top:50%;width:120px;height:120px;margin:-60px 0 0 -60px;border-radius:50%;pointer-events:none;opacity:0;border:2px solid #efe6ff;box-shadow:0 0 24px #b48cff,inset 0 0 18px #b48cff}
 .dash-sweep{position:absolute;left:50%;top:50%;width:220px;height:220px;margin:-110px 0 0 -110px;pointer-events:none;opacity:0;background:conic-gradient(from 0deg,#bff6ff88,transparent 28%)}
 #dash:active:not(:disabled){transform:translateY(2px) scale(.97)}
@@ -863,8 +864,7 @@ h1 span{filter:none}
   .dash-ring-track{stroke:#5a487766}
   .dash-ring-fill{stroke:url(#dash-gradient);stroke-linecap:round;stroke-dasharray:194.78;stroke-dashoffset:calc(194.78 - 194.78 * var(--charge,0) / 100);filter:drop-shadow(0 0 3px #b188ff)}
   .dash-ring-flow{stroke:#efe6ff;stroke-width:2!important;stroke-dasharray:3 9;opacity:0;transform-origin:36px 36px}
-  #game[data-hud-fx=full] #dash[data-state=charging] .dash-ring-flow{opacity:calc(var(--charge,0) / 160);animation:ring-flow 1.8s linear infinite}
-  @keyframes ring-flow{to{transform:rotate(360deg)}}
+  #game[data-hud-fx=full] #dash[data-state=charging] .dash-ring-flow{opacity:calc(var(--charge,0) / 160)}
   #dash .dash-label{margin-top:-8px;font-size:10.5px;font-weight:700;letter-spacing:.08em;line-height:1.15;text-align:center;color:#f1eaff;width:60px}
   #dash #charge{position:absolute;z-index:1;top:84px;width:max-content;font-size:11px;font-weight:700;line-height:1;letter-spacing:.06em;text-shadow:0 1px 4px #05030b}
   #dash[data-state=charging] .dash-label{color:#cdbdf0}

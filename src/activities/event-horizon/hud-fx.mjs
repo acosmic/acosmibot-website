@@ -93,7 +93,7 @@ export function showToast(node, text, { seconds = 1.6, tone = '', animate = true
   ], { duration: 380, easing: 'cubic-bezier(.2,.8,.2,1)' });
   const rule = node.ownerDocument?.getElementById?.('toast-rule');
   if (rule) play(rule, [{ transform: 'scaleX(0)', opacity: 1 }, { transform: 'scaleX(1)', opacity: 1, offset: .5 }, { transform: 'scaleX(1)', opacity: 0 }],
-    { duration: Math.min(1400, seconds * 1000), easing: 'ease-out' });
+    { duration: Math.min(700, seconds * 1000), easing: 'ease-out' });
 }
 
 // Toast tones for the v13 course events (game.mjs passes its own for the rest).
@@ -114,9 +114,14 @@ export function createFlightHud({ root, doc = document, reduced = () => false })
   const combo = q('#combo-block'), comboCount = q('#combo-count'), comboBonusText = q('#combo-bonus'), comboFill = q('#combo-timer-fill');
   const comboBurst = q('.combo-burst'), comboGhost = q('.combo-ghost'), shards = [...root.querySelectorAll('.combo-shards i')];
   const dash = q('#dash'), dashIgnite = q('.dash-ignite'), dashSweep = q('.dash-sweep');
+  // Per-frame custom properties go on the few elements that read them, not on a parent:
+  // an inherited property set on a parent restyles its whole subtree on every change.
+  const heatReaders = ['.heat-fill', '.heat-glow'].map(q).filter(Boolean);
+  const chargeReaders = ['.charge-flow', '.dash-ring-fill', '.dash-ring-flow'].map(q).filter(Boolean);
+  const chargeFlow = q('.charge-flow'), ringFlow = q('.dash-ring-flow');
   const theme = (sector, season) => applyHudTheme(root, sector, season);
   const format = new Intl.NumberFormat();
-  let prev = null, cells = [], text = '', srAt = 0, fx = 'full';
+  let prev = null, cells = [], text = '', srAt = 0, fx = 'full', flowAt = 0;
   const allowed = () => !reduced() && fx !== 'static';
 
   function buildCells(next) {
@@ -149,7 +154,7 @@ export function createFlightHud({ root, doc = document, reduced = () => false })
       gain.textContent = `+${format.format(Math.round(gained))}`;
       setData(gain, 'tone', gained >= BIG_FLARE ? 'gold' : 'cyan');
       play(gain, [{ opacity: 0, transform: 'translateY(6px) scale(.9)' }, { opacity: 1, transform: 'translateY(-2px) scale(1.04)', offset: .18 },
-        { opacity: 1, transform: 'translateY(-8px)', offset: .7 }, { opacity: 0, transform: 'translateY(-16px)' }], { duration: 1300, easing: 'ease-out' });
+        { opacity: 1, transform: 'translateY(-8px)', offset: .7 }, { opacity: 0, transform: 'translateY(-16px)' }], { duration: 950, easing: 'ease-out' });
       setData(flare, 'tone', gained >= BIG_FLARE ? 'gold' : 'cyan');
       play(flare, [{ opacity: .95, transform: 'scaleX(.4)' }, { opacity: 0, transform: 'scaleX(1.25)' }], { duration: 700, easing: 'cubic-bezier(.2,.8,.2,1)' });
       play(scoreBlock, [{ transform: 'scale(1.035)' }, { transform: 'scale(1)' }], { duration: 320, easing: 'cubic-bezier(.2,1.6,.4,1)' });
@@ -183,7 +188,7 @@ export function createFlightHud({ root, doc = document, reduced = () => false })
   function updateHeat(run, ctx, first) {
     const pct = Math.round(Math.min(100, Math.max(0, run.heat / (run.rules?.heatMax ?? 100) * 100)));
     if (first || pct !== prev.heat) {
-      setVar(gauge, '--heat', String(pct));
+      for (const node of heatReaders) setVar(node, '--heat', String(pct));
       setText(heatPct, `${pct}%`);
       if (heatMeter.value !== pct) heatMeter.value = pct;
       setText(heatMeter, `${pct}%`);
@@ -242,7 +247,14 @@ export function createFlightHud({ root, doc = document, reduced = () => false })
 
   function updateDash(run, ctx, first) {
     const charge = ctx.pulseReady ? 100 : Math.floor(Math.min(100, Math.max(0, run.energy)));
-    if (first || charge !== prev.charge) setVar(dash, '--charge', String(charge));
+    if (first || charge !== prev.charge) for (const node of chargeReaders) setVar(node, '--charge', String(charge));
+    // Energy flows through the charge fill when it rises (a short pass, not a constant loop).
+    const now = performance.now();
+    if (!first && charge > prev.charge && charge < 100 && now - flowAt > 650 && allowed()) {
+      flowAt = now;
+      play(chargeFlow, [{ transform: 'translateX(-24px)' }, { transform: 'translateX(0)' }], { duration: 600, pseudoElement: '::before' });
+      play(ringFlow, [{ transform: 'rotate(0deg)', opacity: .9 }, { transform: 'rotate(90deg)', opacity: 0 }], { duration: 600, easing: 'ease-out' });
+    }
     const state = dashState(run, ctx.dashReady, ctx.pulseReady);
     if (first || state !== prev.dash) {
       dash.dataset.state = state;
