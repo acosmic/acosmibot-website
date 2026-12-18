@@ -5,7 +5,9 @@ import {createDarkScene} from './pixi-darkn1de.mjs';
 import {resonanceReady} from './sim.mjs';
 import { debrisOpacity, tideStrength } from './tide-fx.mjs';
 import {createHeatMesh} from './pixi-heat.mjs';
-import {riderArt} from './rocket-art.mjs';
+import {riderArt,RIDERS} from './rocket-art.mjs';
+import {createCapeMesh} from './pixi-cape.mjs';
+import {capeWind,createCapeMotion} from './cape-fx.mjs';
 import { Application, CanvasSource, Container, Graphics, ImageSource, Rectangle, Sprite, Texture } from 'pixi.js';
 import { createHoleScene } from './pixi-hole.mjs';
 import { createAtmosphere } from './pixi-atmosphere.mjs';
@@ -65,7 +67,7 @@ export async function createFlightRenderer(canvas,{onLost=()=>{},onRestored=()=>
   // background art that moves too fast for the cache (seasonal drifters).
   let bgView,bgLive;
   let config,scene,hole,holeGlow,bg,world,ui,overlay,background,nebulaFar,nebulaNear,comet,starSprites=[],objectPool=[],particlePool=[];
-  let dark,darkBack,darkFront,darkUi,darkView=null,phaseGraphics,phaseLabels,godRays,beamGlow,storm,ship,shipTurn,rocketSprite,rocketFallback,heat,ready,shield,warning,you,flame,engineGlow,border,combo,speedLines,flash;
+  let dark,darkBack,darkFront,darkUi,darkView=null,phaseGraphics,phaseLabels,godRays,beamGlow,storm,ship,shipTurn,rocketSprite,rocketFallback,heat,cape=null,capeOn=false,ready,shield,warning,you,flame,engineGlow,border,combo,speedLines,flash;
   let tex={},rocketTexture=null,theme='classic',palette=seasonTheme('classic'),rider=riderArt(palette.rider),ambient=[];
   const pose={},lensed={};
   let textures=[],objectTextures=new Map(),labels=new Map(),sourceImages=new WeakMap();
@@ -74,6 +76,8 @@ export async function createFlightRenderer(canvas,{onLost=()=>{},onRestored=()=>
   let boostLevel=0,prevMode='intro',diveStart=-10,nextComet=12,cometStart=-10,cometPath=null;
   let objectFx=null,victoryGlow=null,victoryRings=[],uploads=[],lowArt=null,lowAhead=false,nebulaWanted=false;
   const victoryClock=createVictoryClock();
+  // The cape's wind (cape-fx.mjs): eased state that survives scene rebuilds.
+  const capeMotion=createCapeMotion();
   let atmosphere=null;
   let course=null;
   const makeTexture=(buffer,resolution=1)=>{
@@ -99,6 +103,8 @@ export async function createFlightRenderer(canvas,{onLost=()=>{},onRestored=()=>
     heat?.destroy();heat=null;flame?.destroy();flame=null;dark?.destroy();dark=null;
     atmosphere?.destroy();atmosphere=null;
     objectFx?.destroy();objectFx=null;
+    // After objectFx: the hull light draws through the cape's geometry, which the cape owns.
+    cape?.destroy();cape=null;capeOn=false;
     pipe.bloom.detach();
     course?.destroy();course=null;
     // context:true: Pixi 8's Graphics.destroy(options) frees its own context only when called
@@ -153,7 +159,7 @@ export async function createFlightRenderer(canvas,{onLost=()=>{},onRestored=()=>
   function resize(next){
     if(destroyed||next.width<1||next.height<1)return;
     // The season is part of the baked scene: switching it rebuilds the artwork once.
-    theme=next.season??theme;palette=seasonTheme(theme);rider=riderArt(palette.rider);config={...next,season:theme};if(lost)return;
+    theme=next.season??theme;palette=seasonTheme(theme);config={...next,season:theme};if(lost)return;
     clearScene();
     const {width,height,ratio,camera,reduced,backdrop,stars}=config;
     const screenArea=new Rectangle(0,0,width,height);
@@ -217,6 +223,9 @@ export async function createFlightRenderer(canvas,{onLost=()=>{},onRestored=()=>
     flame=createFlameMesh();shipTurn.addChild(flame.mesh);flame.mesh.position.set(nozzleX*size,nozzleY*size);flame.mesh.rotation=FLAME_ANGLE;
     rocketFallback=new Graphics().poly([size*.4,0,-size*.3,-size*.2,-size*.2,size*.2],true).fill(0x75efff);shipTurn.addChild(rocketFallback);
     rocketSprite=sprite(Texture.EMPTY,shipTurn);rocketSprite.anchor.set(.5);
+    // The rider as a mesh whose cape moves (pixi-cape.mjs); the sprite stands in where the
+    // cape stays still (low tier, software renderers, reduced effects).
+    cape=createCapeMesh((rider.cape?rider:RIDERS.rocket).cape);shipTurn.addChildAt(cape.mesh,shipTurn.getChildIndex(rocketSprite)+1);cape.mesh.visible=false;
     heat=createHeatMesh(rider.nose);shipTurn.addChild(heat.mesh);
     // Particles sit behind the ship: a burst at the pilot never hides it.
     scene.particles=new Container();world.addChildAt(scene.particles,world.getChildIndex(ship));
@@ -232,7 +241,7 @@ export async function createFlightRenderer(canvas,{onLost=()=>{},onRestored=()=>
     speedLines=sprite(bake(width,height,c=>drawSpeedLines(c,width,height),.5).texture,overlay);speedLines.anchor.set(.5);speedLines.position.set(width/2,height/2);speedLines.blendMode='add';speedLines.visible=false;
     flash=sprite(Texture.WHITE,overlay);flash.width=width;flash.height=height;flash.blendMode='add';flash.visible=false;
     border=new Graphics().rect(3,3,width-6,height-6).stroke({color:0xff7556,width:6});overlay.addChild(border);
-    objectFx=createObjectFx({scene,world,objects:scene.objects,ui,ship,shipTurn,rocketSprite,config,theme,palette});
+    objectFx=createObjectFx({scene,world,objects:scene.objects,ui,ship,shipTurn,rocketSprite:cape.mesh,hullGeometry:cape.geometry,config,theme,palette});
     course=createCourseLayer({scene,world,ui,overlay,objects:scene.objects,holeGlow,hole,atmosphere,ship,config,theme,palette,bake,text,tex,retire,font:FONT});
     applyTier();
     if(!pipe.failed&&scene.tier!=='low')pipe.probe.arm();
@@ -387,7 +396,7 @@ export async function createFlightRenderer(canvas,{onLost=()=>{},onRestored=()=>
     }
     for(let i=particles.length;i<particlePool.length;i++)particlePool[i].visible=false;
   }
-  function render({run,mode,watching,boost,flying,t,dt,frameMs=16.7,phase,particles,comboUntil,comboText,comboTitle='CLOSE CALL',rocket,darkImages,juice,death,season='classic'}){
+  function render({run,mode,watching,boost,flying,t,dt,frameMs=16.7,phase,particles,comboUntil,comboText,comboTitle='CLOSE CALL',rocket,rider:art=null,hitstop=false,darkImages,juice,death,season='classic'}){
     if(season!==theme&&config&&!lost&&!destroyed)resize({...config,season});
     if(lost||destroyed||!scene)return;frame++;
     const {camera:g,width,height,reduced}=config;
@@ -407,6 +416,7 @@ export async function createFlightRenderer(canvas,{onLost=()=>{},onRestored=()=>
       boss:bossArt,card:!!card,glitch:showDark&&darkView.captionGlitch,caption:showDark?bossCaption(run):['',''],eyes:showDark?darkView.voidEyes:null});
     drawBackground(t,dt,offset,reduced,kinds,showDark?darkView.starDim:0);
     const x=g.cx,size=rocketSize(g.r);let y=g.cy-drawRadius(run,mode)*g.r;
+    useRider(art??riderArt(palette.rider),size);
     // Camera: lobby wide shot, dive into orbit on launch, punch toward the ship.
     const dive=reduced?0:1-easeOutCubic((t-diveStart)/DIVE_SECONDS);
     const intro=mode==='intro'&&!reduced?.92+.012*Math.sin(t*.25):1;
@@ -461,6 +471,13 @@ export async function createFlightRenderer(canvas,{onLost=()=>{},onRestored=()=>
     engineGlow.visible=flame.mesh.visible;engineGlow.width=engineGlow.height=size*(.45+.55*boostLevel)*flicker;engineGlow.alpha=.1+.28*boostLevel;
     rocketFallback.visible=!(rocket.complete&&rocket.naturalWidth);
     if(rocket.complete&&rocket.naturalWidth){let texture=sourceImages.get(rocket);if(!texture){texture=new Texture({source:new ImageSource({resource:rocket})});textures.push(texture);sourceImages.set(rocket,texture);}rocketTexture=texture;rocketSprite.texture=texture;rocketSprite.width=rocketSprite.height=size;}
+    // The cape moves in the wind (cape-fx.mjs) from medium up; low tier, software renderers
+    // and reduced effects keep the still sprite (no per-frame work at all).
+    const flutter=!!rocketTexture&&!rocketFallback.visible&&!!rider.cape&&scene.tier!=='low'&&!caps.software&&!reduced;
+    const wind=flutter?capeWind({mode,flying,boost:boostLevel,velocity:run.velocity,multiplier:run.multiplier,tide:tideStrength(run,reduced),phase:run.phase>0,dying:spaghetti?deathProgress:0,victory}):null;
+    if(flutter&&!capeOn)capeMotion.reset(wind);
+    capeOn=flutter;rocketSprite.visible=!flutter;cape.mesh.visible=flutter;
+    if(flutter){cape.setTexture(rocketTexture);cape.mesh.scale.set(size);capeMotion.step(dt,wind,ship.rotation+shipTurn.rotation,hitstop);cape.update(capeMotion.state);}
     heat.update(size,visualHeat(run.heat,run.multiplier),run.time,reduced);
     objectFx.frame({x,y,size,rotation:shipTurn.rotation,worldRotation:ship.rotation,nozzle:rider.nozzle,flying:flying||victory,boost:boost||victory,run,dt,texture:rocketTexture,visible:ship.visible&&!spaghetti,mode});
     course.update({...arguments[0],x,y,size,tier:scene.tier,warningText:warning.children[1],textLayout});
@@ -500,12 +517,20 @@ export async function createFlightRenderer(canvas,{onLost=()=>{},onRestored=()=>
     for(const [key,entry] of objectTextures)if(entry.used!==frame){objectTextures.delete(key);retire(entry.texture);}
     for(const [key,entry] of labels)if(frame-entry.used>600){labels.delete(key);retire(entry.texture);}
   }
+  // The rider art drawn this frame (rocket-art.mjs: the season's ride for the flight's ship).
+  // Its anchors move the flame, engine glow, heat bow and cape; nothing is rebuilt.
+  function useRider(art,size){
+    if(art===rider)return;
+    rider=art;const [nx,ny]=rider.nozzle;
+    engineGlow.position.set(nx*size,ny*size);flame.mesh.position.set(nx*size,ny*size);
+    heat.setNose(rider.nose);cape.setCape((rider.cape?rider:RIDERS.rocket).cape);
+  }
   function retire(texture){const index=textures.indexOf(texture);if(index>=0)textures.splice(index,1);texture.destroy(true);}
   const contextLost=e=>{e.preventDefault();lost=true;onLost();};
   const contextRestored=()=>{if(destroyed)return;lost=false;pipe.probe.reset();if(config)resize(config);onRestored();};
   canvas.addEventListener('webglcontextlost',contextLost);canvas.addEventListener('webglcontextrestored',contextRestored);
   return {app,resize,render,setQuality,caps,pipe,applyTier,
     // Internals for local visual QA (the dev hook); nothing in the game reads them.
-    debug:()=>({scene,bg,world,ui,overlay,holeGlow,hole,atmosphere,objectFx,config}),
+    debug:()=>({scene,bg,world,ui,overlay,holeGlow,hole,atmosphere,objectFx,config,cape,capeMotion:capeMotion.state,rider,capeOn}),
     resetTransient(time=0){boostLevel=0;cometPath=null;nextComet=time+12;if(comet)comet.visible=false;},get tier(){return scene?.tier??tier;},stats(){return {tier:scene?.tier??tier,textures:textures.length,objects:objectPool.length,particles:particlePool.length,stageChildren:app.stage.children.length,textureBytes:textures.reduce((sum,t)=>sum+t.source.pixelWidth*t.source.pixelHeight*4,0)+(hole?.textureBytes??0),targetBytes:pipe.textureBytes,scale,resolution:pipe.resolution,hdr:pipe.hdr,probeReads:pipe.probe.reads,warmupMs:scene?.warmupMs};},get lost(){return lost;},destroy(){if(destroyed)return;destroyed=true;canvas.removeEventListener('webglcontextlost',contextLost);canvas.removeEventListener('webglcontextrestored',contextRestored);clearScene();lens.filter.destroy();pipe.destroy();app.destroy({removeView:false,releaseGlobalResources:true});}};
 }

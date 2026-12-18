@@ -16,7 +16,9 @@ import { hazardAura } from './seasonal.mjs';
 
 const clamp = (n, a, b) => Math.max(a, Math.min(b, n));
 
-export function createObjectFx({ scene, world, objects, ui, ship, shipTurn, rocketSprite, config, theme, palette }) {
+// hullGeometry: the rider's mesh (pixi-cape.mjs), so the hull light follows the moving cape;
+// without it the hull light draws on a plain quad.
+export function createObjectFx({ scene, world, objects, ui, ship, shipTurn, rocketSprite, config, theme, palette, hullGeometry = null }) {
   const { ratio, camera: g, width, height } = config;
   const quad = createUnitQuad();
   const rig = lightRig(theme, palette.disk);
@@ -41,7 +43,7 @@ export function createObjectFx({ scene, world, objects, ui, ship, shipTurn, rock
   let settings = objectFxSettings('high', config.reduced);
   const motion = createMotionFx({ trailLayer, ghostLayer, streakLayer, streakTexture, settings });
   const depth = createDepthFx({ shadowLayer, foregroundLayer, width, height });
-  const hull = createHullLight(quad);
+  const hull = createHullLight(hullGeometry ?? quad);
   shipTurn.addChildAt(hull.mesh, shipTurn.getChildIndex(rocketSprite) + 1);
 
   // Lit bakes are cached by object identity and dropped a few seconds after last use.
