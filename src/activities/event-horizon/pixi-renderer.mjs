@@ -19,6 +19,7 @@ import { TIERS, tierFeatures, updatePipeline } from './pipeline.mjs';
 import { createFlameMesh } from './pixi-shaders.mjs';
 import { drawChevron, drawCone, drawGalaxy, drawGlow, drawNebula, drawReticle, drawRim, drawRing, drawSpark, drawSpeedLines, drawStar, seeded } from './vfx-art.mjs';
 import { easeInCubic, easeOutCubic, popScale, shakeOffset } from './juice.mjs';
+import { createWarmupSet } from './pixi-warmup.mjs';
 import { createObjectFx } from './pixi-object-fx.mjs';
 const palettes={inversion:[70,10,22],breachstorm:[62,8,30],orbit:[9,25,48],asteroids:[85,40,20],convoy:[49,40,74],tide:[12,65,65],pulsar:[30,24,61]};
 const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
@@ -196,7 +197,7 @@ export async function createFlightRenderer(canvas,{onLost=()=>{},onRestored=()=>
     objectFx=createObjectFx({scene,world,objects:scene.objects,ui,ship,shipTurn,rocketSprite,config,theme,palette});
     applyTier();
     if(!pipe.failed&&scene.tier!=='low')pipe.probe.arm();
-    scene.warmupMs=pipe.warmUp(scene);
+    {const extras=createWarmupSet(config.camera);scene.warmupMs=pipe.warmUp(scene,[bg,extras.root]);extras.destroy();}
   }
   // Tiers with fog do not need the two full-screen nebula bakes (about 14 MB each
   // at 1280x800); tiers without it (low) show them. Baked on first need, freed when fog returns.

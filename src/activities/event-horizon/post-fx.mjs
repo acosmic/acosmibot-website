@@ -327,6 +327,8 @@ void main(){
 
 // Bloom look per output mode. HDR thresholds linear light (the disk runs to
 // about 3); 8-bit thresholds the hole's own tone-mapped colours, like the old filter.
+// Half-size of the hole shader's quad in hole radii (pixi-shaders.mjs, HOLE_EXTENT).
+const HOLE_QUAD = .8;
 export const BLOOM_LOOK = Object.freeze({
   hdr: Object.freeze({ threshold: .7, knee: .35, strength: .55 }),
   sdr: Object.freeze({ threshold: .55, knee: .15, strength: .55 }),
@@ -446,8 +448,18 @@ export function createHoleBloom(renderer) {
       return [source, ...levels, ...ups].reduce((sum, t) => sum + bytes(t), 0);
     },
     get enabled() { return enabled; },
+    // Compile the three pass programs whatever the tier, so a later switch to a
+    // tier with bloom does not stall. `target` is any small render texture.
+    warmUp(target) {
+      run(extract, Texture.WHITE, target);
+      run(down, Texture.WHITE, target);
+      run(up, Texture.WHITE, target, Texture.WHITE);
+      for (const pass of passes) {
+        const r = pass.shader.resources;
+        r.uInput = Texture.WHITE.source; r.uInputSampler = Texture.WHITE.source.style;
+      }
+    },
     destroy() { release(); for (const pass of passes) pass.destroy(); display = null; },
   };
 }
-// Half-size of the hole shader's quad in hole radii (pixi-shaders.mjs, HOLE_EXTENT).
-const HOLE_QUAD = .8;
+

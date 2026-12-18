@@ -209,20 +209,27 @@ export function createRenderPipeline(app, caps, { onBlack = () => {} } = {}) {
   // Compile every shader the scene can use while the lobby is showing, so
   // the first flight does not stall on lazy compilation. Everything hidden is
   // shown for one draw into a tiny offscreen target, then hidden again.
-  function warmUp(root) {
+  // Compile every program before play: the scene (hidden nodes revealed), the
+  // present pass, the bloom passes and `extras`: other trees to draw once, such
+  // as the background with its lens filter and pixi-warmup.mjs's throwaway set.
+  // Returns the time taken in milliseconds.
+  function warmUp(root, extras = []) {
     const revealed = [];
     (function reveal(node) {
       if (!node.visible) { node.visible = true; revealed.push(node); }
       for (const child of node.children) reveal(child);
     })(root);
     const target = RenderTexture.create({ width: WARMUP_SIZE, height: WARMUP_SIZE, resolution: 1, format: sceneFormat() });
+    const small = RenderTexture.create({ width: WARMUP_SIZE, height: WARMUP_SIZE, resolution: 1 });
     const started = performance.now();
     try {
       renderer.render({ container: root, target, clear: true });
+      for (const tree of extras) renderer.render({ container: tree, target, clear: true });
       if (sceneTarget) renderer.render({ container: presentRoot, target, clear: true });
+      bloom.warmUp(small);
     } catch { /* a failed warm-up only means compiling later */ }
     for (const node of revealed) node.visible = false;
-    target.destroy(true);
+    target.destroy(true); small.destroy(true);
     return performance.now() - started;
   }
 

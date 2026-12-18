@@ -103,6 +103,14 @@ export function createObjectFx({ scene, world, objects, ui, ship, shipTurn, rock
     return item.litFx;
   }
 
+  // The first bake of a session is several times slower than later ones (cold
+  // JIT, first canvas draw of the art). Pay that once here, while the lobby is
+  // showing, with a throwaway bake that nothing displays.
+  if (settings.lit && isLitType('rock', theme)) {
+    bakeLitTexture(24, ratio, 8, ctx => drawObjectArt(ctx, { type: 'rock', shape: 0 }, 8, true, theme, { lit: true }),
+      { relief: materialOf('rock').relief }).destroy(true);
+  }
+
   return {
     get settings() { return settings; },
     begin({ t: time, tier, run }) {
