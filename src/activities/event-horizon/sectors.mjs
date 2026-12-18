@@ -56,21 +56,21 @@ const SHAPES = [
 //   mix        per-kind chance per slot: [prominence, hotspot, ripple, flare]
 const WEATHER = [
   // Amber Classic: balanced.
-  { pace: 1.0, sway: .10, roll: .05, breath: .60, gust: .35, storm: 1.0, punch: .82, band2: .45, band2Roll: .14, mix: [.5, .45, .45, .35] },
+  { pace: 1.0, sway: .10, roll: .05, breath: .60, gust: .35, storm: 1.0, punch: .82, band2: .45, band2Roll: .2, mix: [.5, .45, .45, .35] },
   // Blue Quasar: stormy, fast gusts, hotspots and ripples.
-  { pace: 1.35, sway: .12, roll: .045, breath: .80, gust: .55, storm: 1.4, punch: .95, band2: .55, band2Roll: .18, mix: [.35, .6, .6, .45] },
+  { pace: 1.35, sway: .12, roll: .045, breath: .80, gust: .55, storm: 1.4, punch: .95, band2: .55, band2Roll: .24, mix: [.35, .6, .6, .45] },
   // Red Giant: slow and heavy, rare but tall prominences.
-  { pace: .70, sway: .07, roll: .04, breath: .50, gust: .25, storm: .75, punch: 1.0, band2: .30, band2Roll: .10, mix: [.75, .3, .3, .4] },
+  { pace: .70, sway: .07, roll: .04, breath: .50, gust: .25, storm: .75, punch: 1.0, band2: .30, band2Roll: .16, mix: [.75, .3, .3, .4] },
   // Emerald Nebula: gentle, a second band often.
-  { pace: .85, sway: .10, roll: .05, breath: .70, gust: .35, storm: .9, punch: .75, band2: .65, band2Roll: .16, mix: [.45, .45, .4, .35] },
+  { pace: .85, sway: .10, roll: .05, breath: .70, gust: .35, storm: .9, punch: .75, band2: .65, band2Roll: .22, mix: [.45, .45, .4, .35] },
   // Violet Magnetar: stormy, ring ripples, strong precession.
-  { pace: 1.25, sway: .14, roll: .07, breath: .70, gust: .50, storm: 1.3, punch: .9, band2: .45, band2Roll: .20, mix: [.45, .4, .7, .4] },
+  { pace: 1.25, sway: .14, roll: .07, breath: .70, gust: .50, storm: 1.3, punch: .9, band2: .45, band2Roll: .28, mix: [.45, .4, .7, .4] },
   // White Gold: calm and regal, slow brightenings.
-  { pace: .80, sway: .08, roll: .04, breath: .55, gust: .30, storm: .85, punch: .8, band2: .35, band2Roll: .12, mix: [.35, .4, .35, .6] },
+  { pace: .80, sway: .08, roll: .04, breath: .55, gust: .30, storm: .85, punch: .8, band2: .35, band2Roll: .18, mix: [.35, .4, .35, .6] },
   // Deep Teal: the calmest place in the galaxy.
-  { pace: .60, sway: .06, roll: .03, breath: .45, gust: .22, storm: .6, punch: .65, band2: .30, band2Roll: .10, mix: [.4, .4, .35, .3] },
+  { pace: .60, sway: .06, roll: .03, breath: .45, gust: .22, storm: .6, punch: .65, band2: .30, band2Roll: .15, mix: [.4, .4, .35, .3] },
   // Crimson and Ice: the most tilted, hotspots.
-  { pace: 1.10, sway: .16, roll: .08, breath: .65, gust: .45, storm: 1.1, punch: .9, band2: .50, band2Roll: .22, mix: [.4, .6, .45, .35] },
+  { pace: 1.10, sway: .16, roll: .08, breath: .65, gust: .45, storm: 1.1, punch: .9, band2: .50, band2Roll: .3, mix: [.4, .6, .45, .35] },
 ].map(w => Object.freeze({ ...w, mix: Object.freeze(w.mix) }));
 
 // Classic palettes. disk = [hot inner gas, mid disk, cool outer edge].

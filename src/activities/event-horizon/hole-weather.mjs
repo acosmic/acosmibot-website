@@ -35,7 +35,7 @@ export const QUIET_Y = -.05;
 export const RIM_RADIUS = SHADOW_RADIUS * 1.012;
 // Every event stays at least this far inside the sector's disk edge, which itself
 // is inside the first lane.
-export const EVENT_MARGIN = .012;
+export const EVENT_MARGIN = .008;
 
 // ---- seeded hashing --------------------------------------------------------
 function hash(seed, channel, slot) {
@@ -61,22 +61,40 @@ function drift(t, seed, channel, period) {
 // ---- geometry limits (pure, tested) ----------------------------------------
 // Room between the rim and the sector's disk edge for anything that rises.
 const roomOf = outer => outer - RIM_RADIUS - EVENT_MARGIN;
-export const PROMINENCE_THICK = [.004, .0085];
-export const PROMINENCE_GLOW = 2.4; // glow sigma in core widths
+export const PROMINENCE_THICK = [.0045, .0075];
+export const PROMINENCE_GLOW = 2; // glow sigma in core widths (glow peak .3 of the core)
+// 1% of peak: core at 2.15 widths, glow (.3 * exp(-(d / 2w)^2)) at 3.7 widths.
+export const PROMINENCE_REACH = 3.7;
 export function prominenceHeight(outer, intensity) {
-  const thick = lerp(PROMINENCE_THICK[0], PROMINENCE_THICK[1], clamp(intensity, 0, 1));
-  return clamp(.024 + .05 * clamp(intensity, 0, 1), 0, roomOf(outer) - 2.2 * thick * PROMINENCE_GLOW);
+  const thick = prominenceThickness(intensity);
+  return clamp(.03 + .04 * clamp(intensity, 0, 1), 0, roomOf(outer) - PROMINENCE_REACH * thick);
 }
 export function prominenceThickness(intensity) { return lerp(PROMINENCE_THICK[0], PROMINENCE_THICK[1], clamp(intensity, 0, 1)); }
-export const SPOT_SIGMA = .011;
+export const SPOT_SIGMA = .015;
+// The hotspot also gets a soft screen-space glow at its (projected, lensed) image.
+export const SPOT_GLOW = .017;
 export function hotspotRadius(outer, u) {
-  return lerp(DISK_INNER + .014, Math.min(.42, outer - EVENT_MARGIN - 2.2 * SPOT_SIGMA), clamp(u, 0, 1));
+  return lerp(DISK_INNER + .012, Math.min(.41, outer - EVENT_MARGIN - 2.2 * SPOT_SIGMA), clamp(u, 0, 1));
 }
-export const BAND2_WIDTH = [.011, .019];
+// Screen position (hole units, y up) of a point at disk radius R, azimuth th
+// (0 right, +pi/2 far side), for a tilt, lens strength and roll: the shader's
+// mapping inverted. The far side is lensed up over the shadow.
+export function diskToScreen(R, th, tilt, lens, roll, out = { x: 0, y: 0 }) {
+  const bx = R * Math.cos(th), by = R * Math.sin(th) * tilt;
+  let x = bx, y = by;
+  if (by > 0) {
+    const b = Math.hypot(bx, by), yh = by / b, rho = (b + Math.sqrt(b * b + 4 * b * lens * yh)) / 2;
+    x = bx / b * rho; y = by / b * rho;
+  }
+  const c = Math.cos(roll), s = Math.sin(roll);
+  out.x = c * x - s * y; out.y = s * x + c * y;
+  return out;
+}
+export const BAND2_WIDTH = [.012, .019];
 export function band2Radius(outer, u, width) {
-  return lerp(DISK_INNER + .016, Math.min(.425, outer - EVENT_MARGIN - 2.2 * width), clamp(u, 0, 1));
+  return lerp(DISK_INNER + .012, Math.min(.405, outer - EVENT_MARGIN - 2.2 * width), clamp(u, 0, 1));
 }
-export const RIPPLE_GLOW = { radius: SHADOW_RADIUS * 1.03, sigma: .016 };
+export const RIPPLE_GLOW = { radius: SHADOW_RADIUS * 1.055, sigma: .02 };
 // Furthest screen radius (hole units) any light of an event kind can reach,
 // for a sector theme and an intensity in 0..1 (emission below 1% of its peak).
 export function eventReach(kind, theme, intensity = 1) {
@@ -84,17 +102,45 @@ export function eventReach(kind, theme, intensity = 1) {
   switch (kind) {
     case 'prominence': {
       const thick = prominenceThickness(intensity);
-      return RIM_RADIUS + prominenceHeight(outer, intensity) + 2.2 * thick * PROMINENCE_GLOW;
+      return RIM_RADIUS + prominenceHeight(outer, intensity) + PROMINENCE_REACH * thick;
     }
     // In-plane radius; the near side projects inward and the lensed far side is
     // compressed (sectors.mjs lensedArcRadius < R), so the screen radius is smaller.
-    case 'hotspot': return hotspotRadius(outer, 1) + 2.2 * SPOT_SIGMA;
+    // The disk image is cut at `outer` by the shader's lane fade (the lensed far side
+    // can land further out than R); the screen glow is bounded by its own image.
+    case 'hotspot': {
+      let far = 0;
+      const R = hotspotRadius(outer, 1) + 2.2 * SPOT_SIGMA, w = theme.weather;
+      for (const tilt of [theme.tilt * (1 - .3 * w.sway), theme.tilt * (1 + w.sway)])
+        for (let k = 0; k <= 360; k++) { const p = diskToScreen(hotspotRadius(outer, 1), k / 360 * TAU, tilt, lensStrength(tilt), 0); far = Math.max(far, Math.hypot(p.x, p.y)); }
+      // Glow: capped in holeWeather to outer - EVENT_MARGIN - 2.2 * SPOT_GLOW, plus its own reach.
+      return Math.max(Math.min(R, Math.max(far, R), outer), outer - EVENT_MARGIN);
+    }
     case 'band2': return band2Radius(outer, 1, BAND2_WIDTH[1]) + 2.2 * BAND2_WIDTH[1];
     case 'ripple': return RIPPLE_GLOW.radius + 2.2 * RIPPLE_GLOW.sigma;
     // A flare brightens the existing disk light, which already ends at `outer`.
     case 'flare': return Math.min(outer, LANE_INNER);
     default: return 0;
   }
+}
+
+// ---- white hole -------------------------------------------------------------
+// On white-hole courses the hole reads as the opposite of a black hole: a pale,
+// luminous core and pale blue-white gas streaming outward, faintly tinted by the
+// sector so it still belongs to the place. Pure; cached per theme.
+const paleCache = new WeakMap();
+const mixc = (a, b, k) => a.map((v, i) => Math.round((v + (b[i] - v) * k) * 1000) / 1000);
+export function whitePalette(theme) {
+  let pale = paleCache.get(theme);
+  if (!pale) {
+    pale = Object.freeze({
+      disk: Object.freeze([[1, 1, 1], mixc(theme.disk[1], [.78, .88, 1], .72), mixc(theme.disk[2], [.42, .56, .95], .65)].map(Object.freeze)),
+      ring: Object.freeze([.95, .98, 1]),
+      glow: Object.freeze(mixc(theme.glow, [.70, .84, 1], .7)),
+    });
+    paleCache.set(theme, pale);
+  }
+  return pale;
 }
 
 // ---- schedules ------------------------------------------------------------
@@ -139,7 +185,7 @@ export function createWeather() {
     // Events. prominence: angle, half separation, height, amplitude / thickness, drain, phase, detail
     prom: [0, .04, 0, 0], promb: [.006, 0, 0, 0],
     // hotspot: disk radius, disk angle, amplitude, tail length
-    spot: [.4, 0, 0, .04],
+    spot: [.4, 0, 0, .04], spotGlow: [0, 0, .017, 0],
     // ripple: origin angle, front angle, amplitude, width
     ripple: [0, 0, 0, .3],
     flare: 0,
@@ -149,6 +195,7 @@ export function createWeather() {
   };
 }
 
+const spotAt = { x: 0, y: 0 };
 const scratch = { on: false, s: 0, t0: 0, dur: 0, intensity: 0, u: 0, v: 0 };
 
 // tw: weather time (s). w: theme.weather. Options:
@@ -157,9 +204,10 @@ const scratch = { on: false, s: 0, t0: 0, dur: 0, intensity: 0, u: 0, v: 0 };
 //   fx         tier level: 0 band motion only, 1 events (cheaper), 2 full
 //   depth      0..1 how deep the pilot is diving (smoothed by the caller)
 //   pulse      {t0, intensity} a gameplay pulse in weather time, or null
-//   forced     {kind, t0, intensity, hold} dev override, or null
+//   forced     {kind, t0, intensity, hold, repeat} (or a list of them) dev override, or null
 //   band2      'auto' | 'on' | 'off' (dev)
-export function holeWeather(tw, theme, { seed = 1, reduced = false, fx = 2, depth = 0, pulse = null, forced = null, band2: band2Mode = 'auto' } = {}, out = createWeather()) {
+//   white      white-hole course: eruptions stream outward instead of falling back
+export function holeWeather(tw, theme, { seed = 1, reduced = false, fx = 2, depth = 0, pulse = null, forced = null, band2: band2Mode = 'auto', white = false } = {}, out = createWeather()) {
   const w = theme.weather, base = theme.tilt;
   const calm = reduced ? .55 : 1, pace = w.pace;
   const t = tw * pace;
@@ -179,7 +227,7 @@ export function holeWeather(tw, theme, { seed = 1, reduced = false, fx = 2, dept
   out.gust[1] = w.gust * calm * (.6 + .4 * drift(t, seed, 6, 41));
   out.gust[2] = tw * .021 * pace;
   out.squash = tiltF;
-  if (fx <= 0) { out.band2[3] = 0; out.prom[3] = out.spot[2] = out.ripple[2] = out.flare = 0; return out; }
+  if (fx <= 0) { out.band2[3] = 0; out.prom[3] = out.spot[2] = out.spotGlow[3] = out.ripple[2] = out.flare = 0; return out; }
 
   // Second band: forms, lives a while and dissolves, not on a beat.
   const b = BAND2, slot = b.slot / Math.sqrt(pace), i = Math.floor(tw / slot);
@@ -195,10 +243,11 @@ export function holeWeather(tw, theme, { seed = 1, reduced = false, fx = 2, dept
   }
   if (env > 0) {
     const width = lerp(BAND2_WIDTH[0], BAND2_WIDTH[1], r(5));
-    out.band2[0] = clamp(base + .1 + .16 * r(3), .34, .58);
+    // More open than the main band, so it crosses the shadow lower, at its own angle.
+    out.band2[0] = clamp(base + .18 + .2 * r(3), .42, .66);
     out.band2[1] = (r(4) * 2 - 1) * w.band2Roll + .04 * calm * drift(t, seed, 22, 29);
     out.band2[2] = band2Radius(theme.outer, r(6), width);
-    out.band2[3] = (.3 + .25 * r(7)) * env * (reduced ? .6 : 1);
+    out.band2[3] = (.5 + .35 * r(7)) * env * (reduced ? .6 : 1);
     out.band2b[0] = width;
     // Dissolve threshold: the band condenses out of clumps and breaks back into them.
     out.band2b[1] = reduced ? -1 : 1.15 * (1 - env) - .12;
@@ -207,13 +256,14 @@ export function holeWeather(tw, theme, { seed = 1, reduced = false, fx = 2, dept
   } else out.band2[3] = 0;
 
   // B. Events.
-  out.prom[3] = out.spot[2] = out.ripple[2] = out.flare = 0;
+  out.prom[3] = out.spot[2] = out.spotGlow[3] = out.ripple[2] = out.flare = 0;
   const boost = 1 + .3 * clamp(depth, 0, 1);
   for (const kind of EVENT_KINDS) {
     if (reduced && kind !== 'flare') continue;
     let e = slotEvent(kind, tw, w, seed, scratch);
-    if (forced && forced.kind === kind) {
-      const c = CHANNELS[kind], dur = (c.dur[0] + c.dur[1]) / 2;
+    const f = forced ? (Array.isArray(forced) ? forced.find(x => x.kind === kind) : forced.kind === kind ? forced : null) : null;
+    if (f) {
+      const forced = f, c = CHANNELS[kind], dur = (c.dur[0] + c.dur[1]) / 2;
       let s = forced.hold != null ? forced.hold : (tw - forced.t0) / dur;
       if (forced.hold == null && forced.repeat) s = ((s % 1) + 1) % 1;
       if (s >= 0 && s < 1) { e = { on: true, s, t0: forced.t0, dur, intensity: forced.intensity ?? 1, u: forced.u ?? hash(seed, 99, Math.floor(forced.t0)), v: forced.v ?? .5 }; }
@@ -223,30 +273,38 @@ export function holeWeather(tw, theme, { seed = 1, reduced = false, fx = 2, dept
     out.active.push({ kind, s, intensity: I });
     if (kind === 'prominence') {
       // Anchored on the rim, never on the top (the title sits inside there).
-      out.prom[0] = -Math.PI / 2 + (e.u * 2 - 1) * 2.1;
-      out.prom[1] = .028 + .03 * e.v;
+      // Lower rim only: clear of the bright disk limbs and the lensed arc on top.
+      out.prom[0] = -Math.PI / 2 + (e.u * 2 - 1) * 1.15;
+      out.prom[1] = .034 + .034 * e.v;
       const hMax = prominenceHeight(theme.outer, I);
-      const rise = s < .42 ? 1 - Math.pow(1 - s / .42, 2.2) : 1 - .8 * Math.pow((s - .42) / .58, 1.6);
+      // A black hole's loop rises and falls back; a white hole's keeps lifting and fades out.
+      const rise = white ? 1 - Math.pow(1 - s, 1.7) : s < .42 ? 1 - Math.pow(1 - s / .42, 2.2) : 1 - .8 * Math.pow((s - .42) / .58, 1.6);
       out.prom[2] = hMax * rise;
-      out.prom[3] = (1.1 + 1.3 * I) * smooth(0, .1, s) * (1 - smooth(.72, 1, s));
+      out.prom[3] = (1.4 + 2.2 * I) * smooth(0, .1, s) * (1 - smooth(white ? .5 : .72, 1, s));
       out.promb[0] = prominenceThickness(I);
-      out.promb[1] = smooth(.4, 1, s);
+      out.promb[1] = white ? 0 : smooth(.4, 1, s);
       out.promb[2] = tw * .5;
       out.promb[3] = fx >= 2 ? 1 : 0;
     } else if (kind === 'hotspot') {
-      out.spot[0] = hotspotRadius(theme.outer, e.v);
+      // White hole: the clump spirals outward as it orbits (bounded by the same edge).
+      out.spot[0] = white ? hotspotRadius(theme.outer, lerp(0, Math.max(e.v, .5), s)) : hotspotRadius(theme.outer, e.v);
       // Orbits with the gas (the shader's rigid spin, a little faster inside).
       out.spot[1] = e.u * TAU - .34 * theme.flow * (tw - e.t0);
-      out.spot[2] = (1.4 + 2 * I) * smooth(0, .14, s) * (1 - smooth(.55, 1, s));
-      out.spot[3] = .025 + .07 * s;
+      out.spot[2] = (1.6 + 2.6 * I) * smooth(0, .14, s) * (1 - smooth(.55, 1, s));
+      out.spot[3] = .03 + .09 * s;
+      const at = diskToScreen(out.spot[0], out.spot[1], out.tilt, out.lens, out.roll, spotAt);
+      // Keep the glow itself inside the disk edge (the lensed image can land further out).
+      const far = Math.hypot(at.x, at.y), cap = theme.outer - EVENT_MARGIN - 2.2 * SPOT_GLOW;
+      if (far > cap) { at.x *= cap / far; at.y *= cap / far; }
+      out.spotGlow[0] = at.x; out.spotGlow[1] = at.y; out.spotGlow[2] = SPOT_GLOW; out.spotGlow[3] = out.spot[2] * .3;
     } else if (kind === 'ripple') {
       out.ripple[0] = e.u * TAU;
       out.ripple[1] = Math.PI * (1 - Math.pow(1 - s, 1.8));
-      out.ripple[2] = (.8 + 1.4 * I) * smooth(0, .07, s) * Math.pow(1 - s, 1.2);
+      out.ripple[2] = (1 + 1.6 * I) * smooth(0, .07, s) * Math.pow(1 - s, 1.2);
       out.ripple[3] = .2 + .45 * s;
     } else if (kind === 'flare') {
       const env2 = reduced ? Math.pow(Math.sin(Math.PI * s), 2) : smooth(0, .16, s) * Math.exp(-Math.max(0, s - .16) * 2.6) * (1 - smooth(.8, 1, s));
-      out.flare = Math.max(out.flare, (reduced ? .22 : .55) * I * env2);
+      out.flare = Math.max(out.flare, (reduced ? .25 : .9) * I * env2);
     }
   }
   // Gameplay pulse (a combo milestone): a ripple around the ring and a soft

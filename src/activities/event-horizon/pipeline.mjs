@@ -34,6 +34,9 @@ export const TIERS = Object.freeze(['low', 'medium', 'high', 'ultra']);
 //   fogEvery     redraw the fog every Nth frame
 //   stars        dim deep-field stars (the bright ones and galaxies come with them)
 //   dust         GPU dust specks at 1280x800 (fewer on smaller screens)
+//   holeFx       hole weather (hole-weather.mjs): 0 = band motion only, as uniforms on
+//                the low-tier arcs (no extra pass or draw call); 1 = second band and
+//                eruptions with cheaper detail; 2 = full detail. All in the one hole shader.
 // Objects and motion
 //   lit          normal-mapped lit hazards (otherwise the baked sprite art)
 //   pointLights  engine and plasma-flare lights on lit objects
@@ -52,6 +55,7 @@ export const TIERS = Object.freeze(['low', 'medium', 'high', 'ultra']);
 const LOW = Object.freeze({
   post: false, hdr: false, lens: false, bgHz: 10, bgEvery: 4, bloom: false, bloomScale: 0, bloomLevels: 0,
   disk: false, holeDetail: 1, fogScale: 0, fogEvery: 0, stars: 0, dust: 0,
+  holeFx: 0,
   lit: false, pointLights: false, shadows: false, hullLight: false, foreground: 0, streaks: 0, ghosts: 6,
   trailSeconds: .32, glint: false, bakesPerFrame: 0, entityShaders: false, particles: .5, extras: false,
 });
@@ -60,16 +64,19 @@ export const TIER_FEATURES = Object.freeze({
   medium: Object.freeze({ ...LOW,
     post: true, hdr: true, lens: true, bgHz: 30, bgEvery: 1,
     disk: true, holeDetail: 3, fogScale: 4, fogEvery: 2, stars: 700, dust: 4000,
+    holeFx: 1,
     lit: true, pointLights: true, shadows: true, hullLight: true, streaks: 14, ghosts: 10,
     trailSeconds: .5, glint: true, bakesPerFrame: 2, entityShaders: true, particles: .75 }),
   high: Object.freeze({ ...LOW,
     post: true, hdr: true, lens: true, bgHz: 30, bgEvery: 1, bloom: true, bloomScale: .5, bloomLevels: 3,
     disk: true, holeDetail: 4, fogScale: 3, fogEvery: 1, stars: 1500, dust: 16000,
+    holeFx: 2,
     lit: true, pointLights: true, shadows: true, hullLight: true, foreground: 3, streaks: 26, ghosts: 10,
     trailSeconds: .5, glint: true, bakesPerFrame: 3, entityShaders: true, particles: 1 }),
   ultra: Object.freeze({ ...LOW,
     post: true, hdr: true, lens: true, bgHz: 60, bgEvery: 1, bloom: true, bloomScale: .5, bloomLevels: 4,
     disk: true, holeDetail: 4, fogScale: 2, fogEvery: 1, stars: 2600, dust: 40000,
+    holeFx: 2,
     lit: true, pointLights: true, shadows: true, hullLight: true, foreground: 5, streaks: 36, ghosts: 12,
     trailSeconds: .62, glint: true, bakesPerFrame: 4, entityShaders: true, particles: 1.5, extras: true }),
 });
