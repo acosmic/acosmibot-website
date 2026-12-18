@@ -237,15 +237,15 @@ export async function createFlightRenderer(canvas,{onLost=()=>{},onRestored=()=>
     applyTier();
     if(!pipe.failed&&scene.tier!=='low')pipe.probe.arm();
   }
-  // Tiers with fog do not need the two full-screen nebula bakes (about 14 MB each
-  // at 1280x800); tiers without it (low) show them. Baked on first need, freed when fog returns.
   // Low tier draws the hole from its original artwork and shows two baked nebula sprites
   // instead of the fog. Building them at once costs about 130 ms on an M2 (far longer on a
   // weak CPU), so prepareLow spreads the work, one piece per frame: the hole artwork (built,
   // uploaded, its shader compiled; the cinematic hole stays until then), then the sky, a few
   // gradients per frame, uploaded, shown when ready (about a second). It runs at low, and at
   // medium when the controller may step down to low, so that step only swaps layers.
-  // The sky is freed above medium. Software renderers start at low and build it at once.
+  // The sky (about 14 MB per layer at 1280x800) is freed above medium. Software renderers
+  // start at low and build it at once while the scene is built (and never draw the cinematic
+  // hole meanwhile: on them it costs hundreds of ms a frame).
   const LOW_STEPS_PER_FRAME=3;
   function bakeLowSky(steps){
     if(!lowArt.far){
@@ -262,7 +262,8 @@ export async function createFlightRenderer(canvas,{onLost=()=>{},onRestored=()=>
     return lowArt.baked;
   }
   function prepareLow(steps=1){
-    lowArt??={far:null,near:null,steps:null,baked:false,queued:false,hole:null,warmed:false,ready:false};
+    // The first call only starts: the frame of a tier change already carries the change.
+    if(!lowArt){lowArt={far:null,near:null,steps:null,baked:false,queued:false,hole:null,warmed:false,ready:false};if(steps<Infinity)return;}
     if(!lowArt.hole){lowArt.hole=hole.prepareFallback(steps);if(lowArt.hole)uploads.push(...lowArt.hole.textures);if(steps<Infinity)return;}
     if(!lowArt.warmed){
       if(uploads.length&&steps<Infinity)return;
@@ -280,7 +281,7 @@ export async function createFlightRenderer(canvas,{onLost=()=>{},onRestored=()=>
   function setNebula(on){
     nebulaWanted=on;
     if(!scene)return;
-    if(on&&caps.software&&!lowArt?.ready)prepareLow(Infinity);
+    if(on&&caps.software&&!scene.warmed&&!lowArt?.ready)prepareLow(Infinity);
     const ready=on&&!!lowArt?.ready;
     nebulaFar.texture=ready?lowArt.far:Texture.EMPTY;nebulaNear.texture=ready?lowArt.near:Texture.EMPTY;
     nebulaFar.visible=nebulaNear.visible=ready;
@@ -419,9 +420,9 @@ export async function createFlightRenderer(canvas,{onLost=()=>{},onRestored=()=>
     hole.render(t-(showDark?darkView.holeTime:0),run);holeGlow.alpha=1-(showDark?darkView.holeDim:0);
     atmosphere?.update(t,{run,tier:scene.tier,offset,starDim:showDark?darkView.starDim:0,holeDim:showDark?darkView.holeDim:0,holeTime:t-(showDark?darkView.holeTime:0)});
     dark.ensure(darkImages);
-    // Darkn1de's pose art (4 MB each) is uploaded ahead of his first appearance, one per
-    // frame from the lobby on; uploaded on first draw it cost a 67-250 ms frame mid-flight.
     if((scene.tier==='low'||scene.tier==='medium'&&lowAhead)&&!lowArt?.ready)prepareLow();
+    // Darkn1de's pose art (4 MB each) and the low-tier art are uploaded ahead, one texture per
+    // frame from the lobby on; uploaded on first draw a pose cost a 67-250 ms frame mid-flight.
     if(uploads.length)app.renderer.texture.initSource(uploads.shift().source);
     dark.update({view:darkView,run,g,t,reduced,tier:scene.tier,show:showDark,shipX:x,shipY:y,labelGlitch:showDark&&darkView.captionGlitch,textLayout});
     objectFx.begin({t,tier:scene.tier,run});

@@ -13,24 +13,35 @@
 // Seed 609 (ship 1, mirrored course) survives 300 s with it and meets every phase kind,
 // a gate offer, all four power-ups, Darkn1de, the Breachstorm and his defeat.
 //
-// Start Vite and Chrome first (see tmp/eh13/tools/README.md), then for example:
+// Start Vite (port 5227 by default), then let the harness launch a headless Chrome with a
+// fresh profile (--launch; ANGLE/Skia shader caches persist in a reused profile and hide
+// first-use stalls), or attach to one already running (--cdp only). For example:
+//   node dev/eh13-hitch.mjs --launch metal --cdp 9428 --dpr 2 --json a.json
+//   node dev/eh13-hitch.mjs --launch swiftshader --cdp 9427 --dpr 1
+// or, attached to a running Chrome (see tmp/eh13/tools/README.md):
 //   node dev/eh13-hitch.mjs --cdp 9428 --vite 5227 --dpr 2                      (a) Metal
 //   node dev/eh13-hitch.mjs --cdp 9428 --vite 5227 --dpr 2 --throttle 4         (b)
 //   node dev/eh13-hitch.mjs --cdp 9427 --vite 5227 --dpr 1                      (c) SwiftShader
 //   node dev/eh13-hitch.mjs --cdp 9428 --vite 5227 --phone --throttle 4         (d) 390x844 @3
 // Options:
+//   --launch metal|swiftshader     start (and stop) headless Chrome, muted, fresh profile.
 //   --tour full|short|soak|repro   full: lobby, launch, the whole 305 s flight, tier changes,
 //                                  death, results, Fly again and a second flight (default);
 //                                  short: the first 80 s only; soak: --flights N back to back
 //                                  (default 10) with heap and GL object counts after each;
 //                                  repro: seed 777, the first 8 s (the reported stall).
+//                                  tiers: --until seconds, then the tier changes only;
+//                                  none: lobby only (with --eval <js>, printed).
 //   --profile                      sample the CPU (500 us) and attribute long frames.
 //   --json <file>                  write every frame record and the summary.
 //   --seed <n> --until <seconds>   override the course seed and the live flight length.
 //   --warp <seconds>               fast-forward flight 1 (dev warp, in the ready screen) first.
-//   --trace <file> --alloc         Chrome trace (2 ms+ events) / allocation sampling 10-70 s.
+//   --trace <file> [--trace-min ms] Chrome trace (events of 2 ms or more by default).
+//   --alloc                        allocation sampling (HeapProfiler) from 10 to 70 s of flight.
 //   --uncapped (with --launch)     no vsync: frame intervals measure the frame cost.
 //   --chrome-flags "..."           extra Chrome switches (with --launch).
+//   --shot <file.png>              screenshot at the end of the first flight.
+//   --draws                        rendered frames per stage (FPS target checks, with --uncapped).
 //   --lock <tier>@<scale>          pin the renderer (dev lockQuality) before flying.
 //   --tour adapt [--gpuload N]     GPU load from a second tab at 20-80 s of flight.
 //   --fps 60|120|max --quality auto|low|medium|high|ultra   lobby settings before flying.
@@ -173,6 +184,15 @@ await send('Emulation.setDeviceMetricsOverride', { width: WIDTH, height: HEIGHT,
 if (PHONE) await send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
 if (THROTTLE > 1) await send('Emulation.setCPUThrottlingRate', { rate: THROTTLE });
 await send('Page.addScriptToEvaluateOnNewDocument', { source: INSTRUMENT });
+// --draws: also record when the game actually rendered (a GL draw happened since the last
+// animation frame), to check the FPS target's frame skipping on an uncapped browser.
+if (flag('draws')) await send('Page.addScriptToEvaluateOnNewDocument', { source: String.raw`(() => {
+  const hh = window.__hh; hh.renders = []; let drew = false;
+  for (const proto of [window.WebGL2RenderingContext?.prototype, window.WebGLRenderingContext?.prototype].filter(Boolean))
+    for (const n of ['drawElements', 'drawArrays', 'drawElementsInstanced', 'drawArraysInstanced']) { const o = proto[n]; if (o) proto[n] = function (...a) { drew = true; return o.apply(this, a); }; }
+  const loop = t => { if (drew) { drew = false; if (hh.renders.length < 200000) hh.renders.push([t, hh.label]); } requestAnimationFrame(loop); };
+  requestAnimationFrame(loop);
+})()` });
 if (PROFILE) { await send('Profiler.enable'); await send('Profiler.setSamplingInterval', { interval: 500 }); }
 if (TRACE) await send('Tracing.start', { transferMode: 'ReportEvents', traceConfig: { recordMode: 'recordContinuously',
   includedCategories: TOUR === 'repro' || TOUR === 'tiers' ? ['gpu', 'gpu.angle', 'disabled-by-default-gpu.angle', 'gpu.capture', 'viz', 'toplevel', 'v8', 'blink', 'cc', 'disabled-by-default-devtools.timeline', 'devtools.timeline'] : ['gpu', 'viz', 'disabled-by-default-devtools.timeline', 'devtools.timeline'] } });
@@ -274,46 +294,54 @@ async function snapshot() {
   return { heapMB: +(heap.usedSize / 1048576).toFixed(2), gl, stats };
 }
 
-// --tour adapt: a second tab in the same browser loads the GPU (a heavy full-window fragment
-// shader every frame, --gpuload iterations per pixel) from 20 s to 80 s of flight, so the
-// controller has to step down under real load and climb back once the load is gone.
-const LOAD_PAGE = `<canvas id=c style="position:fixed;inset:0;width:100vw;height:100vh"></canvas><script>
-const c=document.getElementById('c');c.width=innerWidth*devicePixelRatio;c.height=innerHeight*devicePixelRatio;
-const gl=c.getContext('webgl2'),n=+location.hash.slice(1)||1000;
-const sh=(t,src)=>{const s=gl.createShader(t);gl.shaderSource(s,src);gl.compileShader(s);return s;};
-const p=gl.createProgram();gl.attachShader(p,sh(gl.VERTEX_SHADER,'#version 300 es\nin vec2 q;void main(){gl_Position=vec4(q,0,1);}'));
-gl.attachShader(p,sh(gl.FRAGMENT_SHADER,'#version 300 es\nprecision highp float;uniform float t;uniform int n;out vec4 o;void main(){vec2 u=gl_FragCoord.xy*.001;float a=0.;for(int i=0;i<n;i++){a+=sin(u.x*float(i)+t)*cos(u.y*float(i)-t);}o=vec4(a*1e-4,0,0,1);}'));
-gl.linkProgram(p);gl.useProgram(p);const b=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),gl.STATIC_DRAW);
-gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,2,gl.FLOAT,false,0,0);gl.uniform1i(gl.getUniformLocation(p,'n'),n);
-(function f(t){gl.uniform1f(gl.getUniformLocation(p,'t'),t*.001);gl.drawArrays(gl.TRIANGLES,0,3);requestAnimationFrame(f);})(0);
-</script>`;
-let loadTarget = null;
+// --tour adapt: from 20 s to 80 s of flight the page also draws a heavy full-screen fragment
+// shader (--gpuload iterations per pixel) on its own offscreen WebGL canvas every frame, so
+// the GPU is busy and the controller has to step down, then climb back once the load is gone.
+// (A second tab would hide the game's tab, which pauses the flight.)
+const LOAD_SCRIPT = n => `(() => {
+  const c = document.createElement('canvas'); c.width = innerWidth * devicePixelRatio; c.height = innerHeight * devicePixelRatio;
+  const gl = c.getContext('webgl2');
+  const sh = (t, src) => { const s = gl.createShader(t); gl.shaderSource(s, src); gl.compileShader(s); return s; };
+  const p = gl.createProgram(); gl.attachShader(p, sh(gl.VERTEX_SHADER, '#version 300 es\\nin vec2 q;void main(){gl_Position=vec4(q,0,1);}'));
+  gl.attachShader(p, sh(gl.FRAGMENT_SHADER, '#version 300 es\\nprecision highp float;uniform float t;uniform int n;out vec4 o;void main(){vec2 u=gl_FragCoord.xy*.001;float a=0.;for(int i=0;i<n;i++){a+=sin(u.x*float(i)+t)*cos(u.y*float(i)-t);}o=vec4(a*1e-4,0,0,1);}'));
+  gl.linkProgram(p); gl.useProgram(p); const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+  gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0); gl.uniform1i(gl.getUniformLocation(p, 'n'), ${n});
+  let on = true;
+  const f = t => { if (!on) return; gl.uniform1f(gl.getUniformLocation(p, 't'), t * .001); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.flush(); requestAnimationFrame(f); };
+  requestAnimationFrame(f); window.__hhLoad = { stop() { on = false; gl.getExtension('WEBGL_lose_context')?.loseContext(); } };
+})()`;
+let loadOn = false;
 async function gpuLoad(on) {
-  if (on && !loadTarget) {
-    loadTarget = await (await fetch(`http://localhost:${CDP}/json/new?${encodeURIComponent('data:text/html,' + encodeURIComponent(LOAD_PAGE) + '#' + GPU_LOAD)}`, { method: 'PUT' })).json();
-    console.log(`  GPU load on (${GPU_LOAD} iterations per pixel)`);
-  } else if (!on && loadTarget) { await fetch(`http://localhost:${CDP}/json/close/${loadTarget.id}`); loadTarget = null; console.log('  GPU load off'); }
+  if (on && !loadOn) { loadOn = true; await ev(LOAD_SCRIPT(GPU_LOAD)); console.log(`  GPU load on (${GPU_LOAD} iterations per pixel)`); }
+  else if (!on && loadOn) { loadOn = false; await ev('window.__hhLoad?.stop()'); console.log('  GPU load off'); }
 }
 
 const started = Date.now();
+const drained = [];
 const EVAL = opt('eval', null);
 if (EVAL) console.log('eval:', JSON.stringify(await ev(EVAL)));
 if (TOUR === 'none') {
   // --eval only
 } else if (TOUR === 'adapt') {
-  const t1 = await flight('f1', UNTIL, { onTime: async t => { if (t >= 20 && t < 80 && !loadTarget) await gpuLoad(true); if (t >= 80 && loadTarget) await gpuLoad(false); } });
+  const t1 = await flight('f1', UNTIL, { onTime: async t => { if (t >= 20 && t < 80 && !loadOn) await gpuLoad(true); if (t >= 80 && loadOn) await gpuLoad(false); } });
   await gpuLoad(false);
   flights.push({ flight: 1, time: +t1.toFixed(1) });
 } else if (TOUR === 'soak') {
   for (let i = 1; i <= FLIGHTS; i++) {
     const t = await flight(`f${i}`, UNTIL);
     await crash(`f${i}`);
+    // The harness's own frame records live in the page: take them out before measuring the heap.
+    drained.push(...await ev('window.__hh.frames.splice(0)'));
     const snap = await snapshot();
     flights.push({ flight: i, time: +t.toFixed(1), ...snap });
     console.log(`  flight ${i}: ${t.toFixed(1)} s, heap ${snap.heapMB} MB, gl ${JSON.stringify(snap.gl)}, textures ${snap.stats.textures} (${(snap.stats.textureBytes / 1048576).toFixed(1)} MB)`);
   }
 } else {
   const t1 = await flight('f1', UNTIL);
+  if (opt('shot', null)) { // --shot <file.png>: the frame at the end of f1 (with --lock for a fixed tier)
+    const { writeFileSync: write } = await import('node:fs');
+    const r = await send('Page.captureScreenshot', { format: 'png' }); write(opt('shot'), Buffer.from(r.result.data, 'base64')); console.log(`shot -> ${opt('shot')}`);
+  }
   flights.push({ flight: 1, time: +t1.toFixed(1) });
   if (TOUR === 'tiers') await tierChanges('f1');
   else if (TOUR !== 'repro') {
@@ -324,14 +352,22 @@ if (TOUR === 'none') {
     await crash('f2');
   }
 }
+if (opt('eval-end', null)) console.log('eval-end:', JSON.stringify(await ev(opt('eval-end'))));
 await syncMark();
 await label('end');
 if (TRACE) { const done = new Promise(r => { traceDone = r; }); await send('Tracing.end'); await done; writeFileSync(TRACE, JSON.stringify({ traceEvents })); console.log(`trace: ${traceEvents.length} events -> ${TRACE}`); }
 
 // ---------------------------------------------------------------- collect and report
-const rows = (await ev(`window.__hh.frames`)).map(r => Object.fromEntries(COLS.map((c, i) => [c, r[i]])));
+const rows = [...drained, ...await ev(`window.__hh.frames`)].map(r => Object.fromEntries(COLS.map((c, i) => [c, r[i]])));
 const loaf = await ev(`window.__hh.loaf`);
 const bigUploads = await ev(`window.__hh.bigUploads`);
+if (flag('draws')) {
+  const renders = await ev(`window.__hh.renders`), rafs = rows.length;
+  const byLabel = new Map(); for (let i = 1; i < renders.length; i++) { const [t, l] = renders[i]; if (l !== renders[i - 1][1]) continue; (byLabel.get(l) ?? byLabel.set(l, []).get(l)).push(t - renders[i - 1][0]); }
+  console.log(`-- rendered frames (GL draws) per stage; ${rafs} animation frames in all`);
+  for (const [l, d] of byLabel) { d.sort((a, b) => a - b); const mean = d.reduce((a, b) => a + b, 0) / d.length; console.log(`   ${l.padEnd(16)} ${String(d.length).padStart(6)} renders, mean ${mean.toFixed(2)} ms (${(1000 / mean).toFixed(0)} fps), p50 ${d[d.length >> 1].toFixed(2)} ms`); }
+  console.log(`   pipeline: ${JSON.stringify(await ev('window.__eventHorizonDev.state().pipeline'))}`);
+}
 const live = await ev(`({...window.__hh.live})`);
 let profile = null;
 if (PROFILE) profile = (await send('Profiler.stop')).result.profile;
