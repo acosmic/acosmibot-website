@@ -212,7 +212,8 @@ export function createHoleScene({width,height,ratio=2,camera,reduced=false,palet
     setOutput(options){disk.setOutput(options);},
     destroy(){
       disk.destroy();
-      stage.destroy({children:true});
+      // Pixi 8 Graphics keep their context unless told to drop it; none is shared here.
+      stage.destroy({children:true,context:true});
       for(const {geometry,shader} of meshes){geometry.destroy(true);shader.destroy();}
       for(const texture of textures)texture.destroy(true);
     }};
