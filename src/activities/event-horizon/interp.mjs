@@ -28,11 +28,16 @@ export const ANGLE = 'angle';
 // object itself is the key, which works because the simulation updates
 // entities in place. To interpolate a new list (gates, power-ups, mines,
 // wells, portals, comets ...) add an entry here, or pass your own table to
-// createInterpolator.
+// createInterpolator. `singles` does the same for a state key holding one entity or
+// null (the flare and the jets).
 export const SIM_FIELDS = Object.freeze({
   root: [
     { name: 'time', snap: 1 },
-    { name: 'radius', snap: .25 },
+    // Field time: phases and telegraphs run on it (it slows during the slow power-up).
+    { name: 'clock', snap: 1 },
+    // The pilot moves at most ~.006 lanes per tick; a portal moves it .24 lanes at once.
+    // Anything above .05 is a teleport and must snap, never glide across the screen.
+    { name: 'radius', snap: .05 },
     { name: 'velocity', snap: 1 },
     { name: 'heat', snap: 25 },
     { name: 'phase', snap: .5 },
@@ -51,6 +56,22 @@ export const SIM_FIELDS = Object.freeze({
       { name: 'radius', snap: .2 }, { name: 'angle', kind: ANGLE, snap: .6 },
       { name: 'x', snap: .4 }, { name: 'y', snap: .4 }, { name: 'age', snap: 1 }, { name: 'warning', snap: 1 },
     ] },
+    // v13 entities. Everything rides the orbit by angle; mines also home in radius.
+    gates: { key: 'id', fields: [{ name: 'radius', snap: .2 }, { name: 'angle', kind: ANGLE, snap: .6 }] },
+    powerups: { key: 'id', fields: [{ name: 'radius', snap: .2 }, { name: 'angle', kind: ANGLE, snap: .6 }] },
+    mines: { key: 'id', fields: [{ name: 'radius', snap: .2 }, { name: 'angle', kind: ANGLE, snap: .6 }] },
+    wells: { key: 'id', fields: [{ name: 'radius', snap: .2 }, { name: 'angle', kind: ANGLE, snap: .6 }] },
+    portals: { key: 'id', fields: [{ name: 'radius', snap: .2 }, { name: 'angle', kind: ANGLE, snap: .6 }] },
+    // A comet holds its angle through the warning, then runs; `hot` counts down behind it.
+    comets: { key: 'id', fields: [
+      { name: 'angle', kind: ANGLE, snap: .6 }, { name: 'warning', snap: 1 }, { name: 'hot', snap: 1 },
+    ] },
+  },
+  // Single entities (an object or null), matched by id so a new flare never blends from
+  // the previous phase's one. The cone turns ~.024 rad per tick.
+  singles: {
+    flare: { key: 'id', fields: [{ name: 'angle', kind: ANGLE, snap: .6 }] },
+    jets: { key: 'id', fields: [{ name: 'eta', snap: 1 }] },
   },
 });
 
@@ -91,6 +112,9 @@ export function createInterpolator(table = SIM_FIELDS) {
     // key -> { gen, dup, values: Float64Array } for the previous tick.
     previous: new Map(),
   }));
+  const singles = Object.entries(table.singles ?? {}).map(([name, spec]) => ({
+    name, key: spec.key, fields: spec.fields, id: undefined, values: new Float64Array(spec.fields.length),
+  }));
   const rootValues = new Float64Array(root.length);
   let source = null; // the state object the captured values belong to
   let generation = 0;
@@ -121,6 +145,11 @@ export function createInterpolator(table = SIM_FIELDS) {
         for (let i = 0; i < count; i++) record.values[i] = Number(entity[list.fields[i].name]);
       }
       for (const [key, record] of list.previous) if (record.gen !== generation) list.previous.delete(key);
+    }
+    for (const single of singles) {
+      const entity = state[single.name];
+      single.id = entity && typeof entity === 'object' ? entityKey(entity, single.key) : undefined;
+      if (single.id !== undefined) for (let i = 0; i < single.fields.length; i++) single.values[i] = Number(entity[single.fields[i].name]);
     }
   }
 
@@ -159,6 +188,20 @@ export function createInterpolator(table = SIM_FIELDS) {
       }
       out[list.name] = blended;
     }
+    for (const single of singles) {
+      const entity = state[single.name];
+      if (!entity || typeof entity !== 'object' || single.id === undefined || entityKey(entity, single.key) !== single.id) continue;
+      let copy = null;
+      for (let i = 0; i < single.fields.length; i++) {
+        const field = single.fields[i], current = entity[field.name];
+        if (typeof current !== 'number') continue;
+        const value = blendField(field, single.values[i], current, a);
+        if (value === current) continue;
+        copy ??= Object.create(entity);
+        copy[field.name] = value;
+      }
+      if (copy) out[single.name] = copy;
+    }
     return out;
   }
 
@@ -167,6 +210,7 @@ export function createInterpolator(table = SIM_FIELDS) {
   function reset() {
     source = null;
     for (const list of lists) list.previous.clear();
+    for (const single of singles) single.id = undefined;
   }
 
   return { capture, view, reset, get captured() { return source; } };

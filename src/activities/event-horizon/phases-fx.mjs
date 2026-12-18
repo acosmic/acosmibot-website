@@ -1,6 +1,8 @@
 import { seasonalCopy } from './seasonal.mjs';
 const colors={orbit:[9,25,48],asteroids:[85,40,20],convoy:[49,40,74],tide:[12,65,65],pulsar:[30,24,61]};
 export const phaseNames={convoy:'DEBRIS FIELD',tide:'GRAVITY TIDE',pulsar:'PULSAR SWEEP',asteroids:'ASTEROID STORM'};
+// v13 phase kinds (two words each: the in-world label splits on the space).
+Object.assign(phaseNames,{flares:'STELLAR FLARES',jets:'POLAR JETS',wells:'GRAVITY WELLS',rift:'RIFT PORTALS',comets:'COMET RUN',mines:'HOMING MINES'});
 export function createPhaseBackdrop(){
   let tint=[...colors.orbit];
   return (ctx,width,height,kind,dt,reduced)=>{

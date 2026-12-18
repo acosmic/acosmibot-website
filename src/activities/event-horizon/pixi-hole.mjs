@@ -97,6 +97,7 @@ export function createHoleScene({width,height,ratio=2,camera,reduced=false,palet
     const texture=new Texture({source:new CanvasSource({resource:buffer,resolution:ratio})});
     textures.push(texture);textureBytes+=buffer.width*buffer.height*4;
     const sprite=new Sprite(texture);sprite.position.set(left,top);parent.addChild(sprite);
+    return sprite;
   }
   function arcs(data,parent){const item=arcMesh(data,camera,width,height,ratio);meshes.push(item);parent.addChild(item.mesh);}
   // Low-tier artwork, in the original draw order, under everything else.
@@ -123,7 +124,8 @@ export function createHoleScene({width,height,ratio=2,camera,reduced=false,palet
     .stroke({color:0xffc285,width:10,alpha:.3})
     .circle(0,0,camera.r*.354).stroke({color:0xffdcaa,width:3,alpha:.95});
   tideRim.position.set(camera.cx,camera.cy);stage.addChild(tideRim);
-  staticLayer('lane',1.07);
+  // The v13 course layer (pixi-course.mjs) draws course-aware lanes and hides this one.
+  const laneLayer=staticLayer('lane',1.07);
   let tier='high';
   const render=(time,run)=>{
     const strength=tideStrength(run,reduced);
@@ -154,7 +156,7 @@ export function createHoleScene({width,height,ratio=2,camera,reduced=false,palet
     }
   };
   render(0);
-  return {stage,render,disk,get theme(){return theme;},get textureBytes(){return textureBytes;},
+  return {stage,render,disk,laneLayer,get theme(){return theme;},get textureBytes(){return textureBytes;},
     // Sector/season colour script and shape; uniforms only, no rebuild.
     setTheme(next){theme=next;disk.setTheme(next);},
     // Turbulence octaves follow the quality tier (low hides the mesh entirely).
