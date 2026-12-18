@@ -31,6 +31,11 @@ export const EVENT_KINDS = Object.freeze(['prominence', 'hotspot', 'ripple', 'fl
 // this screen height (hole units, y up). Band light inside the shadow stays below
 // it; the shader also dims anything extra that strays above it.
 export const QUIET_Y = -.05;
+// Phase callouts are drawn at fixed pixel offsets from the hole's centre (the
+// lowest line about 41 px below it), so on a small screen the text reaches further
+// down the disc. Extra light (second band, hotspot glow) is dimmed above this line
+// inside the shadow. camera.r in CSS pixels.
+export function quietLine(r) { return Math.max(-.22, Math.min(QUIET_Y, -41 / Math.max(1, r))); }
 // Photon ring radius (shader: RS*1.012) and where prominences are anchored.
 export const RIM_RADIUS = SHADOW_RADIUS * 1.012;
 // Every event stays at least this far inside the sector's disk edge, which itself
@@ -72,7 +77,7 @@ export function prominenceHeight(outer, intensity) {
 export function prominenceThickness(intensity) { return lerp(PROMINENCE_THICK[0], PROMINENCE_THICK[1], clamp(intensity, 0, 1)); }
 export const SPOT_SIGMA = .015;
 // The hotspot also gets a soft screen-space glow at its (projected, lensed) image.
-export const SPOT_GLOW = .017;
+export const SPOT_GLOW = .022;
 export function hotspotRadius(outer, u) {
   return lerp(DISK_INNER + .012, Math.min(.41, outer - EVENT_MARGIN - 2.2 * SPOT_SIGMA), clamp(u, 0, 1));
 }
@@ -298,7 +303,7 @@ export function holeWeather(tw, theme, { seed = 1, reduced = false, fx = 2, dept
       // Keep the glow itself inside the disk edge (the lensed image can land further out).
       const far = Math.hypot(at.x, at.y), cap = theme.outer - EVENT_MARGIN - 2.2 * SPOT_GLOW;
       if (far > cap) { at.x *= cap / far; at.y *= cap / far; }
-      out.spotGlow[0] = at.x; out.spotGlow[1] = at.y; out.spotGlow[2] = SPOT_GLOW; out.spotGlow[3] = out.spot[2] * .3;
+      out.spotGlow[0] = at.x; out.spotGlow[1] = at.y; out.spotGlow[2] = SPOT_GLOW; out.spotGlow[3] = out.spot[2] * .24;
     } else if (kind === 'ripple') {
       out.ripple[0] = e.u * TAU;
       out.ripple[1] = Math.PI * (1 - Math.pow(1 - s, 1.8));

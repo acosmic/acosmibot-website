@@ -65,6 +65,8 @@ uniform vec4 uGust;uniform vec4 uBand2;uniform vec4 uBand2B;
 uniform vec4 uProm;uniform vec4 uPromB;uniform vec4 uSpot;uniform vec4 uSpotG;uniform vec4 uRipple;
 // White-hole courses (0..1, cross-faded): a luminous core that streams light out.
 uniform float uWhite;
+// Lowest screen y of the text drawn inside the shadow (hole units; lower on small screens).
+uniform float uQuietY;
 const float RS=.35;
 const float RIN=.372;
 const float TAU=6.2831853;
@@ -167,7 +169,8 @@ void main(){
   float laneFade=1.-smoothstep(uOuter-${LANE_FADE},uOuter,rho);
   // Inside the shadow, above QUIET_Y, sits text: extra light there is dimmed.
   float inShadow=1.-smoothstep(RS-.012,RS+.004,rho);
-  float quiet=mix(1.,mix(.18,1.,smoothstep(${QUIET_Y}+.035,${QUIET_Y}-.035,p.y)),inShadow);
+  float column=1.-smoothstep(.26,.34,abs(p.x));
+  float quiet=mix(1.,mix(.18,1.,smoothstep(uQuietY+.035,uQuietY-.035,p.y)),inShadow*column);
   // 1. Halo: the hot inner disk lighting the surrounding gas (a white hole radiates more).
   float e=max(rho-RS,0.);
   float halo=(.7*exp(-e*20.)+.3*exp(-e*6.))*(1.-smoothstep(.5,.78,rho));
@@ -276,12 +279,15 @@ void main(){
   if(uWhite>0.){
     float rr=clamp(rho/RS,0.,1.);
     float textZone=smoothstep(-.12,.06,p.y);
-    float limb=pow(rr,8.)*mix(1.5,.3,textZone);
+    float limb=pow(rr,8.)*mix(1.5,.18,textZone);
     float bowl=1.2*smoothstep(-.1,-.34,p.y)*(1.-.4*rr);
     float swirl=tnoise(vec2(ang/TAU*6.+uTime*.02,rho*9.-uTime*.3),6.);
     // Saturated blue reads luminous at a low relative luminance, so the text zone
     // can glow (about .1 luminance after tone mapping) and white text stays legible.
-    float coreL=(.3+.12*swirl+limb+bowl)*(1.+.5*uFlare);
+    // The callouts' column, down to the quiet line, stays deep blue (phones draw the
+    // text further down the disc).
+    float textCol=column*smoothstep(uQuietY-.07,uQuietY+.01,p.y);
+    float coreL=(.3+.12*swirl+limb+bowl*(1.-.8*textCol))*(1.+.5*uFlare);
     vec3 deep=mix(vec3(.28,.46,1.),uGlow,.3);
     vec3 pale=mix(uRing,vec3(1.),.4);
     back+=mix(deep,pale,smoothstep(.35,1.3,coreL))*coreL*shadow*uWhite;
@@ -320,7 +326,7 @@ export function createHoleMesh(camera, theme, { ratio = 2, detail = 4 } = {}) {
     uRingSharp: f32(theme.ringSharpness), uTurb: f32(theme.turbulence), uFlow: f32(theme.flow),
     uBeam: f32(theme.beam), uStreaks: f32(theme.streaks), uDetail: f32(detail),
     uPixel: f32(1 / (r * ratio)), uHdr: f32(0),
-    uRoll: f32(0), uFalloff: f32(3), uGain: f32(1), uFlare: f32(0), uFx: f32(2), uWhite: f32(0),
+    uQuietY: f32(QUIET_Y), uRoll: f32(0), uFalloff: f32(3), uGain: f32(1), uFlare: f32(0), uFx: f32(2), uWhite: f32(0),
     uGust: vec4([0, 0, 0, 0]), uBand2: vec4([.45, 0, .4, 0]), uBand2B: vec4([.015, 1, 0, 0]),
     uProm: vec4([0, .04, 0, 0]), uPromB: vec4([.006, 0, 0, 0]), uSpot: vec4([.4, 0, 0, .04]), uSpotG: vec4([0, 0, .017, 0]), uRipple: vec4([0, 0, 0, .3]),
   } } });
@@ -351,6 +357,8 @@ export function createHoleMesh(camera, theme, { ratio = 2, detail = 4 } = {}) {
       set4(u.uGust, w.gust); set4(u.uBand2, w.band2); set4(u.uBand2B, w.band2b);
       set4(u.uProm, w.prom); set4(u.uPromB, w.promb); set4(u.uSpot, w.spot); set4(u.uSpotG, w.spotGlow); set4(u.uRipple, w.ripple);
     },
+    // Where the in-hole text ends (pixi-hole.mjs derives it from the camera).
+    setQuiet(y) { u.uQuietY = y; },
     setDetail(octaves) { u.uDetail = octaves; },
     // Exposure belongs to the present pass; only the HDR switch matters here.
     setOutput({ hdr = false } = {}) { u.uHdr = hdr ? 1 : 0; },

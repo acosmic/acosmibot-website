@@ -8,7 +8,7 @@ import { createHoleMesh } from './pixi-shaders.mjs';
 import { resolveSector, sectorTheme } from './sectors.mjs';
 import { seasonTheme } from './seasonal.mjs';
 import { tierFeatures } from './pipeline.mjs';
-import { holeWeather, createWeather } from './hole-weather.mjs';
+import { holeWeather, createWeather, quietLine } from './hole-weather.mjs';
 import { holeDevControls } from './hole-weather-dev.mjs';
 
 const vertex = `
@@ -126,6 +126,7 @@ export function createHoleScene({width,height,ratio=2,camera,reduced=false,palet
   }
   const disk=createHoleMesh(camera,theme,{ratio,detail:tierFeatures('high').holeDetail});
   stage.addChild(disk.mesh);
+  disk.setQuiet(quietLine(camera.r));
   if(!reduced)for(let i=0;i<TIDE_DUST_COUNT;i++){
     const sprite=new Sprite(Texture.WHITE);sprite.anchor.set(.5);sprite.tint=0xffd5a2;
     sprite.height=Math.max(1,camera.r*.0018);stage.addChild(sprite);dust.push(sprite);

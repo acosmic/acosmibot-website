@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { holeWeather, createWeather, eventReach, bandTop, diskToScreen, whitePalette, EVENT_KINDS, QUIET_Y, RIM_RADIUS,
+import { holeWeather, createWeather, eventReach, quietLine, bandTop, diskToScreen, whitePalette, EVENT_KINDS, QUIET_Y, RIM_RADIUS,
   EVENT_MARGIN, PROMINENCE_REACH, SPOT_GLOW, BAND2_WIDTH, SCHEDULE } from './hole-weather.mjs';
 import { sectorTheme, SECTOR_COUNT, LANE_INNER, LANE_FADE, SHADOW_RADIUS, lensStrength } from './sectors.mjs';
 import { TIER_FEATURES, tierFeatures } from './pipeline.mjs';
@@ -62,6 +62,7 @@ test('the shader lane-fades every event term and dims extra light under the text
     assert.ok(body.includes(marker), `missing lane fade near ${marker}`);
   assert.ok(/uSpotG\.z\)\)\*laneFade\*quiet/.test(body), 'hotspot glow is lane-faded and quiet under the text');
   assert.ok(body.includes('front+=c*quiet'), 'second band is quiet under the text');
+  assert.ok(body.includes('smoothstep(uQuietY+.035,uQuietY-.035,p.y)'));
   // All disk light (which carries flares, hotspots and band motion) is lane-faded.
   assert.ok(body.includes('disk(length(d),atan(d.y,d.x),farDens)*laneFade') && body.includes('disk(length(d),atan(d.y,d.x),nearDens)*laneFade'));
 });
@@ -193,4 +194,11 @@ test('disk-to-screen mapping matches the lensing used by the shader', () => {
   const rolled = diskToScreen(.4, 0, tilt, lens, .1);
   assert.ok(Math.abs(Math.hypot(rolled.x, rolled.y) - .4) < 1e-9 && rolled.y > 0, 'roll turns the image');
   assert.ok(SCHEDULE.channels.ripple.slot !== SCHEDULE.channels.prominence.slot);
+});
+
+test('the quiet line follows the in-hole text down on small screens', () => {
+  assert.equal(quietLine(2000), QUIET_Y);
+  assert.ok(Math.abs(quietLine(450) + 41 / 450) < 1e-12, 'desktop');
+  assert.ok(quietLine(178) < -.2 && quietLine(178) >= -.22, 'phone');
+  assert.equal(quietLine(60), -.22);
 });
