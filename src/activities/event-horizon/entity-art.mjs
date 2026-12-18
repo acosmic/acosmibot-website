@@ -133,14 +133,24 @@ export function drawGate(ctx, size, effect) {
     g.addColorStop(0, '#ffffff'); g.addColorStop(.4, tone.core + 'aa'); g.addColorStop(1, tone.main + '00');
     ctx.fillStyle = g; disc(ctx, x, y, tube * 1.6); ctx.fill();
   }
-  // Medallion.
-  const m = size * .17;
+  // Curses also differ in shape, not only colour: six outward teeth on the ring, so a
+  // colour-blind pilot (or a tiny phone gate) still tells a handicap from a boon.
+  if (gateTone(effect) === 'curse') {
+    ctx.fillStyle = tone.main;
+    for (let i = 0; i < 6; i++) {
+      ctx.save(); ctx.rotate(i * TAU / 6 + TAU / 12);
+      poly(ctx, [[R + tube * .6, -tube * 1.1], [R + tube * 2, 0], [R + tube * .6, tube * 1.1]]); ctx.fill();
+      ctx.restore();
+    }
+  }
+  // Medallion: large enough that the effect icon reads at phone size (about 14 px).
+  const m = size * .25;
   const glass = ctx.createRadialGradient(-m * .3, -m * .35, 0, 0, 0, m);
   glass.addColorStop(0, '#2a3348'); glass.addColorStop(1, '#070a14');
   ctx.fillStyle = glass; disc(ctx, 0, 0, m); ctx.fill();
   ctx.strokeStyle = tone.main; ctx.lineWidth = size * .012; disc(ctx, 0, 0, m); ctx.stroke();
   ctx.shadowColor = tone.glow; ctx.shadowBlur = size * .03;
-  drawIcon(ctx, effect, m * .62, tone.core);
+  drawIcon(ctx, effect, m * .68, tone.core);
   ctx.restore();
 }
 
@@ -165,7 +175,7 @@ export function drawPowerUp(ctx, size, kind) {
   core.addColorStop(0, '#ffffff'); core.addColorStop(.6, '#fff4d0'); core.addColorStop(1, '#f2c25a');
   ctx.fillStyle = core; disc(ctx, 0, 0, R * .7); ctx.fill();
   ctx.strokeStyle = '#fffbe8'; ctx.lineWidth = size * .02; poly(ctx, Array.from({ length: n }, (_, i) => [Math.cos(i * TAU / n - Math.PI / 2) * R, Math.sin(i * TAU / n - Math.PI / 2) * R])); ctx.stroke();
-  drawIcon(ctx, kind, R * .46, '#7a4a08');
+  drawIcon(ctx, kind, R * .56, '#7a4a08');
   ctx.restore();
 }
 function mix(a, b, t) {

@@ -107,7 +107,7 @@ export function materialFor(type, theme = 'classic') {
 // with a strong emissive term instead.
 export function isLitType(type, theme = 'classic') {
   if (type === 'plasma') return theme !== 'classic';
-  return type === 'rock' || type === 'crosser' || type === 'shard' || type === 'resonance';
+  return type === 'rock' || type === 'crosser' || type === 'shard' || type === 'resonance' || type === 'crystal';
 }
 // Objects that block disk light and cast a long shadow.
 export const castsShadow = type => type === 'rock' || type === 'crosser' || type === 'crystal' || type === 'mine';

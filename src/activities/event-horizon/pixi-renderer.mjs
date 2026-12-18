@@ -20,6 +20,8 @@ import { createFlameMesh } from './pixi-shaders.mjs';
 import { drawChevron, drawCone, drawGalaxy, drawGlow, drawNebula, drawReticle, drawRim, drawRing, drawSpark, drawSpeedLines, drawStar, seeded } from './vfx-art.mjs';
 import { easeInCubic, easeOutCubic, popScale, shakeOffset } from './juice.mjs';
 import { createObjectFx } from './pixi-object-fx.mjs';
+import { createCourseLayer } from './pixi-course.mjs';
+import { drawRadius } from './course-geometry.mjs';
 const palettes={inversion:[70,10,22],breachstorm:[62,8,30],orbit:[9,25,48],asteroids:[85,40,20],convoy:[49,40,74],tide:[12,65,65],pulsar:[30,24,61]};
 const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
 const TAU=Math.PI*2;
@@ -59,6 +61,7 @@ export async function createFlightRenderer(canvas,{onLost=()=>{},onRestored=()=>
   let trailPoints=[],ghostData=[],lastGhost=0,boostLevel=0,prevMode='intro',diveStart=-10,nextComet=12,cometStart=-10,cometPath=null;
   let objectFx=null;
   let atmosphere=null;
+  let course=null;
   const makeTexture=(buffer,resolution=1)=>{
     const texture=new Texture({source:new CanvasSource({resource:buffer,resolution})});textures.push(texture);return texture;
   };
@@ -82,6 +85,7 @@ export async function createFlightRenderer(canvas,{onLost=()=>{},onRestored=()=>
     heat?.destroy();heat=null;flame?.destroy();flame=null;dark?.destroy();dark=null;
     atmosphere?.destroy();atmosphere=null;
     objectFx?.destroy();objectFx=null;
+    course?.destroy();course=null;
     if(scene){hole?.destroy();scene.filters=null;bg.filters=null;holeGlow.filters=null;scene.destroy({children:true});bg.destroy({children:true});scene=null;}
     for(const texture of textures)texture.destroy(true);
     textures=[];labels.clear();objectTextures.clear();sourceImages=new WeakMap();objectPool=[];particlePool=[];rocketTexture=null;
@@ -193,6 +197,7 @@ export async function createFlightRenderer(canvas,{onLost=()=>{},onRestored=()=>
     flash=sprite(Texture.WHITE,overlay);flash.width=width;flash.height=height;flash.blendMode='add';flash.visible=false;
     border=new Graphics().rect(3,3,width-6,height-6).stroke({color:0xff7556,width:6});overlay.addChild(border);
     objectFx=createObjectFx({scene,world,objects:scene.objects,ui,trail,shipTurn,rocketSprite,config,theme,palette});
+    course=createCourseLayer({scene,world,ui,overlay,objects:scene.objects,holeGlow,hole,atmosphere,ship,config,theme,palette,bake,text,tex,retire,font:FONT});
     applyTier();
     if(!pipe.failed&&scene.tier!=='low')pipe.probe.arm();
     scene.warmupMs=pipe.warmUp(scene);
@@ -328,12 +333,14 @@ export async function createFlightRenderer(canvas,{onLost=()=>{},onRestored=()=>
     const kinds=phase.kinds.length?phase.kinds:[phase.kind];
     drawBackground(t,dt,offset,reduced,kinds,showDark?darkView.starDim:0);
     const x=g.cx,size=rocketSize(g.r);let y=g.cy-run.radius*g.r;
+    y=g.cy-drawRadius(run,mode)*g.r;
     // Camera: lobby wide shot, dive into orbit on launch, punch toward the ship.
     const dive=reduced?0:1-easeOutCubic((t-diveStart)/DIVE_SECONDS);
     const intro=mode==='intro'&&!reduced?.92+.012*Math.sin(t*.25):1;
     const scale=(mode==='intro'?intro:1-.08*dive)+(juice&&!reduced?juice.zoom:0)+(darkFx?.zoom??0);
     const pivotX=dive>.01||mode==='intro'?g.cx:x,pivotY=dive>.01||mode==='intro'?g.cy:y;
     for(const layer of [world,ui]){layer.pivot.set(pivotX,pivotY);layer.position.set(pivotX+offset.x,pivotY+offset.y);layer.scale.set(scale);layer.rotation=offset.rotation;}
+    course.frameStart(arguments[0]);
     hole.render(t-(showDark?darkView.holeTime:0),run);holeGlow.alpha=1-(showDark?darkView.holeDim:0);
     atmosphere?.update(t,{run,tier:scene.tier,offset,starDim:showDark?darkView.starDim:0,holeDim:showDark?darkView.holeDim:0,holeTime:t-(showDark?darkView.holeTime:0)});
     dark.ensure(darkImages);
@@ -371,6 +378,7 @@ export async function createFlightRenderer(canvas,{onLost=()=>{},onRestored=()=>
     if(rocket.complete&&rocket.naturalWidth){let texture=sourceImages.get(rocket);if(!texture){texture=new Texture({source:new ImageSource({resource:rocket})});textures.push(texture);sourceImages.set(rocket,texture);}rocketTexture=texture;rocketSprite.texture=texture;rocketSprite.width=rocketSprite.height=size;}
     heat.update(size,visualHeat(run.heat,run.multiplier),run.time,reduced);
     objectFx.frame({x,y,size,rotation:shipTurn.rotation,worldRotation:ship.rotation,nozzle:rider.nozzle,flying,boost,run,dt,texture:rocketTexture,visible:ship.visible&&!spaghetti,mode});
+    course.update({...arguments[0],x,y,size,tier:scene.tier,warningText:warning.children[1]});
     you.visible=flying&&run.time<8&&ship.visible;you.position.set(x,y-size*.55-5);
     drawParticles(particles);
     // Screen-space overlays and post-processing.

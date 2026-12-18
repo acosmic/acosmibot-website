@@ -19,6 +19,8 @@ import { compactParticles, cachedLabel } from './render-cache.mjs';
 import { drawObjectArt } from './object-art.mjs';
 import { tideStrength, debrisOpacity } from './tide-fx.mjs';
 import { drawBlackHole } from './black-hole.mjs';
+import { beginCanvasWorld, drawCourseLanes, drawCourseCanvas } from './canvas-course.mjs';
+import { drawRadius } from './course-geometry.mjs';
 import { SnapshotPlayback } from './playback.mjs';
 import { renderViewers } from './viewers.mjs';
 import { Presence } from './presence.mjs';
@@ -737,7 +739,9 @@ function background(t) {
   ctx.globalAlpha=1;
 }
 function blackHole(t) {
-  drawBlackHole(ctx,t,geo(),reduced,holeCache??={},undefined,tideStrength(run,reduced),run.time,seasonTheme(season).hole);
+  const look=beginCanvasWorld(ctx,geo(),run,mode);
+  drawBlackHole(ctx,t,geo(),reduced,holeCache??={},{lane:false},tideStrength(run,reduced),run.time,seasonTheme(season).hole);
+  drawCourseLanes(ctx,geo(),look);
 }
 function object(o) {
   const g=geo();
@@ -766,7 +770,7 @@ function object(o) {
   ctx.restore();
 }
 function ship(t) {
-  const p=point(run.radius), size=rocketSize(geo().r), rider=riderArt(seasonTheme(season).rider);
+  const p=point(drawRadius(run,mode)), size=rocketSize(geo().r), rider=riderArt(seasonTheme(season).rider);
   if(mode==='playing') {
     if(thrustActive(run,watching?!!(watchedInput&1):boosting())&&Math.random()<.7){particles.push({x:p.x-size*.28,y:p.y+size*.12,vx:-80-Math.random()*90,vy:25+Math.random()*30,life:.3,max:.3,color:'#53eaff',size:1.2+Math.random()*2});}
   }
@@ -814,6 +818,7 @@ function render(dt) {
   const phaseView=specialState(run);
   background(visualTime);phaseBackdrop(ctx,width,height,phaseView.kinds.length?phaseView.kinds:phaseView.kind,dt,reduced);blackHole(visualTime);
   if(mode!=='intro'){for(const o of run.objects)object(o);for(const o of run.crossers)object(o);}
+  if(mode!=='intro')drawCourseCanvas(ctx,geo(),run,mode,visualTime,reduced);
   if(mode!=='intro')drawDarkn1de(ctx,geo(),run,darkImages,reduced);
   if(mode!=='intro')drawSpecial(ctx,geo(),run,phaseView,reduced,true,season);
   if(mode==='intro'){run.radius=.83+Math.sin(visualTime*.7)*.025;}

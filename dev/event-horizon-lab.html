@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Event Horizon · v13 entity lab</title>
+    <style>
+      html, body { margin: 0; height: 100%; overflow: hidden; background: #050812; color: #cfe3ee; font: 12px system-ui, sans-serif; }
+      #stage { position: fixed; inset: 0; }
+      #stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+      #panel { position: fixed; top: 8px; right: 8px; width: 270px; max-height: calc(100% - 16px); overflow: auto; background: #0b1222e6;
+        border: 1px solid #233452; border-radius: 8px; padding: 8px 10px; box-sizing: border-box; z-index: 2; }
+      #panel h1 { font-size: 13px; margin: 0 0 6px; }
+      #panel fieldset { border: 1px solid #233452; border-radius: 6px; margin: 6px 0; padding: 4px 6px; }
+      #panel legend { opacity: .75; }
+      #panel label { display: inline-flex; align-items: center; gap: 3px; margin: 2px 6px 2px 0; }
+      #panel input[type=number] { width: 92px; }
+      #panel button { margin: 2px 2px 2px 0; }
+      #counts { position: fixed; left: 8px; top: 8px; background: #0b1222cc; border: 1px solid #233452; border-radius: 6px; padding: 6px 8px;
+        font: 11px ui-monospace, monospace; white-space: pre; z-index: 2; pointer-events: none; }
+      body.clean #panel, body.clean #counts { display: none; }
+    </style>
+  </head>
+  <body>
+    <div id="stage"><canvas id="gl"></canvas><canvas id="c2d" hidden></canvas></div>
+    <pre id="counts"></pre>
+    <div id="panel">
+      <h1>EH v13 entity lab <small>(H hides UI)</small></h1>
+      <fieldset><legend>Run</legend>
+        <label>seed <input id="seed" type="number" value="7" /></label>
+        <label><input id="daily" type="checkbox" /> Daily</label>
+        <label>weekday <select id="weekday"><option>0</option><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option></select></label><br />
+        <label>format <select id="format"><option value="">natural</option><option>endless</option><option>sprint</option><option>depth</option><option>bossrush</option></select></label>
+        <label>ship <select id="ship"><option value="">natural</option><option>0</option><option>1</option><option>2</option><option>3</option></select></label>
+        <div id="anomalies"></div>
+        <label><input id="override" type="checkbox" /> override anomalies</label>
+        <button id="create">Create run</button>
+      </fieldset>
+      <fieldset><legend>Jump to</legend>
+        <select id="jumpKind">
+          <option>flares</option><option>jets</option><option>wells</option><option>rift</option><option>comets</option><option>mines</option>
+          <option>convoy</option><option>tide</option><option>pulsar</option><option>gate</option><option>powerup</option><option>crystal</option>
+          <option>boss</option><option>breach</option><option>pairs</option><option>stress</option>
+        </select>
+        <button id="jump">Jump</button> <span id="jumpStatus"></span>
+      </fieldset>
+      <fieldset><legend>Sim</legend>
+        <button id="pause">Pause</button><button id="step">Step 1</button><button id="step10">Step 10</button>
+        <label>speed <select id="speed"><option>1</option><option>0.25</option><option>0.5</option><option>2</option></select></label><br />
+        <label><input id="immortal" type="checkbox" checked /> deaths ignored</label>
+        <label>autopilot lane <input id="target" type="range" min="0.48" max="1.05" step="0.01" value="0.8" /></label>
+        <label><input id="phase" type="checkbox" /> phase-shift when charged</label>
+      </fieldset>
+      <fieldset><legend>Cheats (lab only)</legend>
+        <button data-cheat="magnet">magnet</button><button data-cheat="shield">shield</button><button data-cheat="slow">slow</button>
+        <button data-cheat="double">double</button><button data-cheat="break">break shield</button><button data-cheat="charge">charge</button>
+      </fieldset>
+      <fieldset><legend>Look</legend>
+        <label>renderer <select id="renderer"><option>webgl</option><option>canvas</option></select></label>
+        <label>tier <select id="tier"><option>ultra</option><option selected>high</option><option>medium</option><option>low</option></select></label><br />
+        <label><input id="reduced" type="checkbox" /> reduced effects</label>
+        <label><input id="mirror" type="checkbox" /> mirror</label>
+        <label>sector <select id="sector"><option value="">course</option><option>0</option><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option><option>7</option></select></label>
+        <label>season <select id="season"><option>classic</option><option>halloween</option><option>thanksgiving</option><option>christmas</option></select></label>
+        <label><input id="lobby" type="checkbox" /> lobby mode</label>
+        <label><input id="spectator" type="checkbox" /> spectator view (stripped snapshot)</label>
+      </fieldset>
+    </div>
+    <script type="module" src="./event-horizon-lab.mjs"></script>
+  </body>
+</html>

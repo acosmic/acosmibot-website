@@ -102,7 +102,10 @@ void main(){
 }`;
 export function createPortalMesh(pair = 0, radius = 40) {
   const fx = build(portalFragment, { uTime: f32(0), uOpen: f32(1), uTint: vec3(PORTAL_COLORS[pair % 2]) }, radius, 'normal');
-  return { mesh: fx.mesh, update(time, open = 1, r = radius) { fx.u.uTime = time; fx.u.uOpen = open; fx.u.uExtent = r; }, destroy: fx.destroy };
+  return { mesh: fx.mesh, update(time, open = 1, r = radius) { fx.u.uTime = time; fx.u.uOpen = open; fx.u.uExtent = r; },
+    // Pooled meshes switch role (entry/exit colour) without a rebuild.
+    setPair(next) { const c = PORTAL_COLORS[next % 2]; fx.u.uTint[0] = c[0]; fx.u.uTint[1] = c[1]; fx.u.uTint[2] = c[2]; },
+    destroy: fx.destroy };
 }
 
 // Shared polar helpers for the hole-centred field effects. vLocal * uExtent is in
@@ -156,7 +159,10 @@ export function createHotLaneMesh(camera) {
 
 // ---- Rotating flare cone ----
 // A lighthouse beam from the hole. While telegraphing (uWarn) only its edges and the
-// reach arc glow; when it fires (uFire) the wedge fills with streaming plasma.
+// reach arc glow; when it fires (uFire) the wedge fills with streaming plasma. The
+// wedge covers radii uFrom..uReach (orbit units): uFrom is the hole side on a normal
+// course; on a white-hole course the engine's band sits at the outer edge instead, so
+// both ends are uniforms and both get a reach arc when they lie in the playfield.
 const flareFragment = `
 precision highp float;
 varying vec2 vLocal;
@@ -164,6 +170,7 @@ uniform float uExtent;
 uniform float uTime;
 uniform float uAngle;
 uniform float uHalf;
+uniform float uFrom;
 uniform float uReach;
 uniform float uWarn;
 uniform float uFire;
@@ -173,10 +180,12 @@ void main(){
   vec2 p = vLocal * uExtent / uR;
   float r = length(p), a = angleDiff(gameAngle(p), uAngle);
   float edgeDist = abs(abs(a) - uHalf) * r;
-  float inside = 1. - smoothstep(uHalf - .02, uHalf + .02, abs(a));
-  float radial = smoothstep(.32, .4, r) * (1. - smoothstep(uReach - .01, uReach + .02, r));
-  float edges = exp(-pow(edgeDist / .006, 2.)) * smoothstep(.32, .4, r) * (1. - smoothstep(uReach, uReach + .03, r));
-  float arc = exp(-pow((r - uReach) / .006, 2.)) * inside * (.6 + .4 * step(.5, fract(a * 40. - uTime * 2.)));
+  float inside = 1. - smoothstep(uHalf - .006, uHalf + .006, abs(a));
+  float start = max(uFrom, .33);
+  float radial = smoothstep(start - .01, start + .01, r) * (1. - smoothstep(uReach - .006, uReach + .006, r));
+  float edges = exp(-pow(edgeDist / .006, 2.)) * smoothstep(start - .01, start + .03, r) * (1. - smoothstep(uReach, uReach + .01, r));
+  float dash = .6 + .4 * step(.5, fract(a * 40. - uTime * 2.));
+  float arc = (exp(-pow((r - uReach) / .006, 2.)) + step(.4, uFrom) * exp(-pow((r - uFrom) / .006, 2.))) * inside * dash;
   float rays = fbm(vec2(a * 22., r * 5. - uTime * 6.));
   float fill = inside * radial * (.35 + .9 * rays) * (1. - smoothstep(.3, 1., abs(a) / max(uHalf, .01)) * .5);
   vec3 warm = vec3(1., .62, .3), white = vec3(1., .93, .8);
@@ -188,10 +197,10 @@ void main(){
 export function createFlareConeMesh(camera) {
   const extent = camera.r * 1.3;
   const fx = build(flareFragment, { uTime: f32(0), uR: f32(camera.r), uAngle: f32(0), uHalf: f32(.16),
-    uReach: f32(.8), uWarn: f32(0), uFire: f32(0) }, extent, 'add');
+    uFrom: f32(.36), uReach: f32(.8), uWarn: f32(0), uFire: f32(0) }, extent, 'add');
   fx.mesh.position.set(camera.cx, camera.cy);
-  return { mesh: fx.mesh, update(time, angle, halfWidth, reach, warn, fire) {
-    const u = fx.u; u.uTime = time; u.uAngle = angle; u.uHalf = halfWidth; u.uReach = reach; u.uWarn = warn; u.uFire = fire;
+  return { mesh: fx.mesh, update(time, angle, halfWidth, reach, warn, fire, from = .36) {
+    const u = fx.u; u.uTime = time; u.uAngle = angle; u.uHalf = halfWidth; u.uReach = reach; u.uWarn = warn; u.uFire = fire; u.uFrom = from;
     fx.mesh.visible = warn > .005 || fire > .005;
   }, destroy: fx.destroy };
 }
