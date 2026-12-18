@@ -412,7 +412,7 @@ function syncHUD() {
   const mobileDash=mobileControls.matches;
   setProp('dash','disabled',!dashReady);
   setAttr('dash','aria-label',pulseReady?'Resonance Pulse ready':dashReady?'Phase Shift ready':'Phase Shift charging');
-  setText('charge',pulseReady?'PULSE · SHIFT':mobileDash?(dashReady?'100%':`${Math.floor(run.energy)}%`):(dashReady?'READY · SHIFT':`${Math.floor(run.energy)}% · COLLECT SHARDS`));
+  setText('charge',pulseReady?'PULSE · SHIFT':mobileDash?(dashReady?'READY':`${Math.floor(run.energy)}%`):(dashReady?'READY · SHIFT':`${Math.floor(run.energy)}% · COLLECT SHARDS`));
   $('boost').classList.toggle('active',boosting());
   $('boost').classList.toggle('heat-warning',heatPct>=65);
   if(heatPct<50)heatWarning=0;

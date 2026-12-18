@@ -74,12 +74,12 @@ export function renderResultLines(node, lines, doc = document) {
       for (const item of line.items) {
         const chip = span('summary-item');
         if (item.kind) chip.dataset.kind = item.kind;
-        chip.append(iconBox(item.icon), span('', item.text));
+        chip.append(iconBox(item.icon), span('summary-text', item.text));
         dd.append(chip);
       }
     } else {
       if (line.icon) dd.append(iconBox(line.icon));
-      dd.append(span('', line.text));
+      dd.append(span('summary-text', line.text));
     }
     if (line.kind) dd.dataset.kind = line.kind;
     dt.style.setProperty('--i', String(i)); dd.style.setProperty('--i', String(i));

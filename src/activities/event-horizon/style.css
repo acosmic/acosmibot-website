@@ -780,6 +780,7 @@ h1 span{filter:none}
 @keyframes card-still{0%,94%{opacity:1}100%{opacity:0}}
 .card-line{display:flex;align-items:center;gap:10px;flex-wrap:wrap;opacity:0;animation:card-line .45s calc(.12s + var(--i,0) * .14s) var(--ease-out) both}
 .course-card.still .card-line{animation:none;opacity:1}
+.card-anomaly{flex-wrap:nowrap;align-items:flex-start}.card-anomaly .card-text{flex:1;min-width:0}
 @keyframes card-line{0%{opacity:0;transform:translateX(-10px)}100%{opacity:1;transform:none}}
 .card-head{display:grid;grid-template-columns:auto 1fr;grid-template-areas:"kicker kicker" "icon format" "rule rule";gap:2px 10px;align-items:center;margin-bottom:4px}
 .card-kicker{grid-area:kicker;display:flex;align-items:center;gap:10px;font-size:11px;font-weight:700;letter-spacing:.32em;color:var(--hud-accent)}
@@ -835,8 +836,8 @@ h1 span{filter:none}
   .course-top{justify-content:flex-start;gap:5px}
   .course-top .course-format{font-size:10px;padding:4px 9px 4px 8px;letter-spacing:.08em}
   .course-top .course-status{margin-left:auto;gap:4px}
-  .course-chip{font-size:10px;padding:3px 7px 3px 5px;gap:4px}
-  .course-chip .chip-name{display:none}
+  .course-hud .course-chip{font-size:10px;padding:3px 7px 3px 5px;gap:4px}
+  .course-hud .course-chip .chip-name{display:none}
   .course-icon{width:12px;height:12px}
   .course-effect{width:28px;height:28px}.effect-ring{width:28px;height:28px}
   .effect-badge{width:21px;height:21px}.effect-shield .effect-badge{width:24px;height:24px}
@@ -874,7 +875,10 @@ h1 span{filter:none}
   #toast-rule{top:calc(31% + 1.9em);font-size:13px}
   .banner-kicker{font-size:10px;letter-spacing:.3em}
   .banner-kicker::before,.banner-kicker::after{width:24px}
-  .course-card{top:calc(max(72px,var(--activity-safe-top)) + 120px);padding:14px 16px;gap:6px}
+  /* Below the start toast; the card only shows before the flight is armed. */
+  .course-card{top:calc(31% + 50px);padding:14px 16px;gap:6px}
+  /* The crash replay bar takes the bottom edge; bounties step aside. */
+  #game:has(#killcam-bar:not([hidden])) .course-bounties{opacity:0;visibility:hidden}
   .card-title{font-size:14px}.card-rule{font-size:12px}
 }
 @media (max-width:360px){
@@ -890,7 +894,7 @@ h1 span{filter:none}
   #dash .dash-ring{width:70px;height:70px}
   #dash #charge{top:74px}
 }
-@media(max-width:960px) and (min-width:601px) and (pointer:fine){.course-hud{width:min(420px,calc(100% - 500px))}.course-chip .chip-name{display:none}.course-bounty{width:156px}}
+@media(max-width:960px) and (min-width:601px) and (pointer:fine){.course-hud{width:min(420px,calc(100% - 500px))}.course-hud .course-chip .chip-name{display:none}.course-bounty{width:156px}}
 
 /* ---- Tiers, reduced effects, reduced motion ----------------------------------------------- */
 /* Static tier (low quality or software rendering): the material without loops or blur. */
@@ -924,7 +928,8 @@ h1 span{filter:none}
 .summary-icon{display:inline-grid;place-items:center;flex:none;width:22px;height:22px;margin-right:7px;border-radius:2px 6px 2px 6px;background:#0c1620;border:1px solid var(--edge);color:var(--hud-accent)}
 .summary-icon .course-icon{width:13px;height:13px}
 .summary-item{display:inline-flex;align-items:center}
-.course-summary dd>span:not([class]),.summary-item>span:not([class]){min-width:0}
+.summary-text{min-width:0}
+.course-summary dd>.summary-text{flex:1 1 0}
 .summary-item[data-kind=good] .summary-icon{color:var(--gold);border-color:#ffd76a88;background:#2a2008}
 .summary-item[data-kind=good]{color:var(--gold-ink)}
 .summary-item[data-kind=curse] .summary-icon{color:#ffc2ca;border:1px dashed #ff7a8a;background:#2b0a12}
