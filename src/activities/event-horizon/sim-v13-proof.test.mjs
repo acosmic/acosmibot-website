@@ -3,7 +3,7 @@
 // pilot who flies the corridor (with the documented mine sidestep, optionally taking every
 // power-up and one gate of every trio) must never touch anything, the corridor must never
 // run dry, and no lethal entity may spawn while the proof is broken.
-// Default: 2 x 47 flights x 400 s, plus 16 boss flights. EH_FULL=1: 2 x 950 flights x 600 s, plus 160.
+// Default: 114 flights x 400 s, plus 16 boss flights. EH_FULL=1: 2 x 950 flights x 600 s, plus 160.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { runProbe, probeJobs } from '../../../dev/eh13-probe.mjs';
