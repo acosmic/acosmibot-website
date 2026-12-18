@@ -244,6 +244,11 @@ async function flight(name, untilTime, { fresh = true, onTime = null } = {}) {
     else {
       if (flights.length === 0) { await ev(`window.__eventHorizonDev.casual()`); await sleep(500); }
       await clickEl('#launch'); // "Launch" in the lobby, "Fly again" on the results screen
+      // casual() shows the ship picker on a later frame; on a slow renderer that can move the
+      // button between measuring and clicking it. Click again if nothing started.
+      for (let retry = 0; retry < 3 && !(await until(async () => (await mode()) !== 'intro', 3000, 50)); retry++) {
+        console.log(`  ${name}: Launch did not start a flight, clicking again`); await clickEl('#launch');
+      }
     }
     if (!(await until(async () => (await mode()) === 'ready', 15000, 50))) console.log(`  !! ${name}: the flight did not reach the ready screen`);
   }
