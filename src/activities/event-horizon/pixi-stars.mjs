@@ -133,6 +133,6 @@ export function createStars({ width, height, theme, tier = 'high', reduced = fal
     // Output contract (pipeline.mjs): faint additive light, never above 1;
     // exposure and the tone curve belong to the present pass.
     setOutput() {},
-    destroy() { mesh.destroy(); geometry.destroy(); shader.destroy(); },
+    destroy() { mesh.destroy(); geometry.destroy(true); shader.destroy(); },
   };
 }

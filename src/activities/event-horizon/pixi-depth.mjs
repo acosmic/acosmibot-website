@@ -171,7 +171,7 @@ export function createDepthFx({ shadowLayer, foregroundLayer, width, height }) {
     hideForeground() { for (const d of debris) d.s.visible = d.rim.visible = false; },
     destroy() {
       for (const d of debris) for (const mesh of [d.s, d.rim]) { mesh.shader.destroy(); mesh.destroy(); }
-      quad.destroy();
+      quad.destroy(true);
       shadowTexture.destroy(true);
       for (const t of [...debrisTextures, ...rimTextures]) t.destroy(true);
     },

@@ -84,7 +84,7 @@ function poseLayer(texture, pose, rect = [0, 0, 1, 1], feather = 0) {
   } } });
   const mesh = new Mesh({ geometry, shader }); mesh.visible = false;
   const aspect = texture.source.pixelWidth / texture.source.pixelHeight;
-  return { mesh, aspect, rect, pose, u: shader.resources.boss.uniforms, destroy() { mesh.destroy(); geometry.destroy(); shader.destroy(); } };
+  return { mesh, aspect, rect, pose, u: shader.resources.boss.uniforms, destroy() { mesh.destroy(); geometry.destroy(true); shader.destroy(); } };
 }
 
 function drawEye(ctx, w, h) {

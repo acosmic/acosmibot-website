@@ -246,7 +246,7 @@ export function createPresentPass() {
       for (let i = 0; i < 3; i++) { grade.gain[i] += (gain[i] - grade.gain[i]) * blend; grade.lift[i] += (lift[i] - grade.lift[i]) * blend; }
       grade.saturation += (saturation - grade.saturation) * blend;
     },
-    destroy() { mesh.destroy(); geometry.destroy(); shader.destroy(); },
+    destroy() { mesh.destroy(); geometry.destroy(true); shader.destroy(); },
   };
 }
 
@@ -349,7 +349,7 @@ function passMesh(fragment, resources) {
   const root = new Container();
   root.addChild(mesh);
   return { mesh, shader, root, u: shader.resources.pass.uniforms,
-    destroy() { root.destroy({ children: true }); geometry.destroy(); shader.destroy(); } };
+    destroy() { root.destroy({ children: true }); geometry.destroy(true); shader.destroy(); } };
 }
 
 export function createHoleBloom(renderer) {

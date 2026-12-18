@@ -135,6 +135,6 @@ export function createDust({ camera, theme, width = 1280, height = 800, tier = '
     // Output contract (pipeline.mjs): faint additive light, never above 1;
     // exposure and the tone curve belong to the present pass.
     setOutput() {},
-    destroy() { mesh.destroy(); geometry.destroy(); shader.destroy(); },
+    destroy() { mesh.destroy(); geometry.destroy(true); shader.destroy(); },
   };
 }

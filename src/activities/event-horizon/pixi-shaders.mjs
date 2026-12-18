@@ -218,7 +218,7 @@ export function createHoleMesh(camera, theme, { ratio = 2, detail = 4 } = {}) {
     setDetail(octaves) { u.uDetail = octaves; },
     // Exposure belongs to the present pass; only the HDR switch matters here.
     setOutput({ hdr = false } = {}) { u.uHdr = hdr ? 1 : 0; },
-    destroy() { mesh.destroy(); geometry.destroy(); shader.destroy(); } };
+    destroy() { mesh.destroy(); geometry.destroy(true); shader.destroy(); } };
 }
 
 // A flickering plasma plume: white-hot core, cyan body, blue tips.
@@ -249,5 +249,5 @@ export function createFlameMesh() {
   const u = shader.resources.flame.uniforms;
   return { mesh, update(time, alpha, tint) {
     u.uTime = time; u.uAlpha = alpha; if (tint) { u.uTint[0] = tint[0]; u.uTint[1] = tint[1]; u.uTint[2] = tint[2]; }
-  }, destroy() { mesh.destroy(); geometry.destroy(); shader.destroy(); } };
+  }, destroy() { mesh.destroy(); geometry.destroy(true); shader.destroy(); } };
 }

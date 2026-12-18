@@ -201,7 +201,7 @@ export function createObjectFx({ scene, world, objects, ui, ship, shipTurn, rock
       bakes.clear();
       motion.destroy(); hull.destroy(); depth.destroy();
       streakTexture.destroy(true);
-      quad.destroy();
+      quad.destroy(true);
     },
   };
 }

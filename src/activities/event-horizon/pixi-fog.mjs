@@ -168,7 +168,7 @@ export function createFog({ renderer, width, height, theme, camera, tier = 'high
     setOutput() {},
     destroy() {
       view.destroy(); gasStage.destroy({ children: true });
-      gasGeometry.destroy(); displayGeometry.destroy(); gasShader.destroy(); displayShader.destroy();
+      gasGeometry.destroy(true); displayGeometry.destroy(true); gasShader.destroy(); displayShader.destroy();
       target.destroy(true);
     },
   };

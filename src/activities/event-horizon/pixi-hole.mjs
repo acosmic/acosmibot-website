@@ -164,7 +164,7 @@ export function createHoleScene({width,height,ratio=2,camera,reduced=false,palet
     destroy(){
       disk.destroy();
       stage.destroy({children:true});
-      for(const {geometry,shader} of meshes){geometry.destroy();shader.destroy();}
+      for(const {geometry,shader} of meshes){geometry.destroy(true);shader.destroy();}
       for(const texture of textures)texture.destroy(true);
     }};
 }

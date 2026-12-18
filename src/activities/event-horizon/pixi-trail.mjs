@@ -102,7 +102,7 @@ export function createRibbon(capacity = 96) {
       }
       posBuffer.update(); infoBuffer.update();
     },
-    destroy() { mesh.destroy(); geometry.destroy(); shader.destroy(); },
+    destroy() { mesh.destroy(); geometry.destroy(true); shader.destroy(); },
   };
 }
 

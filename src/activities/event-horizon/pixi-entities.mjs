@@ -43,7 +43,7 @@ function build(fragment, uniforms, extent, blend) {
   } } });
   const mesh = new Mesh({ geometry, shader });
   mesh.blendMode = blend;
-  return { mesh, u: shader.resources.fx.uniforms, destroy() { mesh.destroy(); geometry.destroy(); shader.destroy(); } };
+  return { mesh, u: shader.resources.fx.uniforms, destroy() { mesh.destroy(); geometry.destroy(true); shader.destroy(); } };
 }
 const f32 = value => ({ value, type: 'f32' });
 const vec3 = v => ({ value: new Float32Array(v), type: 'vec3<f32>' });

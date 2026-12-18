@@ -50,5 +50,5 @@ void main(){
 }`;
   const shader=Shader.from({gl:{vertex,fragment},resources:{heatUniforms:{uSize:{value:84,type:'f32'},uHeat:{value:0,type:'f32'},uTime:{value:0,type:'f32'},uReduced:{value:0,type:'f32'}}}});
   const mesh=new Mesh({geometry,shader});mesh.blendMode='screen';
-  return {mesh,update(size,heat,time,reduced){const u=shader.resources.heatUniforms.uniforms;u.uSize=size;u.uHeat=heat;u.uTime=time;u.uReduced=reduced?1:0;mesh.visible=heat>0;},destroy(){mesh.destroy();geometry.destroy();shader.destroy();}};
+  return {mesh,update(size,heat,time,reduced){const u=shader.resources.heatUniforms.uniforms;u.uSize=size;u.uHeat=heat;u.uTime=time;u.uReduced=reduced?1:0;mesh.visible=heat>0;},destroy(){mesh.destroy();geometry.destroy(true);shader.destroy();}};
 }
