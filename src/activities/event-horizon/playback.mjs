@@ -4,6 +4,9 @@ import { PLAYBACK_LISTS } from './flight-fields.mjs';
 const mix=(a,b,t)=>a+(b-a)*t;
 const clamp=(n,low,high)=>Math.max(low,Math.min(high,n));
 const rootFields=['time','clock','radius','velocity','heat','score','multiplier'];
+// Largest change between two snapshots (about 100 ms apart) that is still motion. A portal
+// moves the pilot .24 lanes at once: that is drawn as a jump, never a glide through hazards.
+const SNAP={radius:.1};
 const objectFields=['radius','angle','spin','x','y','age','warning','phaseFade'];
 function blendObjects(a,b,t,fields=objectFields){
   const next=new Map(b.filter(o=>o.id).map(o=>[o.id,o]));
@@ -63,7 +66,7 @@ export class SnapshotPlayback {
     if(!b||time<=a.time)return a;
     if(time>=b.time)return b;
     const t=(time-a.time)/(b.time-a.time),state={...a.state};
-    for(const key of rootFields)if(Number.isFinite(a.state[key])&&Number.isFinite(b.state[key]))state[key]=mix(a.state[key],b.state[key],t);
+    for(const key of rootFields)if(Number.isFinite(a.state[key])&&Number.isFinite(b.state[key]))state[key]=Math.abs(b.state[key]-a.state[key])>(SNAP[key]??Infinity)?(t<.5?a.state[key]:b.state[key]):mix(a.state[key],b.state[key],t);
     if(a.state.phase>0&&b.state.phase>0)state.phase=mix(a.state.phase,b.state.phase,t);
     if(Math.abs(b.state.energy-a.state.energy)<10)state.energy=mix(a.state.energy,b.state.energy,t);
     state.objects=blendObjects(a.state.objects,b.state.objects,t);

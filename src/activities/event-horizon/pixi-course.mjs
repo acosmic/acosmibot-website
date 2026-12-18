@@ -273,9 +273,11 @@ export function createCourseLayer({ scene, world, ui, overlay, objects, holeGlow
   function memoFor(run) {
     const key = runKey(run);
     if (!memo || memo.key !== key || run.tick < memo.tick) {
+      // fresh: the first frame of this flight on this screen (a new run, the crash replay or
+      // a watcher joining mid-flight). Whatever is already spent then is not a new event.
       memo = { key, tick: run.tick, gates: new Map(), pickup: null, crystals: new Map(), shield: run.shield ?? 0,
-        portals: new Map(), timers: {}, jetShot: null, effects: [], used: new Map() };
-    }
+        portals: new Map(), timers: {}, jetShot: null, effects: [], used: new Map(), fresh: true };
+    } else memo.fresh = false;
     memo.tick = run.tick;
     return memo;
   }
@@ -660,12 +662,25 @@ export function createCourseLayer({ scene, world, ui, overlay, objects, holeGlow
       dashedArc(overGfx, g.cx, g.cy, well.radius * R, screenAngle(-.08), screenAngle(well.angle - well.size * 1.5), 6, 7, settings.pulse ? -t * 30 : 0);
       overGfx.stroke({ width: 2, color: HOT, alpha: .55 });
     }
-    // Rocks inside its reach bend toward its lane: faint lines show the tug.
-    if (settings.fieldLines) for (const o of list(run.objects)) {
+    // Its reach: the window in which it bends rocks toward its lane (angle +- WELL_BEND_ANGLE,
+    // radius +- WELL_BEND_RANGE), a warm field with a dashed rim that travels with it.
+    const reach0 = Math.max(.3, well.radius - ENGINE.WELL_BEND_RANGE) * R, reach1 = (well.radius + ENGINE.WELL_BEND_RANGE) * R;
+    const ra0 = screenAngle(well.angle - ENGINE.WELL_BEND_ANGLE), ra1 = screenAngle(well.angle + ENGINE.WELL_BEND_ANGLE);
+    sector(fieldGfx, g.cx, g.cy, reach0, reach1, ra0, ra1);
+    fieldGfx.fill({ color: 0xff9a50, alpha: .07 });
+    for (const rr of [reach0, reach1]) dashedArc(overGfx, g.cx, g.cy, rr, ra0, ra1, 5, 6, settings.pulse ? t * 18 : 0);
+    overGfx.stroke({ width: 1.2, color: 0xffb070, alpha: .45 });
+    // Rocks inside its reach bend toward its lane: a curved arrow from each rock to where
+    // the well is pulling it, brighter the closer it is to the lane.
+    for (const o of list(run.objects)) {
       if (!bentByWell(o, well)) continue;
-      const q = polarPoint(g, o.radius, o.angle), k = 1 - Math.abs(well.radius - o.radius) / ENGINE.WELL_BEND_RANGE;
-      overGfx.moveTo(q.x, q.y).lineTo(q.x + (p.x - q.x) * .55, q.y + (p.y - q.y) * .55);
-      overGfx.stroke({ width: 1.2, color: 0xffb070, alpha: .15 + .35 * k });
+      const k = 1 - Math.abs(well.radius - o.radius) / ENGINE.WELL_BEND_RANGE, q = polarPoint(g, o.radius, o.angle);
+      const towards = polarPoint(g, o.radius + (well.radius - o.radius) * .8, o.angle - .12);
+      const mid = polarPoint(g, o.radius + (well.radius - o.radius) * .2, o.angle - .08);
+      overGfx.moveTo(q.x, q.y).quadraticCurveTo(mid.x, mid.y, towards.x, towards.y);
+      const dx = towards.x - mid.x, dy = towards.y - mid.y, len = Math.hypot(dx, dy) || 1, ux = dx / len, uy = dy / len, s = 5;
+      overGfx.moveTo(towards.x - ux * s - uy * s * .6, towards.y - uy * s + ux * s * .6).lineTo(towards.x, towards.y).lineTo(towards.x - ux * s + uy * s * .6, towards.y - uy * s - ux * s * .6);
+      overGfx.stroke({ width: settings.fieldLines ? 2 : 1.5, color: 0xffc080, alpha: .45 + .5 * k });
     }
     // The pilot feels it too: arrows by the ship toward the well's radius.
     const pull = wellPull(well, run);
@@ -688,6 +703,7 @@ export function createCourseLayer({ scene, world, ui, overlay, objects, holeGlow
     for (const portal of items) {
       if (i >= portalFx.length) break;
       const fx = portalFx[i++], p = polarPoint(g, portal.radius, portal.angle), rr = portal.size * R;
+      if (portal.used && !m.used.has(portal.id) && m.fresh) m.used.set(portal.id, -Infinity); // closed before we joined
       if (portal.used && !m.used.has(portal.id)) {
         m.used.set(portal.id, t);
         const color = rgbHex(PORTAL_COLORS[portal.exit ? 1 : 0]);

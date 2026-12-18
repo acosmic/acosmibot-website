@@ -6,11 +6,14 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRun, step, pilotRadius, specialState } from './sim.mjs';
-import { drawRadius, polarPoint, courseLook, edgeDeath, ENGINE } from './course-geometry.mjs';
-import { drawCourseCanvas, beginCanvasWorld } from './canvas-course.mjs';
+import { drawRadius, polarPoint, courseLook, edgeDeath, runKey, ENGINE } from './course-geometry.mjs';
+import { drawCourseCanvas, beginCanvasWorld, drawCourseLanes } from './canvas-course.mjs';
+import { drawBlackHole } from './black-hole.mjs';
+import { SnapshotPlayback } from './playback.mjs';
+import { drawSpecial } from './phases-fx.mjs';
 import { controlCopy, phaseTag, LANE_COPY } from './course-copy.mjs';
 import { holeTextLayout, phaseBlock } from './phases-fx.mjs';
-import { holeTextFor, bossCaption } from './darkn1de-fx.mjs';
+import { holeTextFor, bossCaption, drawDarkn1de, darkn1deView } from './darkn1de-fx.mjs';
 import { won, createVictoryClock, victoryPose } from './juice.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -170,3 +173,54 @@ test('the victory lap starts when a run completes and keeps the ship on screen',
 
 // Keep ENGINE in scope for the audit's lane bound (used by edgeDeath).
 test('edge death bound is the engine lane minimum', () => assert.equal(ENGINE.LANE_MIN, .465));
+
+// ---- 10. Watchers ----------------------------------------------------------------------------------
+// What a watcher receives: no planner internals and no seed (the relay strips plan, knots
+// and reserve and zeroes seed and rng; here they are removed, so any read is caught).
+const FORBIDDEN = ['seed', 'rng', 'plan', 'knots', 'reserve'];
+function watcherSnapshot(s) {
+  const copy = JSON.parse(JSON.stringify(s));
+  for (const key of FORBIDDEN) delete copy[key];
+  copy.events = [];
+  return new Proxy(copy, { get(target, key) { if (FORBIDDEN.includes(key)) throw new Error(`a watcher's draw read ${String(key)}`); return target[key]; } });
+}
+function flyTo(seed, flags, override, until) {
+  const s = createRun(seed, flags, override);
+  while (s.alive && !until(s) && s.tick < 60 * 400) step(s, { boost: s.radius + s.velocity * .25 < .8, dash: s.energy >= 100 && s.tick % 97 === 0 });
+  return s;
+}
+test('watchers: the draw path never reads seed, rng, plan, knots or reserve, and a mid-flight join draws its first frame', () => {
+  const g = { cx: 195, cy: 490, r: 180 };
+  const states = [
+    flyTo(21, 0, { anomalies: ['whitehole'] }, s => s.time > 75),
+    flyTo(13, 13, { format: 'bossrush' }, s => s.darkStage === 2 || s.time > 120),
+    flyTo(4, 0, { anomalies: ['retro', 'dense'] }, s => s.gates.length + s.powerups.length + s.mines.length + s.wells.length + s.portals.length + s.comets.length > 0 && s.time > 40),
+  ];
+  for (const state of states) {
+    const playback = new SnapshotPlayback();
+    playback.push(watcherSnapshot(state), 'playing', 0, 1000);
+    const first = playback.sample(1016);
+    assert.ok(first?.state, 'the first snapshot is drawable on its own');
+    const view = first.state, { ctx } = recorder();
+    assert.equal(runKey(view), runKey(state));
+    const look = beginCanvasWorld(ctx, g, view, 'watching');
+    drawBlackHole(ctx, 1, g, false, {}, { look }, 0, view.time);
+    drawCourseLanes(ctx, g, look);
+    drawCourseCanvas(ctx, g, view, 'watching', 1, false);
+    const layout = holeTextFor({ g, run: view, phase: phaseBlock(view, specialState(view)) });
+    drawDarkn1de(ctx, g, view, {}, false, null, layout);
+    drawSpecial(ctx, g, view, specialState(view), false, true, 'classic', layout);
+    darkn1deView(view, false);
+    assert.equal(drawRadius(view, 'watching'), pilotRadius(state));
+  }
+});
+test('watchers see a portal jump as a jump, not a glide across the lanes', () => {
+  const a = createRun(2), b = createRun(2);
+  a.time = 10; b.time = 10.1; a.radius = .6; b.radius = .84;
+  const playback = new SnapshotPlayback({ delay: 0 });
+  playback.push(watcherSnapshot(a), 'playing', 0, 0);
+  playback.push(watcherSnapshot(b), 'playing', 0, 100);
+  const radii = [];
+  for (let now = 101; now < 220; now += 8) radii.push(playback.sample(now).state.radius);
+  assert.ok(radii.every(r => r === .6 || r === .84), `no in-between radius: ${radii.map(r => r.toFixed(3)).join(' ')}`);
+});

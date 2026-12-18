@@ -17,8 +17,8 @@ import { seasonTheme, paintBackdrop, hazardRotation } from '../src/activities/ev
 import { riderArt } from '../src/activities/event-horizon/rocket-art.mjs';
 import { drawBlackHole } from '../src/activities/event-horizon/black-hole.mjs';
 import { drawObjectArt } from '../src/activities/event-horizon/object-art.mjs';
-import { drawSpecial } from '../src/activities/event-horizon/phases-fx.mjs';
-import { drawDarkn1de, POSE_NAMES } from '../src/activities/event-horizon/darkn1de-fx.mjs';
+import { drawSpecial, phaseBlock } from '../src/activities/event-horizon/phases-fx.mjs';
+import { drawDarkn1de, POSE_NAMES, holeTextFor } from '../src/activities/event-horizon/darkn1de-fx.mjs';
 import { tideStrength } from '../src/activities/event-horizon/tide-fx.mjs';
 import { beginCanvasWorld, drawCourseLanes, drawCourseCanvas } from '../src/activities/event-horizon/canvas-course.mjs';
 import { drawRadius, polarPoint } from '../src/activities/event-horizon/course-geometry.mjs';
@@ -153,12 +153,16 @@ function cheat(name) {
 }
 
 // What a watcher receives from the relay: a JSON snapshot without the planner internals
-// and the Daily seed (plan, knots, reserve removed; seed and rng zeroed; no events).
+// and the Daily seed (plan, knots, reserve removed; seed and rng zeroed; no events). Here
+// they are removed outright and every read of them is counted (__lab.forbiddenReads), so
+// the lab proves the renderers never depend on them.
+const FORBIDDEN = new Set(['seed', 'rng', 'plan', 'knots', 'reserve']);
+const forbiddenReads = {};
 function spectatorSnapshot(s) {
   const copy = JSON.parse(JSON.stringify(s));
-  delete copy.plan; delete copy.knots; delete copy.reserve;
-  copy.seed = 0; copy.rng = 0; copy.events = [];
-  return copy;
+  for (const key of FORBIDDEN) delete copy[key];
+  copy.events = [];
+  return new Proxy(copy, { get(target, key) { if (FORBIDDEN.has(key)) forbiddenReads[key] = (forbiddenReads[key] ?? 0) + 1; return target[key]; } });
 }
 
 // ---- Canvas fallback (mirrors game.mjs's Canvas pass, minus HUD and juice) --------------
@@ -170,7 +174,8 @@ function drawCanvas(view, mode, dt) {
   ctx.globalAlpha = 1;
   const look = beginCanvasWorld(ctx, camera, view, mode);
   drawBlackHole(ctx, t, camera, reduced, holeCache ??= {}, { lane: false }, tideStrength(view, reduced), view.time, seasonTheme(season).hole);
-  drawCourseLanes(ctx, camera, look);
+  const holeText = mode !== 'intro' ? holeTextFor({ g: camera, run: view, reduced, phase: phaseBlock(view, specialState(view)) }) : null;
+  drawCourseLanes(ctx, camera, look, { arc: holeText?.arc ?? true });
   if (mode !== 'intro') {
     for (const o of [...view.objects, ...view.crossers]) {
       const p = o.type === 'crosser' ? { x: camera.cx + o.x * camera.r, y: camera.cy + o.y * camera.r } : polarPoint(camera, o.radius, o.angle);
@@ -178,8 +183,8 @@ function drawCanvas(view, mode, dt) {
       ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(hazardRotation(o, season)); drawObjectArt(ctx, o, obstacleSize(camera.r, o.size), reduced, season); ctx.restore();
     }
     drawCourseCanvas(ctx, camera, view, mode, t, reduced);
-    drawDarkn1de(ctx, camera, view, darkImages, reduced);
-    drawSpecial(ctx, camera, view, specialState(view), reduced, true, season);
+    drawDarkn1de(ctx, camera, view, darkImages, reduced, null, holeText);
+    drawSpecial(ctx, camera, view, specialState(view), reduced, true, season, holeText);
   }
   const p = polarPoint(camera, drawRadius(view, mode), 0), size = rocketSize(camera.r);
   ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(Math.PI * .23 - view.velocity * .6);
@@ -275,6 +280,11 @@ window.__lab = {
   step(n = 1) { for (let i = 0; i < n; i++) tick(); interp.reset(); },
   run: () => run,
   stats: () => gpu.stats(),
+  forbiddenReads: () => ({ ...forbiddenReads }),
+  // Real WebGL context loss and restore (WEBGL_lose_context) for the robustness checks.
+  loseContext() { const gl = glCanvas.getContext('webgl2') ?? glCanvas.getContext('webgl'); const ext = gl?.getExtension('WEBGL_lose_context'); window.__labLose = ext; ext?.loseContext(); return !!ext; },
+  restoreContext() { window.__labLose?.restoreContext(); return !!window.__labLose; },
+  renderer: () => gpu,
   // Frame intervals and render-call CPU time over `seconds`.
   async perf(seconds = 8) {
     frames.length = costs.length = 0; sampling = performance.now() + seconds * 1000;

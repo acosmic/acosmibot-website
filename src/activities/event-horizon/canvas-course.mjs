@@ -10,7 +10,7 @@
 //   drawCourseCanvas(ctx, g, run, mode, t, reduced)   after the objects, before the ship
 // Text drawn while the world is mirrored stays upright (installUprightText).
 import { ENGINE, courseLook, laneMarks, screenAngle, polarPoint, polarDistance, flareRegion, jetRegion,
-  hotLaneRegion, flareEta, cometEta, wellPull, drawRadius, magnetReach, mirrorAlign, runKey } from './course-geometry.mjs';
+  hotLaneRegion, flareEta, cometEta, wellPull, bentByWell, drawRadius, magnetReach, mirrorAlign, runKey } from './course-geometry.mjs';
 import { LANE_COPY } from './course-copy.mjs';
 import { TONES, gateTone, drawGate, drawPowerUp, drawMine, drawMineHalo, drawGravityWell, drawPortal, drawCometHead } from './entity-art.mjs';
 
@@ -167,6 +167,15 @@ export function drawCourseCanvas(ctx, g, run, mode, t, reduced) {
   // Gravity well: body, lethal ring, its lane ahead, and pull arrows by the ship.
   for (const w of list(run.wells)) {
     const p = polarPoint(g, w.radius, w.angle);
+    // Its reach (where it bends rocks) and a curved arrow on every rock it is bending.
+    const a0 = screenAngle(w.angle - ENGINE.WELL_BEND_ANGLE), a1 = screenAngle(w.angle + ENGINE.WELL_BEND_ANGLE);
+    annular(ctx, cx, cy, Math.max(.3, w.radius - ENGINE.WELL_BEND_RANGE) * r, (w.radius + ENGINE.WELL_BEND_RANGE) * r, a0, a1);
+    ctx.fillStyle = 'rgba(255,154,80,.07)'; ctx.fill(); ctx.setLineDash([5, 6]); ctx.strokeStyle = 'rgba(255,176,112,.45)'; ctx.lineWidth = 1.2; ctx.stroke(); ctx.setLineDash([]);
+    for (const o of list(run.objects)) {
+      if (!bentByWell(o, w)) continue;
+      const q = polarPoint(g, o.radius, o.angle), mid = polarPoint(g, o.radius + (w.radius - o.radius) * .2, o.angle - .08), to = polarPoint(g, o.radius + (w.radius - o.radius) * .8, o.angle - .12);
+      ctx.strokeStyle = 'rgba(255,192,128,.8)'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(q.x, q.y); ctx.quadraticCurveTo(mid.x, mid.y, to.x, to.y); ctx.stroke();
+    }
     at(ctx, p, () => drawGravityWell(ctx, w.size * r * 5.2));
     ctx.strokeStyle = '#ffcf8ae6'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(p.x, p.y, w.size * r, 0, TAU); ctx.stroke();
     if (w.angle > 0) {
