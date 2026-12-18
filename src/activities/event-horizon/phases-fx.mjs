@@ -70,7 +70,9 @@ export function phaseBlock(run,state){
   const short=stacked?state.kinds.map(k=>((PHASE_COPY[k]??STAGE_COPY[k])?.short??'').toUpperCase()).join(' + '):(phaseNames[state.kind]??'');
   return {lines,stacked,cue:phaseTag(state,run),short};
 }
-export function holeTextLayout({r,phase=null,combo=null,boss=false,card=false,glitch=false,caption=['','']}){
+// eyes: Darkn1de's omen eyes ({y, alpha, open, scale} in hole radii, darkn1de-fx voidEyes). They
+// open where the headline sits, so while they show the headline steps down below them.
+export function holeTextLayout({r,phase=null,combo=null,boss=false,card=false,glitch=false,caption=['',''],eyes=null}){
   const sizes={name:clampN(r*.064,12,phase?.stacked?18:24),cue:clampN(r*.052,11,18),combo:clampN(r*.045,11,28),compact:clampN(r*.03,10,14),caption:Math.max(10,r*.034)};
   const occupied=boss||card||glitch;
   let headline=null,compact=null;
@@ -86,6 +88,12 @@ export function holeTextLayout({r,phase=null,combo=null,boss=false,card=false,gl
     else if(phase)compact={kind:'phase',text:phase.short};
   }else if(combo){headline=comboBlock;if(phase)compact={kind:'phase',text:phase.short};}
   else if(phase)headline=phaseHeadline;
+  const seen=eyes?Math.min(1,Math.max(0,eyes.alpha*eyes.open*4)):0;
+  if(headline&&seen>0){
+    const top=headline.lines[0].y-headline.lines[0].size*SPACING/2,below=(eyes.y+.05*(eyes.scale??1))*r+4;
+    const shift=Math.max(0,below-top)*seen*seen*(3-2*seen);
+    if(shift>0)headline={...headline,lines:headline.lines.map(l=>({...l,y:l.y+shift}))};
+  }
   // Bottom stack: compact line, then his name and control cue.
   const stack=[];
   if(compact)stack.push(compact.ref={y:r*.265,size:sizes.compact});

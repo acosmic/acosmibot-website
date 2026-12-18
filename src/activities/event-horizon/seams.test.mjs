@@ -148,6 +148,22 @@ test('in-hole text never overlaps, from a phone to a desktop, in every combinati
       if (boss) assert.equal(layout.arc, false);
     }
 });
+test('Darkn1de\'s omen eyes never sit on the phase headline', () => {
+  const phase2 = { lines: ['STELLAR FLARES', 'COMET RUN'], stacked: true, cue: 'DOUBLE PRESSURE', short: 'FLARES + COMETS' };
+  const phase1 = { lines: ['GRAVITY', 'TIDE'], stacked: false, cue: 'STRONG PULL +15%', short: 'GRAVITY TIDE' };
+  // Every eye placement darkn1de-fx stages before he arrives (y in hole radii, scale).
+  for (const r of [150, 180, 260, 448]) for (const phase of [phase1, phase2])
+    for (const [y, scale] of [[-.04, 1], [-.075, 1], [-.05, .8], [-.17, .85], [-.17, 1.25]]) {
+      const layout = holeTextLayout({ r, phase, eyes: { y, alpha: .9, open: 1, scale }, caption: ['', ''] });
+      const eyeBottom = (y + .135 * scale * .5625 / 2) * r, first = layout.headline.lines[0];
+      assert.ok(first.y - first.size / 2 >= eyeBottom, `r=${r} eyes at ${y} cover ${first.text}`);
+      layout.r = r; layout.caption.text = ['', ''];
+      const list = rows(layout);
+      for (let i = 1; i < list.length; i++) assert.ok(list[i].top >= list[i - 1].bottom - .01, `r=${r} ${list[i - 1].what} overlaps ${list[i].what}`);
+      const last = layout.headline.lines.at(-1);
+      assert.ok(last.y + last.size / 2 < .42 * r, 'the headline stays inside the hole');
+    }
+});
 test('the layout reads the phase and the boss from state alone', () => {
   const s = createRun(11, 13, { format: 'bossrush' });
   for (let i = 0; i < 60 * 40 && s.alive && !s.darkStage; i++) step(s, { boost: s.radius + s.velocity * .25 < .8 });

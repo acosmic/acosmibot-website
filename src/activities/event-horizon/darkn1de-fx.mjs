@@ -312,7 +312,7 @@ function fallbackShapes(run, view) {
 export function holeTextFor({ g, run, reduced = false, phase = null, combo = null, view = null }) {
   const v = view ?? darkn1deView(run, reduced);
   return holeTextLayout({ r: g.r, phase, combo, boss: v.layers.some(l => l.alpha * (1 - (l.dissolve ?? 0)) > .08),
-    card: !!(v.title && v.title.alpha > .01), glitch: v.captionGlitch, caption: bossCaption(run) });
+    card: !!(v.title && v.title.alpha > .01), glitch: v.captionGlitch, caption: bossCaption(run), eyes: v.voidEyes });
 }
 export function drawDarkn1de(ctx, g, run, images, reduced, memory = null, textLayout = null) {
   const view = darkn1deView(run, reduced, memory);

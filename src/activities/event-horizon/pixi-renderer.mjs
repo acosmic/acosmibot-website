@@ -357,7 +357,7 @@ export async function createFlightRenderer(canvas,{onLost=()=>{},onRestored=()=>
     const comboOn=mode==='playing'&&t<comboUntil,card=showDark&&darkView.title&&darkView.title.alpha>.01;
     const bossArt=showDark&&darkView.layers.some(l=>l.alpha*(1-(l.dissolve??0))>.08);
     const textLayout=holeTextLayout({r:g.r,phase:mode!=='intro'?phaseBlock(run,phase):null,combo:comboOn?{title:comboTitle,text:comboText}:null,
-      boss:bossArt,card:!!card,glitch:showDark&&darkView.captionGlitch,caption:showDark?bossCaption(run):['','']});
+      boss:bossArt,card:!!card,glitch:showDark&&darkView.captionGlitch,caption:showDark?bossCaption(run):['',''],eyes:showDark?darkView.voidEyes:null});
     drawBackground(t,dt,offset,reduced,kinds,showDark?darkView.starDim:0);
     const x=g.cx,size=rocketSize(g.r);let y=g.cy-drawRadius(run,mode)*g.r;
     // Camera: lobby wide shot, dive into orbit on launch, punch toward the ship.
