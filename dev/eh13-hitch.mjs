@@ -126,10 +126,11 @@ const ws = new WebSocket(target.webSocketDebuggerUrl);
 await new Promise((resolve, reject) => { ws.onopen = resolve; ws.onerror = reject; });
 let nextId = 0;
 const pending = new Map(), consoleErrors = [], traceEvents = [];
-let traceDone = null;
+let traceDone = null, navigated = 0, reloads = 0;
 ws.onmessage = event => {
   const m = JSON.parse(event.data);
   if (m.id && pending.has(m.id)) { pending.get(m.id)(m); pending.delete(m.id); return; }
+  if (m.method === 'Page.frameNavigated' && !m.params.frame.parentId && navigated++) { console.log('!! the page reloaded (a source file changed?): this run is invalid'); reloads++; }
   if (m.method === 'Tracing.dataCollected') { traceEvents.push(...m.params.value); return; }
   if (m.method === 'Tracing.tracingComplete') { traceDone?.(); return; }
   if (m.method === 'Runtime.exceptionThrown') consoleErrors.push('exception: ' + (m.params.exceptionDetails.exception?.description || m.params.exceptionDetails.text).split('\n')[0]);
@@ -143,8 +144,16 @@ async function ev(expression) {
   return r.result?.result?.value;
 }
 const key = (type, code = 'Space') => send('Input.dispatchKeyEvent', { type, code, key: code === 'Space' ? ' ' : code, windowsVirtualKeyCode: code === 'Space' ? 32 : 0 });
-const label = name => ev(`window.__hh.label=${JSON.stringify(name)}`);
+const label = name => ev(`window.__hh.label=${JSON.stringify(name)};console.timeStamp(${JSON.stringify(name)})`);
 const mode = () => ev(`window.__eventHorizonDev?.mode?.()`);
+// A real press on an element (pointerdown ... release 80 ms later ... click), as a pilot does.
+async function clickEl(selector) {
+  const r = await ev(`(()=>{const b=document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect();return {x:b.x+b.width/2,y:b.y+b.height/2}})()`);
+  await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: r.x, y: r.y });
+  await send('Input.dispatchMouseEvent', { type: 'mousePressed', x: r.x, y: r.y, button: 'left', clickCount: 1 });
+  await sleep(80);
+  await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: r.x, y: r.y, button: 'left', clickCount: 1 });
+}
 
 await send('Page.enable'); await send('Runtime.enable'); await send('Log.enable');
 await send('Emulation.setDeviceMetricsOverride', { width: WIDTH, height: HEIGHT, deviceScaleFactor: DPR, mobile: PHONE });
@@ -153,7 +162,7 @@ if (THROTTLE > 1) await send('Emulation.setCPUThrottlingRate', { rate: THROTTLE 
 await send('Page.addScriptToEvaluateOnNewDocument', { source: INSTRUMENT });
 if (PROFILE) { await send('Profiler.enable'); await send('Profiler.setSamplingInterval', { interval: 500 }); }
 if (TRACE) await send('Tracing.start', { transferMode: 'ReportEvents', traceConfig: { recordMode: 'recordContinuously',
-  includedCategories: ['gpu', 'gpu.angle', 'disabled-by-default-gpu.angle', 'gpu.capture', 'viz', 'toplevel', 'v8', 'blink', 'cc', 'disabled-by-default-devtools.timeline', 'devtools.timeline'] } });
+  includedCategories: TOUR === 'repro' ? ['gpu', 'gpu.angle', 'disabled-by-default-gpu.angle', 'gpu.capture', 'viz', 'toplevel', 'v8', 'blink', 'cc', 'disabled-by-default-devtools.timeline', 'devtools.timeline'] : ['gpu', 'viz', 'disabled-by-default-devtools.timeline', 'devtools.timeline'] } });
 await send('Page.navigate', { url: `http://localhost:${VITE}/activities/event-horizon/index.html?eh=seed:${SEED};ship:${SEED & 3}` });
 if (PROFILE) await send('Profiler.start');
 const syncMarks = [];
@@ -191,8 +200,8 @@ async function resumeIfPaused(tag) {
 async function flight(name, untilTime, { fresh = true } = {}) {
   await label(`${name}:ready`);
   if (fresh) {
-    if (flights.length === 0) await ev(`window.__eventHorizonDev.fly()`);
-    else await ev(`document.getElementById('launch').click()`); // "Fly again" on the results screen
+    if (flights.length === 0) { await ev(`window.__eventHorizonDev.casual()`); await sleep(500); }
+    await clickEl('#launch'); // "Launch" in the lobby, "Fly again" on the results screen
     await until(async () => (await mode()) === 'ready', 15000, 50);
   }
   await sleep(1500); // the ready screen as a player sees it
@@ -265,6 +274,7 @@ const live = await ev(`({...window.__hh.live})`);
 let profile = null;
 if (PROFILE) profile = (await send('Profiler.stop')).result.profile;
 const { buildReport } = await import('./eh13-hitch-report.mjs');
+if (reloads) consoleErrors.push(`page reloaded ${reloads}x during the run: results invalid`);
 const report = buildReport({ rows, loaf, profile, syncMarks, flights, selfPauses, consoleErrors, live,
   meta: { cdp: CDP, gpu: gpuName, dpr: DPR, width: WIDTH, height: HEIGHT, throttle: THROTTLE, tour: TOUR, seed: SEED, lobbyMs, minutes: +((Date.now() - started) / 60000).toFixed(1) } });
 console.log(report.text);

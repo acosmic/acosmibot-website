@@ -143,6 +143,7 @@ let discordClientId=null,profileBusy=false;
 let connecting = false;
 let live=null, presence=null, presenceMode='', flightStartedAt=null;
 let launchGraceFrames=0;
+const STALL_PAUSE_S=2.5;
 let watching=false, watchedStatus='connecting', watchedInput=0, lastWatchFrame=0, lastBroadcast=0;
 let liveFlights=[], liveStatus='connecting';
 const playback=new SnapshotPlayback();
@@ -247,6 +248,12 @@ $('watch-leave').addEventListener('click',()=>{$('back-title').click();});
 $('watch-switch').addEventListener('click',()=>{$('back-title').click();$('live-title').scrollIntoView({block:'center'});});
 const format = n => Math.floor(n).toLocaleString();
 const boosting = () => keys.size > 0 || pointers.size > 0;
+// A press and release that both land between two frames (a tap during a slow frame or a
+// stall) is owed to the sim as that many ticks of boost (at most the .1 s a frame may
+// advance), so a long frame never drops a tap.
+let boostPressAt=0,boostPressSeen=true,boostOwed=0;
+function pressBoost(e){if(!boosting()&&mode==='playing'){boostPressAt=e.timeStamp;boostPressSeen=false;}}
+function releaseBoost(e){if(!boosting()&&!boostPressSeen&&mode==='playing')boostOwed=clamp(Math.round((e.timeStamp-boostPressAt)/1000/DT),1,6);boostPressSeen=true;}
 const holdPrompt = () => mobileControls.matches ? 'Hold anywhere in the flight area to begin your flight.' : 'Hold Boost or Space to begin your flight.';
 function abandonTicket(){
   const old=ticket;ticket=null;
@@ -393,7 +400,7 @@ function countUpFinal(value){
     $('final-score').textContent=format(finalTarget*easeOutCubic(p));if(p<1)requestAnimationFrame(tick);else{$('final-score').textContent=format(finalTarget);finalAnim++;}};
   requestAnimationFrame(tick);
 }
-function clearInput() { keys.clear(); pointers.clear(); dashQueued=false; $('boost').classList.remove('active'); }
+function clearInput() { keys.clear(); pointers.clear(); dashQueued=false; boostOwed=0; boostPressSeen=true; $('boost').classList.remove('active'); }
 function syncHUD() {
   const counts=watching?watchedStats:pilotStats;
   const countText=statsCopy(counts)+(localDeathPending&&!watching?' · +1 pending':'')+(ticket?.casual&&!watching?' · this visit':'');
@@ -757,9 +764,9 @@ game.addEventListener('pointerdown',e=>{
   // The root lets touch players hold any unoccupied flight area, while real controls
   // retain their own behavior. A disabled dash never leaks a boost press underneath.
   if(!isFlightControlTarget(e.target)&&e.target.closest('button'))return;
-  e.preventDefault(); game.setPointerCapture(e.pointerId); pointers.add(e.pointerId); armFlight();
+  e.preventDefault(); game.setPointerCapture(e.pointerId); pressBoost(e); pointers.add(e.pointerId); armFlight();
 });
-for(const event of ['pointerup','pointercancel','lostpointercapture']) game.addEventListener(event,e=>pointers.delete(e.pointerId));
+for(const event of ['pointerup','pointercancel','lostpointercapture']) game.addEventListener(event,e=>{if(pointers.delete(e.pointerId))releaseBoost(e);});
 canvas.addEventListener('contextmenu',e=>e.preventDefault());
 window.addEventListener('keydown',e=>{
   if(e.target?.closest?.('input, textarea, select'))return;
@@ -769,10 +776,10 @@ window.addEventListener('keydown',e=>{
   if(e.code==='KeyR'&&(mode==='dead'||killcam)&&!e.repeat){e.preventDefault();if(!dailyAvailable())start('standard');return;}
   if(e.code==='KeyC'&&mode==='dead'&&!revealPending&&!e.repeat&&!$('crash-replay').hidden){e.preventDefault();beginKillcam();return;}
   if(mode!=='playing'&&mode!=='ready')return;
-  if(boostKeys.has(e.code)){e.preventDefault();keys.add(e.code);armFlight();}
+  if(boostKeys.has(e.code)){e.preventDefault();pressBoost(e);keys.add(e.code);armFlight();}
   if(e.code==='ShiftLeft'||e.code==='ShiftRight'){e.preventDefault();if(!e.repeat)dash();}
 });
-window.addEventListener('keyup',e=>keys.delete(e.code));
+window.addEventListener('keyup',e=>{if(keys.delete(e.code))releaseBoost(e);});
 window.addEventListener('blur',pause);
 document.addEventListener('visibilitychange',()=>{if(document.hidden){pause();clearInput();}else{last=performance.now();resize();}});
 window.addEventListener('pagehide',event=>{if(event.persisted){pause();clearInput();}else abandonTicket();});
@@ -945,10 +952,13 @@ function frame(now) {
   setProp('profile-share','disabled',profileBusy||connecting||!!presence);
   setText('profile-share',profileBusy?'Connecting profile…':presence?'Profile sharing enabled':'Show on Discord profile');
   const elapsed=Math.max(0,(now-last)/1000);last=now;frameMs=elapsed*1000;
-  // A long scheduling stall must not silently kill the player or advance time.
-  // The first frames of a run may wait on the GPU (a software renderer still
-  // compiling); dt is clamped below, so they cannot hurt the player.
-  if(elapsed>.6&&mode==='playing'&&!launchGraceFrames)pause();
+  // dt is clamped below, so a slow frame or a stall never advances the flight by more
+  // than .1 s: a long frame only slows the flight down, it cannot kill the player. One
+  // long frame (a busy system, a weak GPU) therefore just continues. A gap longer than
+  // STALL_PAUSE_S (system sleep, a debugger, a frozen webview) pauses the flight, so the
+  // pilot comes back to a paused flight. Tab switches pause through visibilitychange.
+  // The first frames of a run are exempt (a software renderer may still be compiling).
+  if(elapsed>STALL_PAUSE_S&&mode==='playing'&&!launchGraceFrames)pause();
   if(launchGraceFrames)launchGraceFrames--;
   const dt=Math.min(elapsed,.1);
   const presenceState=casualAvailable&&['playing','ready','dead'].includes(mode)?`casual-${mode}`:mode;
@@ -969,7 +979,8 @@ function frame(now) {
     // A hitstop holds the sim clock: no ticks, and the blend (so the picture) holds still.
     if(now>=hitstopUntil)accumulator+=dt;
     while(accumulator>=DT&&mode==='playing') {
-      const input={boost:boosting(),dash:dashQueued};
+      const input={boost:boosting()||boostOwed>0,dash:dashQueued};
+      if(boostOwed>0)boostOwed--;if(input.boost)boostPressSeen=true;
       if(import.meta.env.DEV&&devHooks.pilot)Object.assign(input,devHooks.pilot(run));
       if(replay.length>=ticket.maxTicks){
         if(ticket.casual){finish(true);showOverlay('FLIGHT COMPLETE','Ten-minute flight complete.','Fly again');break;}
@@ -1076,6 +1087,9 @@ async function bootRenderer(){
   let stage='loading';
   try{
     await loadFonts();
+    // The first AudioContext can block for ~200 ms: build it now, before the lobby animates (it
+    // starts suspended; the Launch press resumes it).
+    sound.prepare();
     if(usePixi){
       const {createFlightRenderer}=await import('./pixi-renderer.mjs');
       stage='initializing';
@@ -1096,7 +1110,7 @@ async function bootRenderer(){
   }
 }
 // Local visual QA only; stripped from production builds.
-if(import.meta.env.DEV)window.__eventHorizonDev={connectLive(options){live?.stop();live=new LiveClient({...options,onMessage:liveMessage,onStatus:setLiveStatus});$('live-lobby').hidden=false;live.start();},fly(){casualAvailable=true;setConnectionState('casual');void start();},lobby(used=false){rankedConnected=true;casualAvailable=false;dailyAttemptedDay=used?utcDay():null;setConnectionState('ready');},banner(){showBanner('NEW PHASE','GRAVITY TIDE','The hole surges · hold altitude','tide');},state:()=>({mode,score:run.score,heat:run.heat,frameMs,stats:gpu?.stats(),pipeline:{tier:pipeline.tier,scale:pipeline.scale,resolution:pipeline.resolution,hdr:pipeline.hdr,refresh:refreshMeter.hz,divisor:frameDivisorNow,budget:quality?.budgetMs,changes:quality?.changes,software:pipeline.software,gpu:gpu?.caps.gpu}}),run:()=>run,
+if(import.meta.env.DEV)window.__eventHorizonDev={connectLive(options){live?.stop();live=new LiveClient({...options,onMessage:liveMessage,onStatus:setLiveStatus});$('live-lobby').hidden=false;live.start();},fly(){casualAvailable=true;setConnectionState('casual');void start();},casual(){casualAvailable=true;setConnectionState('casual');},lobby(used=false){rankedConnected=true;casualAvailable=false;dailyAttemptedDay=used?utcDay():null;setConnectionState('ready');},banner(){showBanner('NEW PHASE','GRAVITY TIDE','The hole surges · hold altitude','tide');},state:()=>({mode,score:run.score,heat:run.heat,frameMs,stats:gpu?.stats(),pipeline:{tier:pipeline.tier,scale:pipeline.scale,resolution:pipeline.resolution,hdr:pipeline.hdr,refresh:refreshMeter.hz,divisor:frameDivisorNow,budget:quality?.budgetMs,changes:quality?.changes,software:pipeline.software,gpu:gpu?.caps.gpu}}),run:()=>run,
   alphas:()=>devAlphas.slice(),hooks:devHooks,mode:()=>mode,pipeline,hitstop,lockQuality(tier,scale=1){quality=null;gpu?.setQuality({tier,scale});},gpu:()=>gpu,lastPerf:()=>lastPerfBody,perf:(seconds=run.time)=>perfBody(perf,{flightSeconds:seconds,gpu:gpu?.caps.gpu,target:fpsTarget,auto:qualityMode==='auto',mobile:mobileControls.matches})};
 window.addEventListener('pagehide',event=>{if(event.persisted)return;disposed=true;cancelAnimationFrame(animationFrame);resizeObserver.disconnect();gpu?.destroy();});
 // DEV labs: forced courses (?eh=), warp (?warp=), a mock ranked server and course hooks.
