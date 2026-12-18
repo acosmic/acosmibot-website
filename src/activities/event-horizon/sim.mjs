@@ -226,7 +226,7 @@ const MIN_KNOT_GAP = .5, MAX_WAVE_DELAY = .6, PLAN_LEAD = 7;
 // Phase schedule (field s): the opening act's length, the breather between phases, the
 // shortest phase worth starting before Darkn1de, and the first power-up.
 const OPEN_LEN = 11, PHASE_GAP = 4, MIN_PHASE = 8, FIRST_POWERUP = 13, GUEST_WEIGHT = .3;
-const OPENING = 8, OPEN_FILL = .6, OPEN_PAD = .06;
+const OPENING = 8, OPEN_FILL = .6, DAILY_FILL = .7, OPEN_PAD = .06;
 const MAX_OBJECTS = 128, MAX_EVENTS = 48, MAX_KNOTS = 16, MAX_RESERVE = 16, NEVER = 1e9, SCORE_CAP = 1e9;
 const NO_INPUT = { boost: false, dash: false };
 const MAX_TICKS = 36000, SPRINT_TICKS = 10800, SPRINT_BONUS = 6000, DEPTH_RATE = 1.6, BOSS_BONUS = 2500;
@@ -478,7 +478,12 @@ function tideIn(a, t) {
 // Ramp time: Daily skips the quiet opening, sprint ramps twice as fast.
 function rampTime(s) { return (s.clock + (s.course.daily ? 20 : 0)) * (s.course.format === 'sprint' ? 2 : 1); }
 function fieldSpeed(s) { return (.54 + Math.min(.43, rampTime(s) * .0037)) * s.rules.field; }
-function waveInterval(s) { return Math.max(1.25, 2.1 - Math.min(1, rampTime(s) / 110) * .65) * s.rules.waveGap; }
+// Waves come every 2.1 s at launch, tightening to 1.45 s; a Daily starts 20 s up the ramp, so
+// it keeps the first v13 spacing (2.3 s less .85 over the ramp).
+function waveInterval(s) {
+  const daily = s.course.daily;
+  return Math.max(1.25, (daily ? 2.3 : 2.1) - Math.min(1, rampTime(s) / 110) * (daily ? .85 : .65)) * s.rules.waveGap;
+}
 
 export function specialState(s) {
   const kinds = s.specials.map(p => p.kind), pulsar = activePhase(s, 'pulsar');
@@ -851,11 +856,12 @@ function addObject(s, o) {
 // Places a hazard that arrives dt seconds before the knot (dt <= 0), unless it would
 // intrude on the corridor, a protected lane, or lose its 0.9 s telegraph.
 function put(s, w, dt, lane, type) {
-  // The opening (ramp time under OPENING) flies the course's formations sparse and with
-  // wider gaps: each hazard is kept with probability OPEN_FILL, and clear of the corridor
-  // by an extra OPEN_PAD.
-  const opening = rampTime(s) < OPENING;
-  if (opening && rand(s) >= OPEN_FILL) return;
+  // The opening (the first OPENING s of field time, on every format) flies the course's
+  // formations sparse and with wider gaps: each hazard is kept with probability OPEN_FILL
+  // (DAILY_FILL on a Daily, which starts 20 s up the ramp), and clear of the corridor by an
+  // extra OPEN_PAD.
+  const opening = s.clock < OPENING;
+  if (opening && rand(s) >= (s.course.daily ? DAILY_FILL : OPEN_FILL)) return;
   const size = sizeOf(s, type), angle = w.A + dt * w.w, spin = rand(s) * 6.28, shape = Math.floor(rand(s) * 10000);
   if (angle < .95 * w.w || lane < LANE_MIN - .03 || lane > LANE_MAX) return;
   if (w.avoid > 0 && Math.abs(lane - w.avoid) < .1) return;

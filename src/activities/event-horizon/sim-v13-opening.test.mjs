@@ -105,6 +105,36 @@ test('waves fly the course\'s own formations from the first one, plus one guest'
   assert.ok(guests.size >= 6);
 });
 
+// The opening is the first 8 s of field time on every format (a Daily starts 20 s up the ramp
+// and a sprint ramps twice as fast, so ramp time cannot mark it): hazards are kept at 60%,
+// 70% on a Daily, and none are thinned after it.
+test('the first 8 s fly sparse on every format: 60% of hazards, 70% on a Daily', async () => {
+  const src = readFileSync(new URL('./sim.mjs', import.meta.url), 'utf8');
+  const line = '  if (opening && rand(s) >= (s.course.daily ? DAILY_FILL : OPEN_FILL)) return;\n';
+  assert.ok(src.includes(line));
+  const dir = mkdtempSync(join(tmpdir(), 'eh13-fill-')), file = join(dir, 'engine.mjs');
+  writeFileSync(file, 'export const PUTS = [];\n' + src.replace(line,
+    '  const keep = !opening || rand(s) < (s.course.daily ? DAILY_FILL : OPEN_FILL);\n  PUTS.push([s.clock, opening, keep]);\n  if (!keep) return;\n'));
+  let F;
+  try { F = await import(pathToFileURL(file).href); } finally { rmSync(dir, { recursive: true, force: true }); }
+  const share = { standard: [0, 0], Daily: [0, 0], sprint: [0, 0] };
+  for (let i = 0; i < 120; i++) {
+    const group = i % 3 === 0 ? 'standard' : i % 3 === 1 ? 'Daily' : 'sprint';
+    const s = F.createRun(seedAt(i + 900), group === 'standard' ? 0 : DAILY(i % 6), group === 'sprint' ? { format: 'sprint' } : null);
+    F.PUTS.length = 0;
+    for (let t = 0; t < 16 * 60; t++) { s.alive = true; s.heat = 0; s.phase = 1; F.step(s, { boost: (s.radius < .82) !== F.isInverted(s) }); }
+    for (const [clock, opening, keep] of F.PUTS) {
+      assert.equal(opening, clock < 8, `${group} ${clock}`);
+      if (opening) { share[group][0]++; if (keep) share[group][1]++; } else assert.ok(keep);
+    }
+  }
+  const kept = g => share[g][1] / share[g][0];
+  assert.ok(share.standard[0] > 400 && share.Daily[0] > 400 && share.sprint[0] > 400, JSON.stringify(share));
+  assert.ok(Math.abs(kept('standard') - .6) < .05, 'standard ' + kept('standard').toFixed(3));
+  assert.ok(Math.abs(kept('Daily') - .7) < .05, 'Daily ' + kept('Daily').toFixed(3));
+  assert.ok(Math.abs(kept('sprint') - .7) < .05, 'sprint ' + kept('sprint').toFixed(3));
+});
+
 // A phase placed directly on an otherwise quiet course.
 function scene(kind, light, seconds) {
   const s = createRun(77, 0, { anomalies: [] });
