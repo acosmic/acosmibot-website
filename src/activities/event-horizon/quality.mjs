@@ -151,16 +151,37 @@ export function sampleFrame(q, intervalMs, now) {
 const COMMON_RATES = [30, 48, 50, 60, 72, 75, 85, 90, 100, 120, 144, 165, 170, 175, 180, 200, 240, 280, 300, 360];
 export function snapRefresh(hz) {
   if (!(hz > 0)) return 60;
-  for (const rate of COMMON_RATES) if (Math.abs(hz - rate) <= rate * .06) return rate;
-  return Math.round(Math.min(400, Math.max(30, hz)));
+  // The nearest common rate within 6% (several are closer together than that).
+  let best = 0;
+  for (const rate of COMMON_RATES) {
+    if (Math.abs(hz - rate) <= rate * .06 && (!best || Math.abs(hz - rate) < Math.abs(hz - best))) best = rate;
+  }
+  return best || Math.round(Math.min(400, Math.max(30, hz)));
 }
 
 // requestAnimationFrame fires once per display refresh when the page keeps up.
-// The fastest common interval of a window is the refresh period; a page that
-// cannot keep up only ever looks slower, so the estimate starts at 60 and
-// only rises, after two windows agree.
+// Each window of intervals gives two readings: the fastest common interval
+// (10th percentile) and the slowest (90th).
+//
+// Up: when the fastest interval shows a higher rate in two windows in a row.
+// A page that cannot keep up only ever looks slower, so this is never wrong.
+//
+// Down: a slower display (the window moved to another monitor, a battery
+// saver capped the panel) looks exactly like a page that cannot keep up. The
+// estimate comes down only when LOWER_AFTER windows in a row are steady at one
+// slower rate (fastest and slowest readings agree), and never below
+// LOWEST_DISPLAY. If the cause was the page, the lower estimate is still the
+// right one: the quality controller then holds that steady rate instead of
+// chasing one the page cannot reach. This cannot oscillate: going back up
+// needs frames at the higher rate, which the page only produces when it can
+// keep up, and then the higher estimate is correct.
+// resetRefresh starts over from 60 when the window changes screens.
+const LOWER_AFTER = 4, LOWEST_DISPLAY = 48;
 export function createRefreshMeter({ window = 90 } = {}) {
-  return { hz: 60, samples: new Float64Array(window), count: 0, pending: 0 };
+  return { hz: 60, samples: new Float64Array(window), count: 0, pending: 0, lowerHz: 0, lowerWindows: 0 };
+}
+export function resetRefresh(m) {
+  m.hz = 60; m.count = 0; m.pending = 0; m.lowerHz = 0; m.lowerWindows = 0;
 }
 export function sampleRefresh(m, deltaMs) {
   if (!(deltaMs > 2) || deltaMs > 100) return m.hz;
@@ -168,10 +189,15 @@ export function sampleRefresh(m, deltaMs) {
   if (m.count < m.samples.length) return m.hz;
   m.count = 0;
   const sorted = Float64Array.from(m.samples).sort();
-  const hz = snapRefresh(1000 / sorted[Math.floor(sorted.length * .1)]);
-  if (hz > m.hz) {
-    if (m.pending === hz) { m.hz = hz; m.pending = 0; } else m.pending = hz;
+  const fastest = snapRefresh(1000 / sorted[Math.floor(sorted.length * .1)]);
+  const slowest = snapRefresh(1000 / sorted[Math.floor(sorted.length * .9)]);
+  if (fastest > m.hz) {
+    if (m.pending === fastest) { m.hz = fastest; m.pending = 0; } else m.pending = fastest;
   } else m.pending = 0;
+  const steadyLower = fastest < m.hz && slowest === fastest && fastest >= LOWEST_DISPLAY;
+  if (!steadyLower) { m.lowerHz = 0; m.lowerWindows = 0; return m.hz; }
+  if (m.lowerHz === fastest) m.lowerWindows++; else { m.lowerHz = fastest; m.lowerWindows = 1; }
+  if (m.lowerWindows >= LOWER_AFTER) { m.hz = fastest; m.lowerHz = 0; m.lowerWindows = 0; }
   return m.hz;
 }
 

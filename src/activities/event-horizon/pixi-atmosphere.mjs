@@ -7,21 +7,20 @@
 // world directly beneath the hole, so the shadow swallows it and every hazard,
 // pickup and the ship draw above it.
 //
-// Tiers: low = all off (the baked nebula stays), medium/high/ultra scale fog
-// resolution, star and dust counts. Reduced effects: no dust, the fog is drawn
+// Tiers (pipeline.mjs, TIER_FEATURES): low = all off (the renderer shows its
+// baked nebula instead), medium/high/ultra scale fog resolution, star and dust counts. Reduced effects: no dust, the fog is drawn
 // once and does not move, deep stars do not drift or twinkle.
-import { Texture } from 'pixi.js';
 import { resolveSector, sectorTheme } from './sectors.mjs';
 import { tideStrength } from './tide-fx.mjs';
 import { createDust } from './pixi-dust.mjs';
 import { createFog } from './pixi-fog.mjs';
 import { createStars } from './pixi-stars.mjs';
 
-const ZERO = Object.freeze({ x: 0, y: 0 });
 
-// nebula: the baked nebula sprites the fog replaces. retire(texture) frees one
-// renderer-owned texture. sector: course.sector when the engine supplies it.
-export function createAtmosphere({ renderer, bg, world, hole, holeGlow, nebula = [], retire,
+// nebula: the renderer's nebula sprites; the fog and stars are layered right above
+// them (the renderer shows those sprites only on tiers without fog).
+// sector: course.sector when the engine supplies it.
+export function createAtmosphere({ renderer, bg, world, hole, holeGlow, nebula = [],
   camera, width, height, reduced = false, season = 'classic', sector, tier = 'high' }) {
   let theme = sectorTheme(resolveSector(sector), season);
   hole?.setTheme?.(theme);
@@ -33,17 +32,6 @@ export function createAtmosphere({ renderer, bg, world, hole, holeGlow, nebula =
   bg.addChildAt(fog.view, lastNebula + 1);
   bg.addChildAt(stars.mesh, lastNebula + 2);
   world.addChildAt(dust.mesh, world.getChildIndex(holeGlow));
-  // When the fog starts visible the baked nebula textures are freed for good;
-  // otherwise they stay as the low-tier sky.
-  let nebulaFreed = false;
-  function syncNebula() {
-    for (const sprite of nebula) if (sprite) sprite.visible = !fog.visible;
-    if (fog.visible && !nebulaFreed && retire) {
-      nebulaFreed = true;
-      for (const sprite of nebula) if (sprite && !sprite.destroyed) { const texture = sprite.texture; sprite.texture = Texture.EMPTY; retire(texture); }
-    }
-  }
-  syncNebula();
   let currentTier = tier, lastTime = null;
   return {
     get theme() { return theme; },
@@ -52,16 +40,19 @@ export function createAtmosphere({ renderer, bg, world, hole, holeGlow, nebula =
         fog: fog.visible, fogTextureBytes: fog.textureBytes, drawCalls: (dust.count ? 1 : 0) + (stars.count ? 1 : 0) + (fog.visible ? 2 : 0) };
     },
     // t: renderer time (s). holeTime: the hole's (possibly time-warped) clock.
-    update(t, { run, tier: nextTier, offset = ZERO, starDim = 0, holeDim = 0, holeTime = t } = {}) {
+    update(t, { run, tier: nextTier, starDim = 0, holeDim = 0, holeTime = t } = {}) {
       if (nextTier && nextTier !== currentTier) {
         currentTier = nextTier;
         fog.setTier(nextTier); stars.setTier(nextTier); dust.setTier(nextTier); hole?.setTier?.(nextTier);
-        syncNebula();
       }
       const dt = lastTime === null ? 0 : holeTime - lastTime;
       lastTime = holeTime;
-      fog.update(t, { offset, dim: starDim * .6 });
-      stars.update(t, { offset, dim: starDim });
+      // Fog and deep stars live in the cached background, which is redrawn only a
+      // few dozen times a second; the cached view itself follows camera shake every
+      // frame (pixi-renderer.mjs), so they get no per-frame offset of their own
+      // (it would step visibly during a shake).
+      fog.update(t, { dim: starDim * .6 });
+      stars.update(t, { dim: starDim });
       dust.update(dt, { tide: tideStrength(run, reduced), dim: holeDim });
     },
     // Switch sector or season without a rebuild (uniforms only).

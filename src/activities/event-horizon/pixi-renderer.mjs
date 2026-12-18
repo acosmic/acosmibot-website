@@ -11,14 +11,15 @@ import { createHoleScene } from './pixi-hole.mjs';
 import { createAtmosphere } from './pixi-atmosphere.mjs';
 import { drawObjectArt } from './object-art.mjs';
 import { drawPhaseReady, rocketTremble, visualHeat } from './heat-fx.mjs';
-import { rocketSize, obstacleSize } from './camera.mjs';
+import { rocketSize, obstacleSize, lensImage } from './camera.mjs';
 import { phaseNames } from './phases-fx.mjs';
-import { createBloomFilter, createLensFilter } from './post-fx.mjs';
+import { createLensFilter } from './post-fx.mjs';
 import { createRenderPipeline, detectCaps } from './render-pipeline.mjs';
 import { TIERS, tierFeatures, updatePipeline } from './pipeline.mjs';
 import { createFlameMesh } from './pixi-shaders.mjs';
 import { drawChevron, drawCone, drawGalaxy, drawGlow, drawNebula, drawReticle, drawRim, drawRing, drawSpark, drawSpeedLines, drawStar, seeded } from './vfx-art.mjs';
 import { easeInCubic, easeOutCubic, popScale, shakeOffset } from './juice.mjs';
+import { createWarmupSet } from './pixi-warmup.mjs';
 import { createObjectFx } from './pixi-object-fx.mjs';
 const palettes={inversion:[70,10,22],breachstorm:[62,8,30],orbit:[9,25,48],asteroids:[85,40,20],convoy:[49,40,74],tide:[12,65,65],pulsar:[30,24,61]};
 const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
@@ -29,7 +30,9 @@ const FLAME_ANGLE=2.547;
 // Soft gradients are baked near display density: an upscaled low-res bake magnifies
 // the browser's gradient dithering into a visible grid on high-DPI screens.
 const NEBULA_RES=1.5;
-const TRAIL_SECONDS=.5,GHOST_SECONDS=.32,DIVE_SECONDS=1.1;
+const DIVE_SECONDS=1.1;
+// Einstein radius of the background lens, in hole radii.
+const LENS_EINSTEIN=.4;
 
 // Raster artwork is baked once and moved as retained GPU sprites. Animated
 // arcs, disk, flame, and nose heat use retained GPU geometry; no per-frame
@@ -39,7 +42,7 @@ export async function createFlightRenderer(canvas,{onLost=()=>{},onRestored=()=>
   await app.init({canvas,preference:'webgl',autoStart:false,antialias:true,
     autoDensity:false,background:0x050812,resolution:1});
   app.stage.eventMode='none';app.stage.interactiveChildren=false;
-  const lens=createLensFilter(),bloom=createBloomFilter();
+  const lens=createLensFilter();
   // Quality is chosen by the frame loop (quality.mjs) and applied through setQuality.
   let tier='high',scale=1,forcedLow=false,lastStarDim=0;
   const caps=detectCaps(app);
@@ -50,13 +53,13 @@ export async function createFlightRenderer(canvas,{onLost=()=>{},onRestored=()=>
   // background art that moves too fast for the cache (seasonal drifters).
   let bgView,bgLive;
   let config,scene,hole,holeGlow,bg,world,ui,overlay,background,nebulaFar,nebulaNear,comet,starSprites=[],objectPool=[],particlePool=[];
-  let dark,darkBack,darkFront,darkUi,darkView=null,phaseGraphics,phaseLabels,godRays,beamGlow,storm,ship,shipTurn,rocketSprite,rocketFallback,heat,ready,shield,warning,you,flame,engineGlow,border,combo,trail,ghosts,speedLines,flash;
+  let dark,darkBack,darkFront,darkUi,darkView=null,phaseGraphics,phaseLabels,godRays,beamGlow,storm,ship,shipTurn,rocketSprite,rocketFallback,heat,ready,shield,warning,you,flame,engineGlow,border,combo,speedLines,flash;
   let tex={},rocketTexture=null,theme='classic',palette=seasonTheme('classic'),rider=riderArt(palette.rider),ambient=[];
-  const pose={};
+  const pose={},lensed={};
   let textures=[],objectTextures=new Map(),labels=new Map(),sourceImages=new WeakMap();
   let tint=[...palettes.orbit],frame=0,lost=false,destroyed=false;
   const darkMemory=createDarkMemory();
-  let trailPoints=[],ghostData=[],lastGhost=0,boostLevel=0,prevMode='intro',diveStart=-10,nextComet=12,cometStart=-10,cometPath=null;
+  let boostLevel=0,prevMode='intro',diveStart=-10,nextComet=12,cometStart=-10,cometPath=null;
   let objectFx=null;
   let atmosphere=null;
   const makeTexture=(buffer,resolution=1)=>{
@@ -82,10 +85,10 @@ export async function createFlightRenderer(canvas,{onLost=()=>{},onRestored=()=>
     heat?.destroy();heat=null;flame?.destroy();flame=null;dark?.destroy();dark=null;
     atmosphere?.destroy();atmosphere=null;
     objectFx?.destroy();objectFx=null;
-    if(scene){hole?.destroy();scene.filters=null;bg.filters=null;holeGlow.filters=null;scene.destroy({children:true});bg.destroy({children:true});scene=null;}
+    pipe.bloom.detach();
+    if(scene){hole?.destroy();scene.filters=null;bg.filters=null;scene.destroy({children:true});bg.destroy({children:true});scene=null;}
     for(const texture of textures)texture.destroy(true);
     textures=[];labels.clear();objectTextures.clear();sourceImages=new WeakMap();objectPool=[];particlePool=[];rocketTexture=null;
-    trailPoints=[];ghostData=[];
   }
   // Quality tiers and what they enable: pipeline.mjs (TIER_FEATURES). Reduced
   // effects caps the tier at medium; a black-frame fallback forces low. The
@@ -99,13 +102,29 @@ export async function createFlightRenderer(canvas,{onLost=()=>{},onRestored=()=>
     const effective=effectiveTier(),features=tierFeatures(effective);
     scene.filters=null;
     bg.filters=features.lens?[lens.filter]:null;
-    // Bloom is reserved for the black hole; gameplay sprites stay crisp.
-    bloom.scale=features.bloomScale||.5;holeGlow.filters=features.bloom?[bloom]:null;
+    // Bloom is reserved for the black hole (pipe.bloom draws it); gameplay sprites stay crisp.
     if(hole.disk)hole.disk.mesh.visible=features.disk;
+    setNebula(!features.fogScale);
     scene.tier=effective;
     const resolution=pipe.configure({width:config.width,height:config.height,ratio:config.ratio,deviceRatio:config.deviceRatio,tier:effective,scale,features,reduced:config.reduced});
+    // One output rule for every shader that draws into the scene (pipeline.mjs).
+    atmosphere?.setOutput(pipe.output);
     pipe.invalidateBackground();
     updatePipeline({tier:effective,scale,resolution,hdr:pipe.hdr,software:caps.software});
+    warmScene(features);
+  }
+  // Compile the programs this tier can draw before they are needed. Low tier
+  // (software renderers, weak GPUs) warms only what it shows: on SwiftShader
+  // each program costs tens of milliseconds and low never draws the rest. The
+  // full set (every hidden layer, lit and entity meshes, bloom passes) is
+  // warmed once, the first time the scene runs at a richer tier.
+  function warmScene(features){
+    const full=features.post;
+    if(scene.warmed==='full'||(scene.warmed==='visible'&&!full))return;
+    const extras=full?createWarmupSet(config.camera):null;
+    scene.warmupMs=(scene.warmupMs||0)+pipe.warmUp(scene,[bg,extras?.root].filter(Boolean),{full});
+    extras?.destroy();
+    scene.warmed=full?'full':'visible';
   }
   // Called by the frame loop's quality controller.
   function setQuality(next){
@@ -135,13 +154,13 @@ export async function createFlightRenderer(canvas,{onLost=()=>{},onRestored=()=>
     tex.bits=Array.from({length:palette.bits},(_,i)=>bake(24,24,c=>drawSeasonBit(c,theme,i,24)).texture);
     // Background (lensed): base gradient, two drifting painted nebulae, galaxies, stars, comet.
     background=sprite(makeTexture(backdrop),bg);background.width=width;background.height=height;
-    const nw=width*1.25,nh=height*1.25;
-    nebulaFar=sprite(bake(nw,nh,c=>{drawNebula(c,nw,nh,11,palette.nebula[0],1);const rand=seeded(5);for(let i=0;i<3;i++){c.save();c.translate(rand()*nw,rand()*nh);drawGalaxy(c,40+rand()*50,i+3);c.restore();}},NEBULA_RES).texture,bg);
-    nebulaNear=sprite(bake(nw,nh,c=>drawNebula(c,nw,nh,29,palette.nebula[1],.6),NEBULA_RES).texture,bg);nebulaNear.blendMode='add';nebulaNear.alpha=.5;
+    // The painted nebula is the sky of tiers without fog; it is baked on demand (setNebula).
+    nebulaFar=sprite(Texture.EMPTY,bg);nebulaNear=sprite(Texture.EMPTY,bg);nebulaNear.blendMode='add';nebulaNear.alpha=.5;
     for(const n of [nebulaFar,nebulaNear])n.anchor.set(.5);
     starSprites=stars.map((star,i)=>{const s=sprite(tex.star,bg);s.anchor.set(.5);s.blendMode='add';
       const bright=!reduced&&i%17===0;s.tint=palette.stars[star.layer===3?0:i%5===0?1:2];s.width=s.height=star.size*(bright?9:4.2);s.bright=bright;return s;});
-    comet=sprite(tex.spark,bg);comet.anchor.set(1,.5);comet.blendMode='add';comet.visible=false;comet.tint=palette.comet;
+    // The comet crosses the screen in 2.6 s: too fast for the cached background, so it draws live.
+    comet=sprite(tex.spark,bgLive);comet.anchor.set(1,.5);comet.blendMode='add';comet.visible=false;comet.tint=palette.comet;
     // Seasonal drifters live behind the hole, so they never cover a hazard.
     ambient=[];
     if(palette.ambient&&!reduced){const {kind,count}=palette.ambient,variants=Array.from({length:AMBIENT_VARIANTS[kind]},(_,i)=>bake(32,32,c=>drawAmbient(c,kind,i,32)).texture);
@@ -154,16 +173,14 @@ export async function createFlightRenderer(canvas,{onLost=()=>{},onRestored=()=>
     godRays.position.set(camera.cx,camera.cy);godRays.visible=false;
     holeGlow=new Container();world.addChild(holeGlow);
     hole=createHoleScene({width,height,ratio,camera,reduced,palette:palette.hole,disk:palette.disk});holeGlow.addChild(hole.stage);
-    atmosphere=createAtmosphere({renderer:app.renderer,bg,world,hole,holeGlow,nebula:[nebulaFar,nebulaNear],retire,camera,width,height,reduced,season:theme,sector:config.sector,tier});
+    atmosphere=createAtmosphere({renderer:app.renderer,bg,world,hole,holeGlow,nebula:[nebulaFar,nebulaNear],camera,width,height,reduced,season:theme,sector:config.sector,tier:effectiveTier()});
+    pipe.bloom.attach(world,holeGlow,camera);
     beamGlow=sprite(tex.ring,world);beamGlow.anchor.set(.5);beamGlow.blendMode='add';beamGlow.tint=0xffd98f;beamGlow.position.set(camera.cx,camera.cy);beamGlow.visible=false;
     // Darkn1de sits behind the debris so hazards always read; his attacks draw above it.
     darkBack=new Container();world.addChild(darkBack);
     scene.objects=new Container();world.addChild(scene.objects);
     darkFront=new Container();world.addChild(darkFront);
     phaseGraphics=new Graphics();world.addChild(phaseGraphics);
-    trail=new Graphics();trail.blendMode='add';world.addChild(trail);
-    ghosts=new Container();world.addChild(ghosts);
-    for(let i=0;i<10;i++){const s=sprite(Texture.EMPTY,ghosts);s.anchor.set(.5);s.blendMode='add';s.tint=0xa98bff;s.visible=false;}
     ship=new Container();world.addChild(ship);shipTurn=new Container();
     const size=rocketSize(camera.r),pad=Math.ceil(size*2+60);
     ready=centered(pad,pad,c=>drawPhaseReady(c,size,100,0,1/2.4,reduced),ship).s;
@@ -192,10 +209,24 @@ export async function createFlightRenderer(canvas,{onLost=()=>{},onRestored=()=>
     speedLines=sprite(bake(width,height,c=>drawSpeedLines(c,width,height),.5).texture,overlay);speedLines.anchor.set(.5);speedLines.position.set(width/2,height/2);speedLines.blendMode='add';speedLines.visible=false;
     flash=sprite(Texture.WHITE,overlay);flash.width=width;flash.height=height;flash.blendMode='add';flash.visible=false;
     border=new Graphics().rect(3,3,width-6,height-6).stroke({color:0xff7556,width:6});overlay.addChild(border);
-    objectFx=createObjectFx({scene,world,objects:scene.objects,ui,trail,shipTurn,rocketSprite,config,theme,palette});
+    objectFx=createObjectFx({scene,world,objects:scene.objects,ui,ship,shipTurn,rocketSprite,config,theme,palette});
     applyTier();
     if(!pipe.failed&&scene.tier!=='low')pipe.probe.arm();
-    scene.warmupMs=pipe.warmUp(scene);
+  }
+  // Tiers with fog do not need the two full-screen nebula bakes (about 14 MB each
+  // at 1280x800); tiers without it (low) show them. Baked on first need, freed when fog returns.
+  function setNebula(on){
+    if(!scene||on===!!nebulaFar.baked)return;
+    if(on){
+      const {width,height}=config,nw=width*1.25,nh=height*1.25;
+      nebulaFar.texture=bake(nw,nh,c=>{drawNebula(c,nw,nh,11,palette.nebula[0],1);const rand=seeded(5);for(let i=0;i<3;i++){c.save();c.translate(rand()*nw,rand()*nh);drawGalaxy(c,40+rand()*50,i+3);c.restore();}},NEBULA_RES).texture;
+      nebulaNear.texture=bake(nw,nh,c=>drawNebula(c,nw,nh,29,palette.nebula[1],.6),NEBULA_RES).texture;
+      nebulaFar.baked=true;
+    }else{
+      for(const n of [nebulaFar,nebulaNear]){const texture=n.texture;n.texture=Texture.EMPTY;retire(texture);}
+      nebulaFar.baked=false;
+    }
+    nebulaFar.visible=nebulaNear.visible=on;
   }
   function objectTexture(key,size,draw){
     let entry=objectTextures.get(key);
@@ -272,34 +303,17 @@ export async function createFlightRenderer(canvas,{onLost=()=>{},onRestored=()=>
     if(cometPath){const p=(t-cometStart)/2.6;if(p>=1){cometPath=null;comet.visible=false;}else{
       const e=easeOutCubic(p)*.3+p*.7,x=cometPath.x0+(cometPath.x1-cometPath.x0)*e,y=cometPath.y0+(cometPath.y1-cometPath.y0)*e;
       comet.visible=true;comet.position.set(x,y);comet.rotation=Math.atan2(cometPath.y1-cometPath.y0,cometPath.x1-cometPath.x0);comet.width=Math.min(width*.22,180);comet.height=3;comet.alpha=Math.sin(p*Math.PI)*.85;}}
-    if(ambient.length){const kind=palette.ambient.kind;for(let i=0;i<ambient.length;i++){const s=ambient[i];ambientPose(kind,i,t,width,height,pose);
-      s.position.set(pose.x,pose.y);s.rotation=pose.rotation;s.width=pose.size*pose.squash;s.height=pose.size;s.scale.x=Math.abs(s.scale.x)*pose.flip;s.alpha=pose.alpha*(1-starDim);}}
+    // Drifters move too fast for the cached (lensed) background, so they draw live
+    // in bgLive and are lensed one by one: each is placed at its lensed image.
+    if(ambient.length){const kind=palette.ambient.kind,{camera:g}=config,lensOn=tierFeatures(scene.tier).lens;
+      for(let i=0;i<ambient.length;i++){const s=ambient[i];ambientPose(kind,i,t,width,height,pose);
+        let x=pose.x,y=pose.y,k=1;
+        if(lensOn){lensImage(x,y,g.cx,g.cy,g.r*LENS_EINSTEIN,lensed);x=lensed.x;y=lensed.y;k=Math.sqrt(lensed.tangential*lensed.radial);}
+        s.position.set(x,y);s.rotation=pose.rotation;s.width=pose.size*pose.squash*k;s.height=pose.size*k;s.scale.x=Math.abs(s.scale.x)*pose.flip;s.alpha=pose.alpha*(1-starDim);}}
     const target=kinds.map(k=>palettes[k]??palettes.orbit),blend=reduced?1:1-Math.exp(-dt*.9);
     for(let i=0;i<3;i++)tint[i]+=(target.reduce((s,c)=>s+c[i],0)/target.length-tint[i])*blend;
     scene.wash.tint=(Math.round(tint[0])<<16)|(Math.round(tint[1])<<8)|Math.round(tint[2]);
     post.blendGrade(kinds,blend);
-  }
-  function drawTrail(t,flying,boost,run,x,y,size,rotation){
-    const {camera:g,reduced}=config,[nozzleX,nozzleY]=rider.nozzle;
-    const nx=x+(Math.cos(rotation)*nozzleX-Math.sin(rotation)*nozzleY)*size,ny=y+(Math.sin(rotation)*nozzleX+Math.cos(rotation)*nozzleY)*size;
-    if(flying&&!reduced)trailPoints.push({y:ny,t,boost:boost?1:0,phase:run.phase>0});
-    while(trailPoints.length&&t-trailPoints[0].t>TRAIL_SECONDS)trailPoints.shift();
-    if(!flying)trailPoints.length=0;
-    trail.clear();if(trailPoints.length<2)return;
-    const speed=g.r*.9;
-    for(let i=trailPoints.length-1;i>0;i--){
-      const a=trailPoints[i],b=trailPoints[i-1],ageA=(t-a.t)/TRAIL_SECONDS,ageB=(t-b.t)/TRAIL_SECONDS;
-      const ax=nx-(t-a.t)*speed,bx=nx-(t-b.t)*speed,wa=size*.11*(1-ageA),wb=size*.11*(1-ageB);
-      const alpha=(1-ageA)*(.18+.4*a.boost);if(alpha<=.01)continue;
-      trail.poly([ax,a.y-wa,bx,b.y-wb,bx,b.y+wb,ax,a.y+wa]).fill({color:a.phase?0xa98bff:palette.trail,alpha});
-    }
-  }
-  function drawGhosts(t,run,flying,x,y,rotation,size){
-    const {camera:g,reduced}=config;
-    if(flying&&!reduced&&run.phase>0&&rocketTexture&&t-lastGhost>.045){lastGhost=t;ghostData.push({x,y,rotation,t0:t});if(ghostData.length>ghosts.children.length)ghostData.shift();}
-    ghostData=ghostData.filter(gh=>t-gh.t0<GHOST_SECONDS);
-    ghosts.children.forEach((s,i)=>{const gh=ghostData[i];s.visible=!!gh;if(!gh)return;const age=(t-gh.t0)/GHOST_SECONDS;
-      s.texture=rocketTexture;s.width=s.height=size;s.position.set(gh.x-(t-gh.t0)*g.r*.9,gh.y);s.rotation=gh.rotation;s.alpha=.5*(1-age);});
   }
   function drawParticles(particles){
     for(let i=0;i<particles.length;i++){
@@ -386,7 +400,7 @@ export async function createFlightRenderer(canvas,{onLost=()=>{},onRestored=()=>
       text(combo.children[0],comboTitle,font,'#9af3ff',g.cx,cy-fontSize*.55,g.r*.48);text(combo.children[1],comboText,font,'#f3f7fa',g.cx,cy+fontSize*.55,g.r*.48);
       const s=reduced?1:popScale(age);for(const child of combo.children)child.scale.set(s);combo.alpha=Math.min(1,(comboUntil-t)/.25);}
     if(effective!=='low'){
-      lens.update({cx:g.cx,cy:g.cy,einstein:g.r*.4,tide:reduced?0:tideStrength(run,reduced),time:t,ring:.3});
+      lens.update({cx:g.cx,cy:g.cy,einstein:g.r*LENS_EINSTEIN,tide:reduced?0:tideStrength(run,reduced),time:t,ring:.3});
       const waves=(juice?.waves??[]).map(w=>{const age=t-w.t0;return {x:w.x,y:w.y,radius:age*720,strength:reduced?0:w.strength*(1-age/1.4)};});
       // His shockwaves radiate from the hole and take priority over the two juice slots.
       if(darkFx?.waves.length)waves.unshift(...darkFx.waves.slice(-2).map(w=>({x:g.cx,y:g.cy,radius:w.age*720,strength:w.strength})));
@@ -397,6 +411,7 @@ export async function createFlightRenderer(canvas,{onLost=()=>{},onRestored=()=>
     const starDim=showDark?darkView.starDim:0,features=tierFeatures(effective);
     const bgMoving=!!cometPath||(effective!=='low'&&!reduced&&tideStrength(run,reduced)>0)||Math.abs(starDim-lastStarDim)>.004;
     if(pipe.refreshBackground(bg,t,features,bgMoving))lastStarDim=starDim;
+    pipe.bloom.render(holeGlow);
     pipe.draw(scene,features);
     // Drop artwork after it leaves the scene; no unbounded per-run texture cache.
     for(const [key,entry] of objectTextures)if(entry.used!==frame){objectTextures.delete(key);retire(entry.texture);}
@@ -406,5 +421,8 @@ export async function createFlightRenderer(canvas,{onLost=()=>{},onRestored=()=>
   const contextLost=e=>{e.preventDefault();lost=true;onLost();};
   const contextRestored=()=>{if(destroyed)return;lost=false;pipe.probe.reset();if(config)resize(config);onRestored();};
   canvas.addEventListener('webglcontextlost',contextLost);canvas.addEventListener('webglcontextrestored',contextRestored);
-  return {app,resize,render,setQuality,caps,pipe,applyTier,resetTransient(time=0){trailPoints=[];ghostData=[];lastGhost=time;boostLevel=0;cometPath=null;nextComet=time+12;if(comet)comet.visible=false;},get tier(){return scene?.tier??tier;},stats(){return {tier:scene?.tier??tier,textures:textures.length,objects:objectPool.length,particles:particlePool.length,stageChildren:app.stage.children.length,textureBytes:textures.reduce((sum,t)=>sum+t.source.pixelWidth*t.source.pixelHeight*4,0)+(hole?.textureBytes??0),targetBytes:pipe.textureBytes,scale,resolution:pipe.resolution,hdr:pipe.hdr,probeReads:pipe.probe.reads,warmupMs:scene?.warmupMs};},get lost(){return lost;},destroy(){if(destroyed)return;destroyed=true;canvas.removeEventListener('webglcontextlost',contextLost);canvas.removeEventListener('webglcontextrestored',contextRestored);clearScene();for(const f of [lens.filter,bloom])f.destroy();pipe.destroy();app.destroy({removeView:false,releaseGlobalResources:true});}};
+  return {app,resize,render,setQuality,caps,pipe,applyTier,
+    // Internals for local visual QA (the dev hook); nothing in the game reads them.
+    debug:()=>({scene,bg,world,ui,overlay,holeGlow,hole,atmosphere,objectFx,config}),
+    resetTransient(time=0){boostLevel=0;cometPath=null;nextComet=time+12;if(comet)comet.visible=false;},get tier(){return scene?.tier??tier;},stats(){return {tier:scene?.tier??tier,textures:textures.length,objects:objectPool.length,particles:particlePool.length,stageChildren:app.stage.children.length,textureBytes:textures.reduce((sum,t)=>sum+t.source.pixelWidth*t.source.pixelHeight*4,0)+(hole?.textureBytes??0),targetBytes:pipe.textureBytes,scale,resolution:pipe.resolution,hdr:pipe.hdr,probeReads:pipe.probe.reads,warmupMs:scene?.warmupMs};},get lost(){return lost;},destroy(){if(destroyed)return;destroyed=true;canvas.removeEventListener('webglcontextlost',contextLost);canvas.removeEventListener('webglcontextrestored',contextRestored);clearScene();lens.filter.destroy();pipe.destroy();app.destroy({removeView:false,releaseGlobalResources:true});}};
 }

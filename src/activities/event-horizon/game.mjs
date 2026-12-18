@@ -27,7 +27,7 @@ import { createJuice, addTrauma, punch, shockwave, updateJuice, rollToward, hapt
 import { createAudio } from './audio.mjs';
 import { createInterpolator, tickAlpha } from './interp.mjs';
 import { createQualityController, configure as configureQuality, sampleFrame, setBudget, restart as restartQuality, level as qualityLevel,
-  createRefreshMeter, sampleRefresh, frameDivisor, frameBudget, frameDue, QUALITY_MODES, FPS_TARGETS } from './quality.mjs';
+  createRefreshMeter, sampleRefresh, resetRefresh, frameDivisor, frameBudget, frameDue, QUALITY_MODES, FPS_TARGETS } from './quality.mjs';
 import { createPerfSampler, recordFrame, resetPerfSampler, perfBody, sendPerfSample } from './perf-sample.mjs';
 import { pipeline, updatePipeline } from './pipeline.mjs';
 import chakra600 from '@fontsource/chakra-petch/files/chakra-petch-latin-600-normal.woff2';
@@ -95,7 +95,8 @@ const juice=createJuice(), sound=createAudio();
 sound.setSeason(season);
 let death=null, revealPending=false, revealAt=0, frameMs=16.7, shownScore=0, hudTier='cool', watchAlive=true;
 let finalTarget=0, finalAnim=0, bannerTimer=0;
-const particleCap=()=>reduced?240:600;
+// The tier's particle multiplier (pipeline.mjs) scales the cap; the Canvas fallback stays at high.
+const particleCap=()=>reduced?240:Math.round(600*(usePixi?pipeline.features.particles:1));
 let heatWarning = 0;
 let comboUntil = 0, comboText = '', comboTitle = 'CLOSE CALL', shownCombo = -1, comboTier = '';
 const ENGINE_VERSION='event-horizon-v12';
@@ -121,6 +122,7 @@ let discordSdk = null;
 let discordClientId=null,profileBusy=false;
 let connecting = false;
 let live=null, presence=null, presenceMode='', flightStartedAt=null;
+let launchGraceFrames=0;
 let watching=false, watchedStatus='connecting', watchedInput=0, lastWatchFrame=0, lastBroadcast=0;
 let liveFlights=[], liveStatus='connecting';
 const playback=new SnapshotPlayback();
@@ -129,6 +131,13 @@ const playback=new SnapshotPlayback();
 const interp=createInterpolator();
 let simAlpha=1,hitstopUntil=0;
 const refreshMeter=createRefreshMeter();
+// A different screen may refresh at a different rate: measure it afresh.
+let screenKey='';
+function checkScreen(){
+  const key=[screen.width,screen.height,screen.availLeft??0,screen.availTop??0,devicePixelRatio].join(',');
+  if(screenKey&&key!==screenKey)resetRefresh(refreshMeter);
+  screenKey=key;
+}
 let quality=null,lastRaf=0,lastRender=0,frameDivisorNow=1,forcedLowTier=false;
 const perf=createPerfSampler();
 const QUALITY_KEY='eh-quality',FPS_KEY='eh-fps-target';
@@ -306,6 +315,7 @@ function resize() {
   // Discord may collapse the iframe while the Activity is minimized. Keep the
   // last valid scene instead of allocating zero-sized filtered render targets.
   if(disposed||document.hidden||nextWidth<1||nextHeight<1)return;
+  checkScreen();
   width = nextWidth; height = nextHeight;
   camera=flightCamera(width,height);holeCache=null;
   ratio = Math.min(devicePixelRatio || 1, reduced ? 1.25 : 2);
@@ -458,7 +468,7 @@ async function start(nextMode='standard') {
 function armFlight(){
   if(mode!=='ready'||gpu?.lost)return;
   sound.unlock();
-  mode='playing';accumulator=0;last=performance.now();
+  mode='playing';accumulator=0;last=performance.now();launchGraceFrames=2;
   flightStartedAt=Math.floor(Date.now()/1000);
   message('Release to dive. Boost to climb.',4);
 }
@@ -855,7 +865,10 @@ function frame(now) {
   setText('profile-share',profileBusy?'Connecting profile…':presence?'Profile sharing enabled':'Show on Discord profile');
   const elapsed=Math.max(0,(now-last)/1000);last=now;frameMs=elapsed*1000;
   // A long scheduling stall must not silently kill the player or advance time.
-  if(elapsed>.6&&mode==='playing')pause();
+  // The first frames of a run may wait on the GPU (a software renderer still
+  // compiling); dt is clamped below, so they cannot hurt the player.
+  if(elapsed>.6&&mode==='playing'&&!launchGraceFrames)pause();
+  if(launchGraceFrames)launchGraceFrames--;
   const dt=Math.min(elapsed,.1);
   const presenceState=casualAvailable&&['playing','ready','dead'].includes(mode)?`casual-${mode}`:mode;
   if(presence&&presenceMode!==presenceState){presenceMode=presenceState;presence.update(presenceState,flightStartedAt);}

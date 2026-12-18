@@ -9,6 +9,8 @@ import { Container, Geometry, Mesh, Shader, Sprite, Texture } from 'pixi.js';
 import { ribbonWidth, streakStrength, hexToRgb, mixRgb } from './lit-art.mjs';
 
 const TAU = Math.PI * 2;
+// Innermost speed-streak radius in hole radii (the first scoring lane is .465).
+const STREAK_MIN_RADIUS = .5;
 const clamp = (n, a, b) => Math.max(a, Math.min(b, n));
 const noise = `
 float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
@@ -100,7 +102,7 @@ export function createRibbon(capacity = 96) {
       }
       posBuffer.update(); infoBuffer.update();
     },
-    destroy() { mesh.destroy(); geometry.destroy(); shader.destroy(); },
+    destroy() { mesh.destroy(); geometry.destroy(true); shader.destroy(); },
   };
 }
 
@@ -265,7 +267,11 @@ export function createMotionFx({ trailLayer, ghostLayer, streakLayer, streakText
         const k = streaks[i], s = k.s;
         s.visible = i < shown;
         if (!s.visible) continue;
-        const radius = (shipRadius + (k.lane - .5) * .7) * g.r;
+        // Streak lanes never dip inside the first scoring lane: over the hole they
+        // would draw lines across its shadow. A lane that would is reflected outward.
+        let lane = shipRadius + (k.lane - .5) * .7;
+        if (lane < STREAK_MIN_RADIUS) lane = STREAK_MIN_RADIUS + (STREAK_MIN_RADIUS - lane);
+        const radius = lane * g.r;
         const omega = speed * (1.4 + strength * 1.6) * k.speed / Math.max(60, radius);
         const span = 2.6, angle = 1.3 - ((k.seed * span + t * omega) % span);
         const x = g.cx + Math.sin(angle) * radius, y = g.cy - Math.cos(angle) * radius;

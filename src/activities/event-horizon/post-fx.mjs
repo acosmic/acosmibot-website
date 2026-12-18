@@ -1,8 +1,6 @@
 // Screen-space presentation passes. These only change pixels; collision,
 // replay, and simulation coordinates are never read back from the GPU.
-import { Filter, Geometry, GlProgram, Mesh, Shader, Texture, TexturePool } from 'pixi.js';
-import { KawaseBlurFilter } from 'pixi-filters/kawase-blur';
-import { DOPPLER_ANGLE } from './juice.mjs';
+import { Container, Filter, Geometry, Matrix, Mesh, RenderTexture, Shader, Sprite, Texture } from 'pixi.js';
 
 // Standard v8 filter vertex stage (Filter.from does not supply one in this Pixi version).
 const vertex = `
@@ -135,11 +133,18 @@ vec2 wave(vec2 p,vec4 w){
   float x=(dist-w.z)/38.;
   return d/dist*sin(x*3.14159)*exp(-x*x*1.6)*16.*w.w;
 }
-// Identity below the knee, then an exponential shoulder that approaches 1.
+// Identity below the knee, so sprites, text and the sky look exactly as
+// authored. Above it the brightest channel rolls off along a long
+// Reinhard-style shoulder (slope 1 at the knee, approaching 1 slowly, so light
+// up to about 3x still has gradation) and the other channels scale with it:
+// hot gas keeps its hue instead of clipping to yellow-white, and only very
+// bright light bleaches toward white, as on film.
 vec3 shoulder(vec3 c){
-  vec3 over=max(c-uKnee,0.);
-  vec3 rolled=uKnee+(1.-uKnee)*(1.-exp(-over/(1.-uKnee)));
-  return mix(c,rolled,step(uKnee,c));
+  float peak=max(c.r,max(c.g,c.b));
+  if(peak<=uKnee)return c;
+  float over=peak-uKnee;
+  float rolled=uKnee+over/(1.+over/(1.-uKnee));
+  return mix(c*(rolled/peak),vec3(rolled),clamp((peak-1.6)*.18,0.,.35));
 }
 void main(){
   vec2 pos=vUV*uScreen;
@@ -154,6 +159,7 @@ void main(){
   if(uChroma>.002){
     color=vec3(scene(p+ca).r,scene(p).g,scene(p-ca).b);
   }else color=scene(p);
+  // Exposure only exists in HDR mode (1 otherwise): see the output rule in pipeline.mjs.
   color*=uExposure;
   float waveGlow=0.;
   if(uWave0.w>0.)waveGlow+=exp(-pow((length(pos-uWave0.xy)-uWave0.z)/22.,2.))*uWave0.w;
@@ -240,91 +246,220 @@ export function createPresentPass() {
       for (let i = 0; i < 3; i++) { grade.gain[i] += (gain[i] - grade.gain[i]) * blend; grade.lift[i] += (lift[i] - grade.lift[i]) * blend; }
       grade.saturation += (saturation - grade.saturation) * blend;
     },
-    destroy() { mesh.destroy(); geometry.destroy(); shader.destroy(); },
+    destroy() { mesh.destroy(); geometry.destroy(true); shader.destroy(); },
   };
 }
 
-// ---- Bloom on the black hole, at reduced resolution ----
+
+// ---- Bloom on the black hole ----
 //
-// Bright pixels are extracted and downsampled in one pass, blurred at
-// `scale` resolution (half by default: a quarter of the pixels per blur pass),
-// and added back over the full-resolution hole. Only the blurred glow is low
-// resolution; the hole itself is composited at full resolution, so nothing
-// sharp gets soft. Same look as the AdvancedBloomFilter it replaces
-// (threshold .55, bloom .8, Kawase blur 7 with quality 3).
+// Bloom stays on the black hole only (owner decision, October 2026): gameplay
+// sprites and text are never blurred. The hole container is drawn a second
+// time, at reduced resolution, into a source target of its own; bright light
+// is extracted with a soft threshold, blurred down and up a short chain of
+// ever smaller targets (the "dual filter" blur: 5 taps down, 8 taps up), and
+// the result is drawn additively by a sprite placed right above the hole, so
+// the glow sits under every hazard exactly like the old container filter did.
+//
+// Why not a Pixi filter on the hole container: filter textures come from
+// TexturePool in its default 8-bit format, which would clip the hole's
+// high-dynamic-range light before it reached the half-float scene target.
+// These targets are half-float whenever the scene is (threshold in linear
+// light); otherwise 8-bit, thresholding the hole's own tone-mapped output.
+// The hole itself is drawn once, crisp and at full resolution, in the scene.
+const passVertex = `
+precision highp float;
+attribute vec2 aPosition;
+uniform mat3 uProjectionMatrix;uniform mat3 uWorldTransformMatrix;uniform mat3 uTransformMatrix;
+uniform vec2 uSize;
+varying vec2 vUV;
+void main(){
+  vUV=aPosition;
+  vec3 p=uProjectionMatrix*uWorldTransformMatrix*uTransformMatrix*vec3(aPosition*uSize,1.);
+  gl_Position=vec4(p.xy,0.,1.);
+}`;
+// Soft-knee threshold on the brightest channel, then a 4-tap box downsample.
 const extractFragment = `
-in vec2 vTextureCoord;
-out vec4 finalColor;
-uniform sampler2D uTexture;
-uniform vec4 uInputClamp;
-uniform vec2 uTap;
-uniform float uThreshold;
-vec4 bright(vec2 uv){
-  vec4 c=texture(uTexture,clamp(uv,uInputClamp.xy,uInputClamp.zw));
-  float hi=max(max(c.r,c.g),c.b),lo=min(min(c.r,c.g),c.b);
-  return (hi+lo)*.5>uThreshold?c:vec4(0.);
+precision highp float;
+varying vec2 vUV;
+uniform sampler2D uInput;
+uniform vec2 uTexel;
+uniform float uThreshold;uniform float uKnee;
+vec3 bright(vec2 uv){
+  vec3 c=texture2D(uInput,uv).rgb;
+  float peak=max(c.r,max(c.g,c.b));
+  float soft=clamp(peak-uThreshold+uKnee,0.,2.*uKnee);
+  soft=soft*soft/(4.*uKnee+1e-4);
+  return c*max(soft,peak-uThreshold)/max(peak,1e-4);
 }
 void main(){
-  finalColor=.25*(bright(vTextureCoord-uTap)+bright(vTextureCoord+uTap)
-    +bright(vTextureCoord+vec2(uTap.x,-uTap.y))+bright(vTextureCoord+vec2(-uTap.x,uTap.y)));
+  vec2 o=uTexel*.5;
+  vec3 c=bright(vUV+vec2(-o.x,-o.y))+bright(vUV+vec2(o.x,-o.y))+bright(vUV+vec2(-o.x,o.y))+bright(vUV+o);
+  gl_FragColor=vec4(c*.25,0.);
 }`;
-const combineFragment = `
-in vec2 vTextureCoord;
-out vec4 finalColor;
-uniform sampler2D uTexture;
-uniform sampler2D uMapTexture;
-uniform vec2 uMapScale;
-uniform vec4 uMapClamp;
-uniform float uBloomScale;
-uniform float uBrightness;
+const downFragment = `
+precision highp float;
+varying vec2 vUV;
+uniform sampler2D uInput;
+uniform vec2 uTexel;
 void main(){
-  vec4 color=texture(uTexture,vTextureCoord);
-  color.rgb*=uBrightness;
-  vec3 glow=texture(uMapTexture,clamp(vTextureCoord*uMapScale,uMapClamp.xy,uMapClamp.zw)).rgb;
-  finalColor=color+vec4(glow*uBloomScale,0.);
+  vec2 o=uTexel*.5;
+  vec3 c=texture2D(uInput,vUV).rgb*4.;
+  c+=texture2D(uInput,vUV-o).rgb+texture2D(uInput,vUV+o).rgb;
+  c+=texture2D(uInput,vUV+vec2(o.x,-o.y)).rgb+texture2D(uInput,vUV+vec2(-o.x,o.y)).rgb;
+  gl_FragColor=vec4(c/8.,0.);
+}`;
+// Upsample the smaller level (8 taps) and add this level's downsample.
+const upFragment = `
+precision highp float;
+varying vec2 vUV;
+uniform sampler2D uInput;
+uniform sampler2D uLevel;
+uniform vec2 uTexel;
+void main(){
+  vec2 o=uTexel*.5;
+  vec3 c=texture2D(uInput,vUV+vec2(-o.x*2.,0.)).rgb+texture2D(uInput,vUV+vec2(o.x*2.,0.)).rgb;
+  c+=texture2D(uInput,vUV+vec2(0.,-o.y*2.)).rgb+texture2D(uInput,vUV+vec2(0.,o.y*2.)).rgb;
+  c+=(texture2D(uInput,vUV+vec2(-o.x,o.y)).rgb+texture2D(uInput,vUV+vec2(o.x,o.y)).rgb
+    +texture2D(uInput,vUV+vec2(-o.x,-o.y)).rgb+texture2D(uInput,vUV+vec2(o.x,-o.y)).rgb)*2.;
+  gl_FragColor=vec4(c/12.+texture2D(uLevel,vUV).rgb,0.);
 }`;
 
-class ScaledBloomFilter extends Filter {
-  constructor({ threshold = .55, bloomScale = .8, brightness = 1, blur = 7, quality = 3, scale = .5 } = {}) {
-    super({ glProgram: GlProgram.from({ vertex, fragment: combineFragment, name: 'eh-bloom-combine' }), resources: {
-      bloom: uniforms({ uMapScale: ['vec2<f32>', new Float32Array([1, 1])], uMapClamp: ['vec4<f32>', new Float32Array([0, 0, 1, 1])],
-        uBloomScale: ['f32', bloomScale], uBrightness: ['f32', brightness] }),
-      uMapTexture: Texture.WHITE.source,
-    } });
-    this.scale = scale;
-    this.extract = Filter.from({ gl: { vertex, fragment: extractFragment }, resources: { extract: uniforms({
-      uTap: ['vec2<f32>', new Float32Array(2)], uThreshold: ['f32', threshold] }) } });
-    this.blur = new KawaseBlurFilter({ strength: blur, quality });
-  }
-  apply(filterManager, input, output, clearMode) {
-    // Kawase offsets are in CSS pixels, so the blur spreads the same distance at any resolution.
-    const low = TexturePool.getOptimalTexture({ width: input.frame.width, height: input.frame.height,
-      resolution: input.source._resolution * this.scale });
-    const tap = Math.max(0, .5 / this.scale - .5);
-    const e = this.extract.resources.extract.uniforms;
-    e.uTap[0] = tap / input.source.pixelWidth; e.uTap[1] = tap / input.source.pixelHeight;
-    this.extract.apply(filterManager, input, low, true);
-    const glow = TexturePool.getSameSizeTexture(low);
-    this.blur.apply(filterManager, low, glow, true);
-    const u = this.resources.bloom.uniforms;
-    u.uMapScale[0] = input.source.width / glow.source.width; u.uMapScale[1] = input.source.height / glow.source.height;
-    u.uMapClamp[0] = .5 / glow.source.pixelWidth; u.uMapClamp[1] = .5 / glow.source.pixelHeight;
-    u.uMapClamp[2] = glow.frame.width / glow.source.width - u.uMapClamp[0];
-    u.uMapClamp[3] = glow.frame.height / glow.source.height - u.uMapClamp[1];
-    this.resources.uMapTexture = glow.source;
-    filterManager.applyFilter(this, input, output, clearMode);
-    TexturePool.returnTexture(glow);
-    TexturePool.returnTexture(low);
-  }
-  destroy() { this.extract.destroy(); this.blur.destroy(); super.destroy(); }
+// Bloom look per output mode. HDR thresholds linear light (the disk runs to
+// about 3); 8-bit thresholds the hole's own tone-mapped colours, like the old filter.
+// Half-size of the hole shader's quad in hole radii (pixi-shaders.mjs, HOLE_EXTENT).
+const HOLE_QUAD = .8;
+export const BLOOM_LOOK = Object.freeze({
+  hdr: Object.freeze({ threshold: .7, knee: .35, strength: .55 }),
+  sdr: Object.freeze({ threshold: .55, knee: .15, strength: .55 }),
+});
+// How far past the hole quad the glow may spread, in hole radii.
+const BLOOM_MARGIN = .14;
+
+function passMesh(fragment, resources) {
+  const geometry = new Geometry({ attributes: {
+    aPosition: { buffer: new Float32Array([0, 0, 1, 0, 1, 1, 0, 1]), format: 'float32x2' },
+  }, indexBuffer: new Uint16Array([0, 1, 2, 0, 2, 3]) });
+  const shader = Shader.from({ gl: { vertex: passVertex, fragment }, resources: {
+    uInput: Texture.WHITE.source, uInputSampler: Texture.WHITE.source.style, ...resources,
+    pass: uniforms({ uSize: ['vec2<f32>', new Float32Array([1, 1])], uTexel: ['vec2<f32>', new Float32Array([1, 1])],
+      uThreshold: ['f32', 1], uKnee: ['f32', .5] }),
+  } });
+  const mesh = new Mesh({ geometry, shader });
+  const root = new Container();
+  root.addChild(mesh);
+  return { mesh, shader, root, u: shader.resources.pass.uniforms,
+    destroy() { root.destroy({ children: true }); geometry.destroy(true); shader.destroy(); } };
 }
 
-// `scale` is the blur resolution relative to the scene (1 = the old full-resolution bloom).
-export function createBloomFilter(scale = .5) {
-  const bloom = new ScaledBloomFilter({ scale });
-  // Hole-only container: give the blur room to spread past its bounds.
-  bloom.padding = 48;
-  return sharp(bloom);
+export function createHoleBloom(renderer) {
+  const extract = passMesh(extractFragment, {});
+  const down = passMesh(downFragment, {});
+  const up = passMesh(upFragment, { uLevel: Texture.WHITE.source, uLevelSampler: Texture.WHITE.source.style });
+  const passes = [extract, down, up];
+  let source = null, levels = [], ups = [], display = null;
+  let enabled = false, hdr = false, scale = .5, depth = 3, resolution = 1;
+  let rect = { x: 0, y: 0, width: 1, height: 1 };
+  const transform = new Matrix();
+
+  function release() {
+    // Unbind before destroying, so no shader keeps a dead texture or sampler.
+    for (const pass of passes) {
+      const r = pass.shader.resources;
+      r.uInput = Texture.WHITE.source; r.uInputSampler = Texture.WHITE.source.style;
+      if (r.uLevel) { r.uLevel = Texture.WHITE.source; r.uLevelSampler = Texture.WHITE.source.style; }
+    }
+    if (display && !display.destroyed) display.texture = Texture.EMPTY;
+    for (const target of [source, ...levels, ...ups]) target?.destroy(true);
+    source = null; levels = []; ups = [];
+  }
+  // Allocate the chain for the current size, format and depth.
+  function allocate() {
+    release();
+    const format = hdr ? 'rgba16float' : 'rgba8unorm';
+    const res = Math.max(.25, resolution * scale);
+    source = RenderTexture.create({ width: rect.width, height: rect.height, resolution: res, format });
+    let w = rect.width, h = rect.height;
+    for (let i = 0; i < depth; i++) {
+      w /= 2; h /= 2;
+      levels.push(RenderTexture.create({ width: Math.max(1, w), height: Math.max(1, h), resolution: res, format }));
+    }
+    // ups[i] has the size of levels[i]; the last level needs no upsample.
+    for (let i = 0; i < depth - 1; i++) ups.push(RenderTexture.create({ width: levels[i].width, height: levels[i].height, resolution: res, format }));
+    if (display && !display.destroyed) setDisplayTexture();
+  }
+  function setDisplayTexture() {
+    const result = ups[0] ?? levels[0];
+    display.texture = result;
+    display.position.set(rect.x, rect.y);
+    display.width = rect.width; display.height = rect.height;
+  }
+  function run(pass, input, target, level) {
+    const r = pass.shader.resources;
+    r.uInput = input.source; r.uInputSampler = input.source.style;
+    if (level) { r.uLevel = level.source; r.uLevelSampler = level.source.style; }
+    pass.u.uSize[0] = target.width; pass.u.uSize[1] = target.height;
+    pass.u.uTexel[0] = 1 / input.source.pixelWidth; pass.u.uTexel[1] = 1 / input.source.pixelHeight;
+    renderer.render({ container: pass.root, target, clear: true });
+  }
+  function ready() { return enabled && display && !display.destroyed; }
+
+  return {
+    // features: the tier's bloom switches; hdr: whether the scene target is half-float.
+    configure({ enabled: on, hdr: floatTargets, scale: bloomScale = .5, levels: count = 3, resolution: res = 1 }) {
+      const changed = on !== enabled || floatTargets !== hdr || bloomScale !== scale || count !== depth || res !== resolution;
+      enabled = on; hdr = floatTargets; scale = bloomScale; depth = Math.max(2, count); resolution = res;
+      const look = hdr ? BLOOM_LOOK.hdr : BLOOM_LOOK.sdr;
+      extract.u.uThreshold = look.threshold; extract.u.uKnee = look.knee;
+      if (!enabled) { release(); if (display && !display.destroyed) display.visible = false; return; }
+      if (changed || !source) allocate();
+    },
+    // Called once per scene build: the glow sprite goes right above the hole
+    // container. `hole` = {cx, cy, r} in the container's (world) coordinates.
+    attach(world, holeContainer, hole) {
+      const half = hole.r * (HOLE_QUAD + BLOOM_MARGIN);
+      rect = { x: hole.cx - half, y: hole.cy - half, width: half * 2, height: half * 2 };
+      display = new Sprite(Texture.EMPTY);
+      display.blendMode = 'add';
+      display.label = 'hole-bloom';
+      world.addChildAt(display, world.getChildIndex(holeContainer) + 1);
+      if (enabled) allocate(); else display.visible = false;
+      return display;
+    },
+    // The scene is being destroyed with its children (the sprite among them).
+    detach() { display = null; },
+    // Draw the bloom for this frame. Call before the scene itself is drawn.
+    render(holeContainer) {
+      if (!ready() || !holeContainer.visible || holeContainer.alpha <= .004) { if (display) display.visible = false; return; }
+      display.visible = true;
+      display.alpha = BLOOM_LOOK[hdr ? 'hdr' : 'sdr'].strength * holeContainer.alpha;
+      // The source is the hole at full opacity; the sprite carries the fade.
+      const alpha = holeContainer.alpha;
+      holeContainer.alpha = 1;
+      transform.set(1, 0, 0, 1, -rect.x, -rect.y);
+      renderer.render({ container: holeContainer, target: source, clear: true, transform });
+      holeContainer.alpha = alpha;
+      run(extract, source, levels[0]);
+      for (let i = 1; i < levels.length; i++) run(down, levels[i - 1], levels[i]);
+      for (let i = levels.length - 2; i >= 0; i--) run(up, i === levels.length - 2 ? levels[i + 1] : ups[i + 1], ups[i], levels[i]);
+    },
+    get textureBytes() {
+      const bytes = t => t ? t.source.pixelWidth * t.source.pixelHeight * (t.source.format === 'rgba16float' ? 8 : 4) : 0;
+      return [source, ...levels, ...ups].reduce((sum, t) => sum + bytes(t), 0);
+    },
+    get enabled() { return enabled; },
+    // Compile the three pass programs whatever the tier, so a later switch to a
+    // tier with bloom does not stall. `target` is any small render texture.
+    warmUp(target) {
+      run(extract, Texture.WHITE, target);
+      run(down, Texture.WHITE, target);
+      run(up, Texture.WHITE, target, Texture.WHITE);
+      for (const pass of passes) {
+        const r = pass.shader.resources;
+        r.uInput = Texture.WHITE.source; r.uInputSampler = Texture.WHITE.source.style;
+      }
+    },
+    destroy() { release(); for (const pass of passes) pass.destroy(); display = null; },
+  };
 }
 
-export { DOPPLER_ANGLE };
