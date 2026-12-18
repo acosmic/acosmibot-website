@@ -7,6 +7,7 @@
 import { SHIPS } from './sim.mjs';
 import { SHIP_COPY, shipRows, BASE_SHIP } from './course-copy.mjs';
 import { readShip, saveShip } from './flight-setup.mjs';
+import { riderArt } from './rocket-art.mjs';
 
 // Each ship is a collectible card: a serial, the ship's model, a signature colour and
 // a four-row stat table in a fixed order. The colours and +/- marks are decoration;
@@ -17,7 +18,8 @@ export const SHIP_COLORS = Object.freeze(['#7ff1ff', '#ffb35c', '#bfe3ff', '#c49
 // framing of rocket-grip.png). MERGE NOTE: this table is the only place that names
 // the files; swap it for rocket-art's riderArt('rocket', shipId).src once that exists.
 export const ART_DIR = '/activities/event-horizon/assets/';
-export const SHIP_ART = Object.freeze(['rocket-grip.png', 'ship-1-grip.webp', 'ship-2-grip.webp', 'ship-3-grip.webp']);
+// One table for the picker and the flight renderer: rocket-art.mjs names each ship's model.
+export const SHIP_ART = Object.freeze(SHIPS.map((_, id) => riderArt('rocket', id).src));
 export const shipArtSrc = id => SHIP_ART[id] ?? SHIP_ART[BASE_SHIP];
 
 // Art that failed to load this session: later cards go straight to the fallback,
