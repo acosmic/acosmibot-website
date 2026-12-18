@@ -959,7 +959,7 @@ export function createCourseLayer({ scene, world, ui, overlay, objects, holeGlow
       for (const p of [...pickups, ...mines]) p.lit.destroy();
       for (const texture of litBakes.values()) texture.destroy(true);
       litBakes.clear();
-      quad.destroy();
+      quad.destroy(true); // Geometry.destroy() keeps its GL buffers unless told otherwise
       for (const layer of [laneLayer, fieldBack, entities, shipBack, shipFront, sparks]) layer.destroy({ children: true });
       tint.destroy();
       cache.clear();
