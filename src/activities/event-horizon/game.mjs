@@ -956,7 +956,10 @@ function frame(now) {
   if(lastRaf)sampleRefresh(refreshMeter,now-lastRaf);
   lastRaf=now;
   const divisor=frameDivisor(refreshMeter.hz,fpsTarget);
-  if(divisor!==frameDivisorNow){frameDivisorNow=divisor;if(quality)setBudget(quality,frameBudget(refreshMeter.hz,divisor),now);}
+  // The budget follows the measured refresh as well as the divisor: on a 120 or 144 Hz display
+  // with the 120 or Max target the divisor stays 1 while the budget drops from 16.7 ms to 8.3 or
+  // 6.9 ms. setBudget ignores a call that changes nothing, so this runs every callback.
+  frameDivisorNow=divisor;if(quality)setBudget(quality,frameBudget(refreshMeter.hz,divisor),now);
   if(!frameDue(now,lastRender,refreshMeter.hz,divisor))return;
   const interval=lastRender?now-lastRender:0;lastRender=now;
   if(quality&&interval&&sampleFrame(quality,interval,now))applyQuality();

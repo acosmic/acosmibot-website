@@ -215,3 +215,17 @@ test('the pipeline descriptor notifies listeners and derives tier features', () 
   assert.ok(tierFeatures('high').bloomScale < 1);
   updatePipeline({ tier: 'high' });
 });
+
+test('the frame loop re-budgets when only the refresh rate changes (divisor unchanged)', async () => {
+  // 60 -> 144 Hz with the 120 target (and any rate with Max) keeps divisor 1, so the loop must
+  // not wait for a divisor change before calling setBudget.
+  const { readFile } = await import('node:fs/promises');
+  const { frameDivisor, frameBudget } = await import('./quality.mjs');
+  assert.equal(frameDivisor(60, '120'), 1); assert.equal(frameDivisor(144, '120'), 1); assert.equal(frameDivisor(240, 'max'), 1);
+  const q = createQualityController();
+  setBudget(q, frameBudget(144, 1), 0);
+  assert.ok(Math.abs(q.budgetMs - 1000 / 144) < 1e-9);
+  const source = await readFile(new URL('./game.mjs', import.meta.url), 'utf8');
+  assert.match(source, /frameDivisorNow=divisor;if\(quality\)setBudget\(quality,frameBudget\(refreshMeter\.hz,divisor\),now\);/);
+  assert.doesNotMatch(source, /if\(divisor!==frameDivisorNow\)/);
+});
