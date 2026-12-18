@@ -877,8 +877,8 @@ h1 span{filter:none}
   .banner-kicker::before,.banner-kicker::after{width:24px}
   /* Below the start toast; the card only shows before the flight is armed. */
   .course-card{top:calc(31% + 50px);padding:14px 16px;gap:6px}
-  /* The crash replay bar takes the bottom edge; bounties step aside. */
-  #game:has(#killcam-bar:not([hidden])) .course-bounties{opacity:0;visibility:hidden}
+  /* The crash replay bar sits above the bottom bounties (no :has(): it costs style time every frame). */
+  #killcam-bar{bottom:calc(max(18px,var(--activity-safe-bottom)) + 150px)}
   .card-title{font-size:14px}.card-rule{font-size:12px}
 }
 @media (max-width:360px){
