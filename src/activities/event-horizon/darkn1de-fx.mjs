@@ -331,8 +331,13 @@ export function drawDarkn1de(ctx, g, run, images, reduced, memory = null, textLa
     else for (let i = 0; i < shape.points.length; i += 2) { if (i) ctx.lineTo(shape.points[i] * g.r, shape.points[i + 1] * g.r); else ctx.moveTo(shape.points[i] * g.r, shape.points[i + 1] * g.r); }
     ctx.stroke();
   }
-  ctx.globalAlpha = 1; ctx.textAlign = 'center'; ctx.fillStyle = '#dceff5'; ctx.font = `700 ${Math.max(10, g.r * .034)}px system-ui`;
+  // Rows are centre lines (holeTextLayout spaces them by font size), so draw them centred.
+  ctx.globalAlpha = 1; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#dceff5';
   const rows = textLayout?.caption ?? { name: { y: g.r * .32 }, cue: { y: g.r * .37 } };
-  bossCaption(run).forEach((text, i) => ctx.fillText(text, 0, i ? rows.cue.y : rows.name.y, g.r * .85));
+  bossCaption(run).forEach((text, i) => {
+    const row = i ? rows.cue : rows.name;
+    ctx.font = `700 ${row.size ?? Math.max(10, g.r * .034)}px system-ui`;
+    ctx.fillText(text, 0, row.y, g.r * .85);
+  });
   ctx.restore();
 }
