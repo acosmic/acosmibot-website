@@ -9,8 +9,8 @@
 //
 // The pilot: aims at the corridor 0.12 s ahead; sidesteps a homing mine after it commits
 // (mines home by design and commit inside their corridor band); with `pickups` it takes
-// every power-up and one gate of every trio (cycling low, middle, high) by aiming at that
-// pickup's lane inside its band; fires the Resonance Pulse when ready. No Phase Shift.
+// every power-up, one gate of every trio (cycling low, middle, high) and every rift portal
+// entry by aiming at that pickup's lane inside its band; fires the Resonance Pulse when ready. No Phase Shift.
 //
 // Each flight also counts "unproven spawns": lethal entities that appear while the
 // committed corridor reaches less than the reaction time ahead, or after a planner fault.
@@ -62,13 +62,14 @@ function lethalIds(s, out) {
 export function probeFlight(E, seed, flags, override, seconds, pickups) {
   E.PROBE.length = 0;
   const s = E.createRun(seed, flags, override), dodge = new Map(), seen = new Set(), ids = [];
-  let dry = 0, unproven = 0, gates = 0, powerups = 0, faults = 0;
+  let dry = 0, unproven = 0, gates = 0, powerups = 0, portals = 0, faults = 0;
   for (let i = 0; i < seconds * 60 && s.alive; i++) {
     const picks = [];
     if (pickups) {
       for (const p of s.powerups) if (p.angle > -.05) picks.push([s.clock + p.angle / p.speed, geo(s, p.radius)]);
       const open = s.gates.filter(g => !g.done && g.angle > -.05).sort((a, b) => geo(s, a.radius) - geo(s, b.radius));
       if (open.length === 3) picks.push([s.clock + open[0].angle / open[0].speed, geo(s, open[open[0].trio % 3].radius)]);
+      for (const q of s.portals) if (!q.used && !q.exit && q.angle > -.05) picks.push([s.clock + q.angle / q.speed, geo(s, q.radius)]);
     }
     let target = corridorTarget(s, s.clock + .12, picks);
     for (const m of s.mines) if (m.angle < m.commit && m.angle > -.1) {
@@ -85,7 +86,7 @@ export function probeFlight(E, seed, flags, override, seconds, pickups) {
     }
     const want = target - s.radius - s.velocity * .3 > 0;
     E.step(s, { boost: E.isInverted(s) ? !want : want, dash: E.resonanceReady(s) });
-    for (const e of s.events) if (e.type === 'gate-pass') gates++; else if (e.type === 'powerup') powerups++;
+    for (const e of s.events) if (e.type === 'gate-pass') gates++; else if (e.type === 'powerup') powerups++; else if (e.type === 'portal') portals++;
     const isDry = s.alive && s.knots[s.knots.length - 1].t < s.clock + REACT;
     if (isDry) dry++;
     const broken = isDry || s.planFaults > faults;
@@ -94,7 +95,7 @@ export function probeFlight(E, seed, flags, override, seconds, pickups) {
   }
   const hits = [];
   for (const h of E.PROBE) { const last = hits[hits.length - 1]; if (!last || last.cause !== h.cause || h.tick - last.lastTick > 2) hits.push({ ...h, lastTick: h.tick }); else last.lastTick = h.tick; }
-  return { seed, flags, override, pickups, seconds: s.time, clock: s.clock, faults: s.planFaults, dry, unproven, gates, powerups,
+  return { seed, flags, override, pickups, seconds: s.time, clock: s.clock, faults: s.planFaults, dry, unproven, gates, powerups, portals,
     bossRounds: s.bossRound, spawned: seen.size, hits: hits.map(h => `${h.t.toFixed(1)}s ${h.cause.split('.')[0]} [${h.kinds || '-'}${h.dark ? ' dark' + h.dark : ''}]`) };
 }
 
@@ -143,6 +144,6 @@ if (!isMainThread) {
   const n = +(process.argv[2] || 200), seconds = +(process.argv[3] || 600), t0 = Date.now();
   const results = await runProbe(probeJobs(n, seconds));
   const sum = k => results.reduce((a, r) => a + r[k], 0);
-  console.log(`${results.length} flights x ${seconds}s in ${((Date.now() - t0) / 1000).toFixed(0)}s: hits ${results.filter(r => r.hits.length).length} flights, faults ${sum('faults')}, dry ticks ${sum('dry')}, unproven spawns ${sum('unproven')} of ${sum('spawned')}, gates ${sum('gates')}, power-ups ${sum('powerups')}, boss defeats ${sum('bossRounds')}`);
+  console.log(`${results.length} flights x ${seconds}s in ${((Date.now() - t0) / 1000).toFixed(0)}s: hits ${results.filter(r => r.hits.length).length} flights, faults ${sum('faults')}, dry ticks ${sum('dry')}, unproven spawns ${sum('unproven')} of ${sum('spawned')}, gates ${sum('gates')}, power-ups ${sum('powerups')}, portals ${sum('portals')}, boss defeats ${sum('bossRounds')}`);
   for (const r of results) if (r.hits.length || r.faults || r.unproven) console.log(`  ${r.seed}/${r.flags} ${JSON.stringify(r.override)} pickups=${r.pickups} faults ${r.faults} unproven ${r.unproven}: ${r.hits.slice(0, 3).join('; ')}`);
 }

@@ -28,41 +28,113 @@
 // that are not placed against the corridor (mines, spears) home on the pilot but commit
 // early enough to dodge. All hazards are telegraphed for at least 0.9 s.
 //
-// STATE KEYS (type, bound). Arrays never exceed the bound; every entity that persists
-// across ticks has a stable numeric `id` (run counter, starts at 1).
-//   version 13 | seed uint32 | flags uint32 | course: descriptor (see describeCourse)
-//   plan {phaseLen 35..45, firstPhase, firstCrosser, firstGate, bossPhases 3..5,
-//         trios: 16 x [3 effect ids], fieldSeed}           (fixed after createRun)
-//   rules: object of derived numbers/booleans (fixed key set, rebuilt on gate pass)
-//   mods {magnet,shield,overcharge,coolant,longchain,lens: 0..2; glass,overdrive,blinddive,ballast: 0..1}
-//   rng uint32 | time s >=0 | tick int <=36000 (verifier cap) | clock field s | fieldUnits int
-//   radius lane [.465,1.065] | velocity [-vmax,vmax] (<=.37) | heat [0,100] | energy [0,100]
-//   phase s [0,2.5] | guard s [0,.6] | shield 0..1 | shieldClock s [0,60]
-//   score finite [0,1e9] | multiplier [1,5] | combo int [0,9999] | comboClock s [0,9]
-//   maxCombo | shards | nearMisses | phaseThroughs | crystals: ints | deepTime s
-//   objects <=128: {id,type:'rock'|'plasma'|'crystal'|'shard'|'resonance',radius,angle,size,spin,shape,speed,checked,collected?}
-//   crossers <=2: v12 shape + id {type:'crosser',x,y,vx,vy,targetY,warning,age,size,spin,shape,checked,minDistance,tideCaptured?}
-//   attacks <=11: claws {id,type:'claw',radius,angle,speed,size,age,warning,checked}, spears {id,type:'spear',x,y,vx,vy,size,age,warning,checked}
-//   specials <=2 active phases {id,kind,start,end,rung,direction,beamChecked,side0,aligned}
-//   pending <=2 scheduled phases (same shape, start > clock)
-//   gates <=3 {id,trio,effect,radius,angle,speed,size,done}
-//   powerups <=1 {id,kind,radius,angle,speed,size}
-//   mines <=2 {id,radius,angle,speed,size,commit,checked,near}
-//   wells <=1 {id,radius,angle,speed,size,checked}
-//   portals <=4 (2 pairs) {id,pair,radius,angle,speed,size,used,exit}
-//   comets <=2 {id,radius,angle,size,warning,hot,checked}
-//   flare null|{id,angle [0,TAU),reach lane,from,to geo,armed,checked,pass}
-//   jets null|{id,shot,side 0 inner|1 outer,mode 'idle'|'warn'|'fire',from,to geo,eta,checked,gap}
-//   timers {magnet [0,8], slow [0,5], double [0,8]} real seconds
-//   bounties 2 x {id,target,reward,done}
-//   knots <=16 {t,c,lo,hi} | reserve <=16 {t0,t1,lo,hi}   (fairness planner, lane units)
-//   nextWave, waveDelay [0,.6], wave int, nextCrosser, stormStarted, nextGate, gateIndex,
-//   nextPowerup, nextWell, nextComet, slotAt, pairStep, deckIndex, phaseCount: schedule numbers
-//   darkStage 0 none|1 inversion|2 Breachstorm|3 defeated | bossRound int | resonance 0..10
-//   darkArrivedAt clock | darkDefeatedAt real s | nextBoss clock | breachAt clock
-//   nextAttack clock | attackNumber int | nextId int | planFaults int
-//   alive bool | cause string | events <=48 per tick | dashHeld bool
-// No value is ever NaN or Infinity; "never" times are 1e9.
+// STATE KEYS. Every object listed in braces has exactly these keys, in this order, on
+// every entity of its kind (sim-v13-bounds.test.mjs checks real flights against this
+// block). Item form: `key type[lo,hi]`; types: int, num, bool, str, uint32, lane / geo
+// radius (see COORDINATES), rad angle, s real seconds, fs field seconds (s.clock), a
+// table name = one of that exported table's ids, id = a run id (stable while the entity
+// lives; ids count up from 1). Lists never exceed the bound after `<=`. Orbiting things
+// arrive by decreasing angle and are dropped below the lower angle bound.
+//   run {version int[13,13], seed uint32, flags uint32, course obj, plan obj, mods obj, rules obj,
+//     rng uint32, time s[0,600.1], tick int[0,36000], clock fs[0,600.1], fieldUnits int[0,1e9],
+//     radius lane[.458,1.065], velocity num[-.37,.37], heat num[0,100], energy num[0,100],
+//     phase s[0,2.5], guard s[0,.6], shield int[0,1], shieldClock s[0,60], score num[0,1e9],
+//     multiplier num[1,5], combo int[0,9999], comboClock s[0,9], maxCombo int[0,9999],
+//     shards int[0,1e6], nearMisses int[0,1e6], phaseThroughs int[0,1e6], crystals int[0,1e6],
+//     deepTime s[0,600.1], objects list, crossers list, attacks list, specials list, pending list,
+//     gates list, powerups list, mines list, wells list, portals list, comets list, flare obj|null,
+//     jets obj|null, timers obj, bounties list, knots list, reserve list, nextWave fs, waveDelay s[0,.6],
+//     wave int[0,1e6], nextCrosser fs, stormStarted bool, nextGate fs, gateIndex int[0,16], nextPowerup fs,
+//     nextWell fs, nextComet fs, slotAt fs, pairStep int[0,1e6], deckIndex int[0,1e6], phaseCount int[0,1e6],
+//     darkStage int[0,3], bossRound int[0,1e6], resonance int[0,10], darkArrivedAt fs, darkDefeatedAt s,
+//     nextBoss fs, breachAt fs, nextAttack fs, attackNumber int[0,1e6], nextId int[1,1e9],
+//     planFaults int[0,1e6], alive bool, cause str, events list, dashHeld bool}
+//     Every run ends by tick 36000 (the verifier cap; see finish). radius is below .465 only
+//     in the final state of a run that fell in. "Never" times are 1e9. darkStage: 0 none,
+//     1 inversion, 2 Breachstorm, 3 defeated.
+//     darkDefeatedAt is real time (time score); the other Darkn1de times are field time.
+//     planFaults counts the times the corridor could not be extended (0 in every test sweep).
+//   course {version int[13,13], daily bool, weekday int[0,6]|null, sector int[0,7], mirror bool,
+//     format FORMATS, ship int[0,3], anomalies ANOMALIES[], scoreBonus num[0,1], deck PHASE_KINDS[],
+//     patterns FORMATIONS[], bounties list, bossAt fs|null}            (= describeCourse)
+//   course.bounties 2 x {id BOUNTIES, target int[1,1000], reward int[0,1e5]}
+//   plan {phaseLen int[35,45], firstPhase int[19,50], firstCrosser int[9,45], firstGate int[30,50],
+//     bossPhases int[3,5], trios list, fieldSeed uint32}   trios: 16 x [3 gate effect ids]
+//   mods {magnet int[0,2], shield int[0,2], overcharge int[0,2], coolant int[0,2], longchain int[0,2],
+//     lens int[0,2], glass int[0,1], overdrive int[0,1], blinddive int[0,1], ballast int[0,1]}
+//   rules {thrust num[.9,1.1], vmax num[.3,.37], dash s[.6,1], recharge num[0,10], shardEnergy num[5,12],
+//     heatGain num[.3,1.6], heatEdge lane[.66,.74], heatMax num[50,100], jetSplit geo[.7,.85],
+//     gravity num[.7,1.5], field num[1,1.4], waveGap num[.8,1], spawnAngle rad[1.8,2.6], inverted bool,
+//     whitehole bool, magnet num[0,.1], closeGap lane[.1,.14], chain num[6,9], scoreScale num[1,2]}
+//     (rebuilt on every gate pass; same key set always)
+//   objects <=128 {id id, type str, radius geo[.4,1.25], angle rad[-2.7,3.3], size num[.018,.05],
+//     spin rad[0,1e6], shape int[0,9999], speed num[.4,1.6], checked bool, collected bool}
+//     type 'rock'|'plasma'|'crystal'|'shard'|'resonance'; speed rad per field s; spin is a
+//     render phase that only grows.
+//   crossers <=2 {id id, type str, x num[-1.8,1.8], y num[-2,2], vx num[-1.6,1.6], vy num[-.8,.8],
+//     targetY num[-1.1,-.4], warning s[0,1.2], age s[0,9], size num[.03,.06], spin rad[0,1e6],
+//     shape int[0,9999], checked bool, minDistance num[0,10], tideCaptured bool}   type 'crosser'
+//   attacks <=11: claws and spears, by `type`
+//   claw {id id, type str, radius geo[.4,1.15], angle rad[-.7,2], speed num[.8,1.8], size num[.036,.036],
+//     age s[0,7], warning s[0,.9], checked bool}
+//   spear {id id, type str, x num[-1.7,1.7], y num[-1.1,-.4], vx num[-2.2,2.2], vy num[0,0],
+//     size num[.033,.033], age s[0,7], warning s[0,1.3], checked bool}
+//   specials <=2 active phases, pending <=2 scheduled phases (start > clock), same shape:
+//   phase {id id, kind PHASE_KINDS, start fs, end fs, rung int[0,1e6], direction int[-1,1],
+//     beamChecked int[-1,1e6], side0 int[0,1], aligned bool, base lane[.6,.9], step lane[0,.04]}
+//     direction is -1 or 1; rung/aligned/base/step drive the convoy staircase (base and step
+//     are set when the staircase aligns), beamChecked is the last pulsar sweep already
+//     checked against the pilot, side0 is the first jet side.
+//   gates <=3 {id id, trio int[0,15], effect str, radius geo[.4,1.1], angle rad[-1.2,2.6],
+//     speed num[.4,1.6], size num[.05,.05], done bool}   effect: a GATE_BOONS or GATE_CURSES id
+//   powerups <=1 {id id, kind POWERUPS, radius geo[.4,1.1], angle rad[-1.2,2.6], speed num[.4,1.6],
+//     size num[.035,.035]}
+//   mines <=2 {id id, radius geo[.4,1.1], angle rad[-1,2.6], speed num[.4,1.6], size num[.035,.035],
+//     commit rad[.6,1.5], checked bool, near bool}
+//   wells <=1 {id id, radius geo[.4,1.1], angle rad[-.9,2.6], speed num[.4,1.6], size num[.05,.05],
+//     checked bool}
+//   portals <=4 {id id, pair id, radius geo[.4,1.1], angle rad[-1.2,2.6], speed num[.4,1.6],
+//     size num[.04,.04], used bool, exit bool}   pair: a run id shared by the two portals of a pair;
+//     exit marks the far end (either end transports; a used pair is closed)
+//   comets <=2 {id id, radius geo[.4,1.1], angle rad[-12,3], size num[.04,.04], warning s[0,1.2],
+//     hot s[0,3.5], checked bool}   kept while its lane is still hot behind it
+//   flare {id id, angle rad[0,6.2832], reach lane[.26,.9], from geo[0,1.3], to geo[0,1.3], armed bool,
+//     checked bool, pass int[0,1e6]}   null outside a flares phase
+//   jets {id id, shot int[-1,1e6], side int[-1,1], mode str, from geo[0,1.3], to geo[0,1.3],
+//     eta s[0,1.5], checked bool, gap s[0,9]}   null outside a jets phase; side -1 none,
+//     0 inner, 1 outer; mode 'idle'|'warn'|'fire'
+//   timers {magnet s[0,8], slow s[0,5], double s[0,8]}   real seconds left
+//   bounties 2 x {id BOUNTIES, target int[1,1000], reward int[0,1e5], done bool}
+//   knots <=16 {t fs, c lane[.465,1.065], lo lane[.465,1.065], hi lane[.465,1.065]}
+//   reserve <=16 {t0 fs, t1 fs, lo num[-2,10], hi num[-2,10]}   lane units; may extend past the
+//     field to block everything above or below. knots and reserve are the fairness planner.
+//   events <=48 per tick, cleared at the start of each step (see EVENTS).
+//
+// EVENTS. s.events is a new array each step (<=48 events). Each event has exactly these keys:
+//   course {type, format FORMATS, ship int[0,3], anomalies ANOMALIES[]}      (tick 1)
+//   dash {type} | phase-through {type} | graze {type, combo int[0,9999]} | storm-start {type}
+//   near {type, combo int[0,9999], grade str}   grade 'close'|'razor'
+//   combo-lost {type, combo int[0,9999]} | death {type, cause str} | shield-break {type, radius geo[.4,1.1]}
+//   shard {type, radius geo[.4,1.25], angle rad[-2.7,3.3]} | resonance {type, radius geo[.4,1.25], angle rad[-2.7,3.3]}
+//   crystal {type, id id, radius geo[.4,1.25], angle rad[-2.7,3.3], combo int[0,9999]}
+//   incoming {type, id id}   a crosser's telegraph starts
+//   phase-start {type, kind PHASE_KINDS, id id, end fs}
+//   flare-warn {type, id id, pass int[0,1e6], from geo[0,1.3], to geo[0,1.3], eta s[0,3]}
+//   jet-warn {type, id id, shot int[0,1e6], side int[-1,1], from geo[0,1.3], to geo[0,1.3], eta s[0,3]}
+//   comet {type, id id, radius geo[.4,1.1], eta s[0,3.5]}
+//   mine-near {type, id id, radius geo[.4,1.1], angle rad[0,.6]}
+//   gate-offer {type, trio int[0,15], effects list, radii list, angle rad[0,3]}   3 effect ids, 3 geo radii
+//   gate-pass {type, id id, trio int[0,15], effect str, level int[0,2], radius geo[.4,1.1]}
+//   gate-miss {type, trio int[0,15]}
+//   powerup {type, kind POWERUPS, id id, radius geo[.4,1.1], angle rad[-1.2,2.6]}
+//   powerup-end {type, kind POWERUPS}
+//   portal {type, id id, to id, from geo[.4,1.1], radius geo[.4,1.1]}   id entered, to = exit portal id
+//   bounty {type, id BOUNTIES, target int[1,1000], reward int[0,1e5]}
+//   dark-arrival {type, round int[0,1e6]} | breach-start {type, round int[0,1e6]}   round counts from 0
+//   resonance-pulse {type} | boss-defeated {type, round int[0,1e6], bonus num[0,1e7]}
+//   finish {type, score num[0,1e9], bonus num[0,1e7]}   cause 'complete': a sprint at 10800 ticks
+//     (bonus 6000), any other run still flying at tick 36000 (bonus 0)
+// No value is ever NaN, Infinity or -0.
 
 export const VERSION = 13;
 export const DT = 1 / 60;
@@ -134,7 +206,7 @@ const HEAT_MARGIN = .02;          // corridor floor above the heat edge
 const KEEP = REACT + .15, EXTEND_STEPS = [.5, .8, 1.2, 1.6, 2.1];
 const MIN_KNOT_GAP = .5, MAX_WAVE_DELAY = .6, PLAN_LEAD = 7;
 const MAX_OBJECTS = 128, MAX_EVENTS = 48, MAX_KNOTS = 16, MAX_RESERVE = 16, NEVER = 1e9, SCORE_CAP = 1e9;
-const SPRINT_TICKS = 10800, SPRINT_BONUS = 6000, DEPTH_RATE = 1.6, BOSS_BONUS = 2500;
+const MAX_TICKS = 36000, SPRINT_TICKS = 10800, SPRINT_BONUS = 6000, DEPTH_RATE = 1.6, BOSS_BONUS = 2500;
 // v13 pays out more scoring events than v12 (earlier hazards, more shards and close calls).
 // This factor keeps a plain-course v13 flight level with v12 for the same skill, so both
 // share the all-time board fairly. Calibrated with dev/eh13-balance.mjs.
@@ -1180,7 +1252,10 @@ function movePortals(s, fdt, R) {
     const p = a[i];
     p.angle -= p.speed * fdt;
     if (s.alive && !p.used && Math.abs(p.angle) < .45 && polarDist(p.radius, R, p.angle) < p.size + HULL) {
-      for (const q of s.portals) if (q.pair === p.pair && q !== p) {
+      // First match only: the in-place compaction can leave a kept portal in two slots.
+      let q = null;
+      for (let j = 0; j < a.length && !q; j++) if (a[j].pair === p.pair && a[j] !== p) q = a[j];
+      if (q) {
         // Velocity is kept; the pair closes so it can never be ridden back.
         s.radius = clamp(toGeo(s, q.radius), LANE_MIN, LANE_MAX);
         p.used = q.used = true; R = pilotRadius(s);
@@ -1402,6 +1477,11 @@ export function step(s, input = {}) {
   if (s.course.format === 'sprint' && s.tick >= SPRINT_TICKS) {
     addLump(s, SPRINT_BONUS); s.alive = false; s.cause = 'complete';
     emit(s, { type: 'finish', score: s.score, bonus: SPRINT_BONUS });
+  } else if (s.tick >= MAX_TICKS) {
+    // The verifier replays at most MAX_TICKS inputs and rejects a run still alive after
+    // them, so every flight ends here, as complete and without a bonus.
+    s.alive = false; s.cause = 'complete';
+    emit(s, { type: 'finish', score: s.score, bonus: 0 });
   }
   return s;
 }
