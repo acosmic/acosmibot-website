@@ -1,0 +1,167 @@
+// One mount point for the object, lighting, and motion effects in the flight renderer.
+//
+// The renderer creates this once per scene build (resize, season change, context
+// restore) and destroys it in clearScene. Per frame it calls:
+//   begin(frameInfo)            before drawing objects
+//   object(item, o, x, y, rr, rotation, t)   per drawn object; true = lit art shown
+//   frame(shipInfo)             after the ship is posed
+// Everything here is tier-aware (low / medium / high / ultra) and respects reduced effects.
+import { CanvasSource, Container, Texture } from 'pixi.js';
+import { objectFxSettings, lightRig, materialFor, isLitType, castsShadow, keyDirection, diskFalloff, hexToRgb } from './lit-art.mjs';
+import { bakeLitTexture, createLitMesh, createUnitQuad } from './pixi-lighting.mjs';
+import { createMotionFx, createHullLight, drawStreak } from './pixi-trail.mjs';
+import { createDepthFx } from './pixi-depth.mjs';
+import { drawObjectArt } from './object-art.mjs';
+import { hazardAura } from './seasonal.mjs';
+
+const clamp = (n, a, b) => Math.max(a, Math.min(b, n));
+
+export function createObjectFx({ scene, world, objects, ui, trail, shipTurn, rocketSprite, config, theme, palette }) {
+  const { ratio, camera: g, width, height } = config;
+  const quad = createUnitQuad();
+  const rig = lightRig(theme, palette.disk);
+  const engineColor = hexToRgb(palette.engine ?? 0x59e8ff);
+
+  // Layers, inserted relative to the renderer's own containers so draw order is:
+  // ... hole, [shadows], [streaks], objects, ..., [ribbon], [afterimages], ship ...
+  const shadowLayer = new Container(), streakLayer = new Container();
+  world.addChildAt(shadowLayer, world.getChildIndex(objects));
+  world.addChildAt(streakLayer, world.getChildIndex(objects));
+  const trailLayer = new Container(), ghostLayer = new Container();
+  world.addChildAt(trailLayer, world.getChildIndex(trail) + 1);
+  world.addChildAt(ghostLayer, world.getChildIndex(trailLayer) + 1);
+  trail.visible = false;
+  const foregroundLayer = new Container();
+  scene.addChildAt(foregroundLayer, scene.getChildIndex(ui));
+
+  const streakCanvas = document.createElement('canvas');
+  streakCanvas.width = 128; streakCanvas.height = 8;
+  drawStreak(streakCanvas.getContext('2d'), 128, 8);
+  const streakTexture = new Texture({ source: new CanvasSource({ resource: streakCanvas }) });
+
+  let settings = objectFxSettings('high', config.reduced);
+  const motion = createMotionFx({ trailLayer, ghostLayer, streakLayer, streakTexture, settings });
+  const depth = createDepthFx({ shadowLayer, foregroundLayer, width, height });
+  const hull = createHullLight(quad);
+  shipTurn.addChildAt(hull.mesh, shipTurn.getChildIndex(rocketSprite) + 1);
+
+  // Lit bakes are cached by object identity and dropped a few seconds after last use.
+  const bakes = new Map();
+  let frame = 0;
+  const litItems = new Set();
+  let touched = new Set();
+  let flares = [], engine = { x: -1e4, y: -1e4, on: 0 }, t = 0, smoothBoost = 0;
+
+  function litTexture(o, rr) {
+    const key = `${o.type}:${o.size}:${o.shape}:${rr.toFixed(2)}`;
+    let entry = bakes.get(key);
+    if (!entry) {
+      const material = materialFor(o.type, theme);
+      const gem = o.type === 'shard' || o.type === 'resonance';
+      const size = Math.ceil(rr * (gem ? 3.4 : 2.6) + 6);
+      const texture = bakeLitTexture(size, ratio, gem ? rr * .9 : rr,
+        ctx => drawObjectArt(ctx, o, rr, true, theme, { lit: true }), { relief: material.relief });
+      entry = { texture, used: frame };
+      bakes.set(key, entry);
+    }
+    entry.used = frame;
+    return entry.texture;
+  }
+  function litFor(item) {
+    if (!item.litFx) {
+      item.litFx = createLitMesh(quad);
+      item.node.addChildAt(item.litFx.mesh, item.node.getChildIndex(item.art) + 1);
+      litItems.add(item);
+    }
+    return item.litFx;
+  }
+
+  return {
+    get settings() { return settings; },
+    begin({ t: time, tier, run }) {
+      frame++; t = time;
+      settings = objectFxSettings(tier, config.reduced);
+      touched = new Set();
+      depth.begin();
+      // Plasma flares double as point lights for the rocks around them.
+      flares = [];
+      if (settings.pointLights && run) for (const o of run.objects) if (o.type === 'plasma') {
+        flares.push({ x: g.cx + Math.sin(o.angle) * o.radius * g.r, y: g.cy - Math.cos(o.angle) * o.radius * g.r,
+          rr: g.r * o.size, color: hexToRgb(hazardAura(o, theme)) });
+      }
+    },
+    object(item, o, x, y, rr, rotation, time) {
+      const solid = castsShadow(o.type);
+      if (settings.shadows && solid) depth.shadow(x, y, rr, g, .42 * item.node.alpha);
+      if (!settings.lit || !isLitType(o.type, theme)) return false;
+      const fx = litFor(item);
+      touched.add(item);
+      fx.mesh.visible = true;
+      fx.setTexture(litTexture(o, rr));
+      // Gems stay upright and only sway, so the cut always reads as a gem (the sim's spin
+      // is presentation-only for pickups).
+      const gem = o.type === 'shard' || o.type === 'resonance';
+      if (gem) rotation = Math.sin(o.spin ?? 0) * .22;
+      fx.mesh.rotation = rotation;
+      const dx = g.cx - x, dy = g.cy - y, radius = Math.hypot(dx, dy) / g.r;
+      const material = materialFor(o.type, theme);
+      fx.light(rotation, keyDirection(dx, dy), rig, diskFalloff(radius), material);
+      // Engine light: brighter under boost, reaching about two rocket lengths.
+      if (settings.pointLights && engine.on > 0) {
+        fx.point(0, engine.x - x, engine.y - y, engineColor, engine.on * 1.6, engine.size * .35, engine.size * 1.4);
+      } else fx.point(0, 0, 0, engineColor, 0);
+      let best = null, bestD = Infinity;
+      for (const f of flares) {
+        const d = Math.hypot(f.x - x, f.y - y);
+        if (d > 1 && d < bestD && d < f.rr * 7) { best = f; bestD = d; }
+      }
+      if (best) fx.point(1, best.x - x, best.y - y, best.color, 1.1, best.rr * .8, best.rr * 3.2);
+      else fx.point(1, 0, 0, engineColor, 0);
+      // Gems: a glint sweeps across every couple of seconds (static when reduced).
+      if (gem && settings.glint) {
+        const phase = (time / 2.1 + (o.angle ?? 0) * 1.7) % 1;
+        fx.glint(phase * 4 - 1, .09, 1.4);
+      } else fx.glint(-2, .08, gem ? .15 : 0);
+      return true;
+    },
+    // ship: {x, y, size, rotation, worldRotation, nozzle:[nx,ny] (rider-normalized),
+    // flying, boost (bool), run, texture, mode}
+    frame(ship) {
+      // Hide lit meshes whose objects were not drawn this frame (warnings, despawns).
+      for (const item of litItems) if (!touched.has(item)) item.litFx.mesh.visible = false;
+      depth.end();
+      for (const [key, entry] of bakes) if (frame - entry.used > 180) { entry.texture.destroy(true); bakes.delete(key); }
+
+      const { run, size, rotation } = ship;
+      const [nzx, nzy] = ship.nozzle;
+      const nx = ship.x + (Math.cos(rotation) * nzx - Math.sin(rotation) * nzy) * size;
+      const ny = ship.y + (Math.sin(rotation) * nzx + Math.cos(rotation) * nzy) * size;
+      smoothBoost += ((ship.boost && ship.flying ? 1 : 0) - smoothBoost) * (1 - Math.exp(-(ship.dt ?? 1 / 60) * 12));
+      engine = { x: nx, y: ny, size, on: ship.flying && ship.visible ? .35 + .65 * smoothBoost : 0 };
+      const heat = clamp((run.heat - 30) / 70, 0, 1);
+      motion.update({ x: ship.x, y: ship.y, nx, ny, size, rotation, flying: ship.flying && ship.visible,
+        boosting: ship.boost, boost: smoothBoost, phase: run.phase > 0, heat: clamp((run.multiplier - 1.5) / 3, 0, 1),
+        multiplier: run.multiplier, texture: ship.texture }, g, t, palette, settings);
+
+      // Disk light on the ship's underside and heat shimmer on the hull.
+      if (settings.hullLight && ship.visible) {
+        const toHole = Math.atan2(g.cy - ship.y, g.cx - ship.x);
+        hull.update(ship.texture, size, toHole - rotation - (ship.worldRotation ?? 0), rig.key,
+          .55 * diskFalloff(Math.hypot(g.cx - ship.x, g.cy - ship.y) / g.r), config.reduced ? heat * .6 : heat, config.reduced ? 0 : t);
+      } else hull.mesh.visible = false;
+
+      if (settings.foreground) depth.foreground(t, settings.foreground, ship.mode === 'intro' ? .6 : 1, g);
+      else depth.hideForeground();
+    },
+    stats() { return { litBakes: bakes.size, litMeshes: litItems.size }; },
+    destroy() {
+      for (const item of litItems) { item.litFx.destroy(); item.litFx = null; }
+      litItems.clear();
+      for (const entry of bakes.values()) entry.texture.destroy(true);
+      bakes.clear();
+      motion.destroy(); hull.destroy(); depth.destroy();
+      streakTexture.destroy(true);
+      quad.destroy();
+    },
+  };
+}

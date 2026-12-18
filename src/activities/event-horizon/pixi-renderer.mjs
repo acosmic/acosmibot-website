@@ -16,6 +16,7 @@ import { createBloomFilter, createLensFilter, createPostFilter } from './post-fx
 import { createFlameMesh } from './pixi-shaders.mjs';
 import { drawChevron, drawCone, drawGalaxy, drawGlow, drawNebula, drawReticle, drawRim, drawRing, drawSpark, drawSpeedLines, drawStar, seeded } from './vfx-art.mjs';
 import { createQuality, easeInCubic, easeOutCubic, popScale, sampleQuality, shakeOffset, TIERS } from './juice.mjs';
+import { createObjectFx } from './pixi-object-fx.mjs';
 const palettes={inversion:[70,10,22],breachstorm:[62,8,30],orbit:[9,25,48],asteroids:[85,40,20],convoy:[49,40,74],tide:[12,65,65],pulsar:[30,24,61]};
 const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
 const TAU=Math.PI*2;
@@ -45,6 +46,7 @@ export async function createFlightRenderer(canvas,{onLost=()=>{},onRestored=()=>
   let tint=[...palettes.orbit],frame=0,lost=false,destroyed=false;
   const darkMemory=createDarkMemory();
   let trailPoints=[],ghostData=[],lastGhost=0,boostLevel=0,prevMode='intro',diveStart=-10,nextComet=12,cometStart=-10,cometPath=null;
+  let objectFx=null;
   const makeTexture=(buffer,resolution=1)=>{
     const texture=new Texture({source:new CanvasSource({resource:buffer,resolution})});textures.push(texture);return texture;
   };
@@ -66,6 +68,7 @@ export async function createFlightRenderer(canvas,{onLost=()=>{},onRestored=()=>
   function text(node,value,font,color,x,y,maxWidth){node.texture=label(value,font,color,maxWidth);node.anchor.set(.5);node.position.set(x,y);node.visible=!!value;}
   function clearScene(){
     heat?.destroy();heat=null;flame?.destroy();flame=null;dark?.destroy();dark=null;
+    objectFx?.destroy();objectFx=null;
     if(scene){hole?.destroy();scene.filters=null;bg.filters=null;holeGlow.filters=null;scene.destroy({children:true});scene=null;}
     for(const texture of textures)texture.destroy(true);
     textures=[];labels.clear();objectTextures.clear();sourceImages=new WeakMap();objectPool=[];particlePool=[];rocketTexture=null;
@@ -177,6 +180,7 @@ export async function createFlightRenderer(canvas,{onLost=()=>{},onRestored=()=>
     speedLines=sprite(bake(width,height,c=>drawSpeedLines(c,width,height),.5).texture,overlay);speedLines.anchor.set(.5);speedLines.position.set(width/2,height/2);speedLines.blendMode='add';speedLines.visible=false;
     flash=sprite(Texture.WHITE,overlay);flash.width=width;flash.height=height;flash.blendMode='add';flash.visible=false;
     border=new Graphics().rect(3,3,width-6,height-6).stroke({color:0xff7556,width:6});overlay.addChild(border);
+    objectFx=createObjectFx({scene,world,objects:scene.objects,ui,trail,shipTurn,rocketSprite,config,theme,palette});
     applyTier();
   }
   function objectTexture(key,size,draw){
@@ -217,6 +221,7 @@ export async function createFlightRenderer(canvas,{onLost=()=>{},onRestored=()=>
     if(rock){rim.texture=objectTexture(`rim:${theme}:${rr}`,Math.ceil(rr*2.6+8),c=>drawRim(c,rr,palette.rim));rim.rotation=Math.atan2(g.cy-y,g.cx-x);rim.alpha=.55;}
     else if(o.type==='shard'||o.type==='resonance'){aura.texture=tex.star;aura.tint=0xa6f7ff;const s=rr*3.2*(reduced?1:.85+.25*Math.sin(t*6+o.shape*10));aura.width=aura.height=s;aura.rotation=reduced?0:t*.8;aura.alpha=.35;}
     else{aura.texture=tex.glow;aura.tint=hazardAura(o,theme);const s=rr*2.6*(reduced?1:1+.1*Math.sin(t*5+o.shape));aura.width=aura.height=s;aura.alpha=.28;}
+    if(objectFx.object(item,o,x,y,rr,art.rotation,t)){art.visible=false;rim.visible=false;}
     if(streak.visible){
       const length=reduced?rr*3:rr*7,key=`trail:${theme}:${rr}:${length}`;let entry=objectTextures.get(key);
       if(!entry){const pad=rr*1.2+4,image=bake(length+pad,pad,c=>{const gr=c.createLinearGradient(pad/2,0,length+pad/2,0);gr.addColorStop(0,palette.streak[0]);gr.addColorStop(.7,palette.streak[1]);gr.addColorStop(1,palette.streak[2]);c.strokeStyle=gr;c.lineWidth=rr*1.2;c.lineCap='round';c.beginPath();c.moveTo(pad/2,pad/2);c.lineTo(length+pad/2,pad/2);c.stroke();});entry={texture:image.texture,used:frame,pad,length};objectTextures.set(key,entry);}
@@ -319,6 +324,7 @@ export async function createFlightRenderer(canvas,{onLost=()=>{},onRestored=()=>
     hole.render(t-(showDark?darkView.holeTime:0),run);holeGlow.alpha=1-(showDark?darkView.holeDim:0);
     dark.ensure(darkImages);
     dark.update({view:darkView,run,g,t,reduced,tier:scene.tier,show:showDark,shipX:x,shipY:y,labelGlitch:showDark&&darkView.captionGlitch});
+    objectFx.begin({t,tier:scene.tier,run});
     let index=0;if(mode!=='intro'){for(const o of run.objects)drawObject(o,index++,t);for(const o of run.crossers)drawObject(o,index++,t);}
     for(let i=index;i<objectPool.length;i++)objectPool[i].node.visible=false;
     drawPhase(run,phase,mode!=='intro',t);phaseGraphics.visible=mode!=='intro';
@@ -350,8 +356,7 @@ export async function createFlightRenderer(canvas,{onLost=()=>{},onRestored=()=>
     rocketFallback.visible=!(rocket.complete&&rocket.naturalWidth);
     if(rocket.complete&&rocket.naturalWidth){let texture=sourceImages.get(rocket);if(!texture){texture=new Texture({source:new ImageSource({resource:rocket})});textures.push(texture);sourceImages.set(rocket,texture);}rocketTexture=texture;rocketSprite.texture=texture;rocketSprite.width=rocketSprite.height=size;}
     heat.update(size,visualHeat(run.heat,run.multiplier),run.time,reduced);
-    drawTrail(t,flying,boost,run,x,y,size,shipTurn.rotation);
-    drawGhosts(t,run,flying,x,y,shipTurn.rotation,size);
+    objectFx.frame({x,y,size,rotation:shipTurn.rotation,worldRotation:ship.rotation,nozzle:rider.nozzle,flying,boost,run,dt,texture:rocketTexture,visible:ship.visible&&!spaghetti,mode});
     you.visible=flying&&run.time<8&&ship.visible;you.position.set(x,y-size*.55-5);
     drawParticles(particles);
     // Screen-space overlays and post-processing.
