@@ -27,6 +27,8 @@
 //   --profile                      sample the CPU (500 us) and attribute long frames.
 //   --json <file>                  write every frame record and the summary.
 //   --seed <n> --until <seconds>   override the course seed and the live flight length.
+//   --warp <seconds>               fast-forward flight 1 (dev warp, in the ready screen) first.
+//   --trace <file> --alloc         Chrome trace (2 ms+ events) / allocation sampling 10-70 s.
 //   --fps 60|120|max --quality auto|low|medium|high|ultra   lobby settings before flying.
 import { writeFileSync } from 'node:fs';
 
@@ -36,10 +38,10 @@ const flag = name => argv.includes(`--${name}`);
 const CDP = +opt('cdp', 9428), VITE = +opt('vite', 5227);
 const PHONE = flag('phone');
 const DPR = +opt('dpr', PHONE ? 3 : 2), WIDTH = +opt('width', PHONE ? 390 : 1280), HEIGHT = +opt('height', PHONE ? 844 : 800);
-const THROTTLE = +opt('throttle', 1), TOUR = opt('tour', 'full'), PROFILE = flag('profile');
+const THROTTLE = +opt('throttle', 1), TOUR = opt('tour', 'full'), PROFILE = flag('profile'), ALLOC = flag('alloc');
 const SEED = +opt('seed', TOUR === 'repro' ? 777 : 609);
 const UNTIL = +opt('until', TOUR === 'full' ? 305 : TOUR === 'short' ? 80 : TOUR === 'soak' ? 30 : 8);
-const FLIGHTS = +opt('flights', 10), JSON_OUT = opt('json', null), TRACE = opt('trace', null), FPS = opt('fps', null), QUALITY = opt('quality', null);
+const WARP = opt('warp', null) == null ? null : +opt('warp'), FLIGHTS = +opt('flights', 10), JSON_OUT = opt('json', null), TRACE = opt('trace', null), FPS = opt('fps', null), QUALITY = opt('quality', null);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 // ---------------------------------------------------------------- page instrumentation
@@ -131,7 +133,8 @@ ws.onmessage = event => {
   const m = JSON.parse(event.data);
   if (m.id && pending.has(m.id)) { pending.get(m.id)(m); pending.delete(m.id); return; }
   if (m.method === 'Page.frameNavigated' && !m.params.frame.parentId && navigated++) { console.log('!! the page reloaded (a source file changed?): this run is invalid'); reloads++; }
-  if (m.method === 'Tracing.dataCollected') { traceEvents.push(...m.params.value); return; }
+  // Keep metadata, frame and label markers, GC, and anything that took 2 ms or more.
+  if (m.method === 'Tracing.dataCollected') { for (const e of m.params.value) if (e.ph === 'M' || e.dur >= 2000 || e.name === 'FireAnimationFrame' || e.name === 'TimeStamp' || /GC/.test(e.name)) traceEvents.push(e); return; }
   if (m.method === 'Tracing.tracingComplete') { traceDone?.(); return; }
   if (m.method === 'Runtime.exceptionThrown') consoleErrors.push('exception: ' + (m.params.exceptionDetails.exception?.description || m.params.exceptionDetails.text).split('\n')[0]);
   if (m.method === 'Runtime.consoleAPICalled' && m.params.type === 'error') consoleErrors.push('console.error: ' + m.params.args.map(a => a.value ?? a.description).join(' ').slice(0, 200));
@@ -188,7 +191,7 @@ await ev(`(()=>{const d=window.__eventHorizonDev;window.__hh.pilot='auto';
   d.hooks.tick=s=>{for(const e of s.events){const t=e.type;if(t==='near'||t==='graze'||t==='shard'||t==='combo')continue;window.__hh.events.push(e.kind?t+':'+e.kind:t);}};})()`);
 
 const flights = [];
-let selfPauses = 0;
+let selfPauses = 0, allocState = null;
 async function resumeIfPaused(tag) {
   if (await mode() !== 'paused') return false;
   selfPauses++;
@@ -200,11 +203,16 @@ async function resumeIfPaused(tag) {
 async function flight(name, untilTime, { fresh = true } = {}) {
   await label(`${name}:ready`);
   if (fresh) {
-    if (flights.length === 0) { await ev(`window.__eventHorizonDev.casual()`); await sleep(500); }
-    await clickEl('#launch'); // "Launch" in the lobby, "Fly again" on the results screen
+    // Older builds (before the casual() hook) start the first flight through fly().
+    if (flights.length === 0 && !(await ev(`!!window.__eventHorizonDev.casual`))) await ev(`window.__eventHorizonDev.fly()`);
+    else {
+      if (flights.length === 0) { await ev(`window.__eventHorizonDev.casual()`); await sleep(500); }
+      await clickEl('#launch'); // "Launch" in the lobby, "Fly again" on the results screen
+    }
     await until(async () => (await mode()) === 'ready', 15000, 50);
   }
   await sleep(1500); // the ready screen as a player sees it
+  if (WARP && name === 'f1') { await label(`${name}:warp`); console.log('  warp', JSON.stringify(await ev(`window.__eventHorizonDev.warp(${WARP})`))); await sleep(2500); }
   await ev(`window.__hh.pilot='auto'`);
   await label(`${name}:flight`);
   await key('keyDown'); await sleep(60); await key('keyUp');
@@ -216,6 +224,16 @@ async function flight(name, untilTime, { fresh = true } = {}) {
     const s = await ev(`(()=>{const r=window.__eventHorizonDev.run();return {t:r.time,alive:r.alive,m:window.__eventHorizonDev.mode()}})()`);
     if (!s.alive || s.m === 'dead' || s.t >= untilTime) break;
     if (s.t - last >= 30) { last = s.t; console.log(`  ${name}: t=${s.t.toFixed(0)} s`); }
+    // --alloc: sample every allocation (collected ones included) from 10 s to 70 s of flight 1.
+    if (ALLOC && name === 'f1' && !allocState && s.t >= 10) {
+      allocState = { t0: s.t, wall: Date.now() };
+      await send('HeapProfiler.enable');
+      await send('HeapProfiler.startSampling', { samplingInterval: 8192, includeObjectsCollectedByMajorGC: true, includeObjectsCollectedByMinorGC: true });
+    }
+    if (ALLOC && allocState && !allocState.profile && s.t >= allocState.t0 + 60) {
+      allocState.profile = (await send('HeapProfiler.stopSampling')).result.profile;
+      allocState.seconds = s.t - allocState.t0; allocState.wallSeconds = (Date.now() - allocState.wall) / 1000;
+    }
     if (Date.now() - t0 > (untilTime + 120) * 1000) { console.log('  flight timed out'); break; }
   }
   return ev(`window.__eventHorizonDev.run().time`);
@@ -274,10 +292,20 @@ const live = await ev(`({...window.__hh.live})`);
 let profile = null;
 if (PROFILE) profile = (await send('Profiler.stop')).result.profile;
 const { buildReport } = await import('./eh13-hitch-report.mjs');
+let allocText = '';
+if (allocState?.profile) {
+  // Self bytes per function over the window (sampled; collected objects included).
+  const by = new Map(); let total = 0;
+  const walk = n => { const size = n.selfSize; total += size; const cf = n.callFrame; const k = `${cf.functionName || '(anon)'} ${cf.url.split('/').pop().split('?')[0]}:${cf.lineNumber + 1}`; by.set(k, (by.get(k) || 0) + size); for (const c of n.children) walk(c); };
+  walk(allocState.profile.head);
+  allocText = `-- allocation in flight (${allocState.seconds.toFixed(0)} s of flight, ${allocState.wallSeconds.toFixed(0)} s wall): ${(total / 1048576).toFixed(1)} MB, ${(total / 1048576 / allocState.wallSeconds).toFixed(2)} MB/s\n` +
+    [...by].sort((a, b) => b[1] - a[1]).slice(0, 25).map(([k, v]) => `   ${(v / 1024).toFixed(0).padStart(7)} KB  ${k}`).join('\n');
+}
 if (reloads) consoleErrors.push(`page reloaded ${reloads}x during the run: results invalid`);
 const report = buildReport({ rows, loaf, profile, syncMarks, flights, selfPauses, consoleErrors, live,
   meta: { cdp: CDP, gpu: gpuName, dpr: DPR, width: WIDTH, height: HEIGHT, throttle: THROTTLE, tour: TOUR, seed: SEED, lobbyMs, minutes: +((Date.now() - started) / 60000).toFixed(1) } });
 console.log(report.text);
+if (allocText) console.log(allocText);
 if (JSON_OUT) writeFileSync(JSON_OUT, JSON.stringify({ meta: report.meta, summary: report.summary, flights, rows, loaf, consoleErrors }, null, 0));
 await send('Emulation.setCPUThrottlingRate', { rate: 1 });
 await fetch(`http://localhost:${CDP}/json/close/${target.id}`);
