@@ -46,27 +46,31 @@ void main(){
 const fragment = `varying vec4 vColor; void main(){gl_FragColor=vColor;}`;
 
 function arcMesh(arcs, camera, width, height, ratio) {
-  const positions=[],ellipses=[],strokes=[],colors=[],indices=[];
-  for(const arc of arcs){
-    // <= 1.5 physical pixels along each segment; no reduced detail or line-width scaling.
-    const segments=Math.ceil(arc.span*arc.rx*ratio/1.5);
-    const first=positions.length/2,rgba=new Color(arc.color).toArray();
-    for(let i=0;i<=segments;i++)for(const side of [-1,1]){
-      positions.push(0,side);
-      ellipses.push(arc.rx,arc.ry,arc.angle+arc.span*i/segments,arc.speed);
-      strokes.push(arc.width/2,arc.rotation,arc.breathe?1:0,0);
-      colors.push(...rgba);
+  // Sized up front and filled in place: built while a tier change is under way (low), so it
+  // must stay well inside a frame on a slow CPU (array pushes took about 10 ms on an M2).
+  // <= 1.5 physical pixels along each segment; no reduced detail or line-width scaling.
+  const counts=arcs.map(arc=>Math.ceil(arc.span*arc.rx*ratio/1.5));
+  const vertexCount=counts.reduce((sum,n)=>sum+(n+1)*2,0),indexCount=counts.reduce((sum,n)=>sum+n*6,0);
+  const positions=new Float32Array(vertexCount*2),ellipses=new Float32Array(vertexCount*4),strokes=new Float32Array(vertexCount*4),colors=new Float32Array(vertexCount*4),indices=new Uint32Array(indexCount);
+  let v=0,k=0;
+  arcs.forEach((arc,n)=>{
+    const segments=counts[n],first=v,rgba=new Color(arc.color).toArray();
+    for(let i=0;i<=segments;i++)for(let side=-1;side<=1;side+=2){
+      const e=v*4;positions[v*2+1]=side;
+      ellipses[e]=arc.rx;ellipses[e+1]=arc.ry;ellipses[e+2]=arc.angle+arc.span*i/segments;ellipses[e+3]=arc.speed;
+      strokes[e]=arc.width/2;strokes[e+1]=arc.rotation;strokes[e+2]=arc.breathe?1:0;
+      colors[e]=rgba[0];colors[e+1]=rgba[1];colors[e+2]=rgba[2];colors[e+3]=rgba[3];v++;
     }
     for(let i=0;i<segments;i++){
-      const a=first+i*2;indices.push(a,a+1,a+2,a+1,a+3,a+2);
+      const a=first+i*2;indices[k++]=a;indices[k++]=a+1;indices[k++]=a+2;indices[k++]=a+1;indices[k++]=a+3;indices[k++]=a+2;
     }
-  }
+  });
   const geometry=new Geometry({attributes:{
-    aPosition:{buffer:new Float32Array(positions),format:'float32x2'},
-    aEllipse:{buffer:new Float32Array(ellipses),format:'float32x4'},
-    aStroke:{buffer:new Float32Array(strokes),format:'float32x4'},
-    aColor:{buffer:new Float32Array(colors),format:'float32x4'},
-  },indexBuffer:new Uint32Array(indices)});
+    aPosition:{buffer:positions,format:'float32x2'},
+    aEllipse:{buffer:ellipses,format:'float32x4'},
+    aStroke:{buffer:strokes,format:'float32x4'},
+    aColor:{buffer:colors,format:'float32x4'},
+  },indexBuffer:indices});
   const shader=Shader.from({gl:{vertex,fragment},resources:{scene:{
     uCenter:{value:new Float32Array([camera.cx,camera.cy]),type:'vec2<f32>'},
     uTime:{value:0,type:'f32'},
