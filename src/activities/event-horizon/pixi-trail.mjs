@@ -94,7 +94,9 @@ export function createRibbon(capacity = 96) {
         const w = i < n ? p.w : 0, nx = -ty * w, ny = tx * w, along = k / (n - 1);
         positions[i * 4] = p.x + nx; positions[i * 4 + 1] = p.y + ny;
         positions[i * 4 + 2] = p.x - nx; positions[i * 4 + 3] = p.y - ny;
-        info.set([along, -1, p.boost, p.phase, along, 1, p.boost, p.phase], i * 8);
+        const j = i * 8;
+        info[j] = along; info[j + 1] = -1; info[j + 2] = p.boost; info[j + 3] = p.phase;
+        info[j + 4] = along; info[j + 5] = 1; info[j + 6] = p.boost; info[j + 7] = p.phase;
       }
       posBuffer.update(); infoBuffer.update();
     },
@@ -197,7 +199,7 @@ export function createMotionFx({ trailLayer, ghostLayer, streakLayer, streakText
     const s = new Sprite(Texture.EMPTY); s.anchor.set(.5); s.blendMode = 'add'; s.visible = false;
     ghostLayer.addChild(s); ghosts.push(s);
   }
-  let ghostData = [], lastGhost = -1, lastTime = 0;
+  let ghostData = [], lastGhost = -1, lastTime = 0, trailHex = null;
   const streaks = [];
   for (let i = 0; i < 36; i++) {
     const s = new Sprite(streakTexture); s.anchor.set(1, .5); s.blendMode = 'add'; s.visible = false;
@@ -228,8 +230,11 @@ export function createMotionFx({ trailLayer, ghostLayer, streakLayer, streakText
         p.boost = sample.boost * (1 - u * .4); p.phase = sample.phase;
         p.w = ribbonWidth(ship.size, u, Math.max(sample.boost, ship.boost * (1 - u)), ship.heat);
       }
-      const head = hexToRgb(palette.trail);
-      ribbon.colors(head, mixRgb(head, [.12, .18, .7], .65));
+      if (palette.trail !== trailHex) {
+        trailHex = palette.trail;
+        const head = hexToRgb(trailHex);
+        ribbon.colors(head, mixRgb(head, [.12, .18, .7], .65));
+      }
       ribbon.update(points, n, t, ship.heat, 1);
 
       // Afterimages during Phase Shift: a short chain of fading, slightly swelling copies.

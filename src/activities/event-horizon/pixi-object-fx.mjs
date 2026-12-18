@@ -52,20 +52,36 @@ export function createObjectFx({ scene, world, objects, ui, trail, shipTurn, roc
   let touched = new Set();
   let flares = [], engine = { x: -1e4, y: -1e4, on: 0 }, t = 0, smoothBoost = 0;
 
+  // Bakes are shared: the seeded shape is folded into SHAPES variants and the radius is
+  // rounded down to whole pixels (never larger than the collision radius), so after the
+  // first few waves almost every object reuses an existing bake instead of painting and
+  // deriving a normal map on the frame it spawns.
+  const SHAPES = 60, MAX_BAKES = 160;
   function litTexture(o, rr) {
-    const key = `${o.type}:${o.size}:${o.shape}:${rr.toFixed(2)}`;
+    const gem = o.type === 'shard' || o.type === 'resonance';
+    const radius = gem ? rr : Math.max(1, Math.floor(rr));
+    const shape = gem ? 0 : Math.abs(Math.floor(o.shape ?? 0)) % SHAPES;
+    const key = `${o.type}:${shape}:${radius.toFixed(2)}`;
     let entry = bakes.get(key);
     if (!entry) {
-      const material = materialFor(o.type, theme);
-      const gem = o.type === 'shard' || o.type === 'resonance';
-      const size = Math.ceil(rr * (gem ? 3.4 : 2.6) + 6);
-      const texture = bakeLitTexture(size, ratio, gem ? rr * .9 : rr,
-        ctx => drawObjectArt(ctx, o, rr, true, theme, { lit: true }), { relief: material.relief });
+      const material = materialOf(o.type);
+      const size = Math.ceil(radius * (gem ? 3.4 : 2.6) + 6);
+      // Seasonal art picks variants by `shape` modulo 2, 3 or 4; 60 is a multiple of all
+      // three, so the folded shape shows the same variant as the sprite fallback.
+      const art = { ...o, shape };
+      const texture = bakeLitTexture(size, ratio, gem ? radius * .9 : radius,
+        ctx => drawObjectArt(ctx, art, radius, true, theme, { lit: true }), { relief: material.relief });
       entry = { texture, used: frame };
       bakes.set(key, entry);
     }
     entry.used = frame;
     return entry.texture;
+  }
+  const materials = new Map();
+  function materialOf(type) {
+    let m = materials.get(type);
+    if (!m) { m = materialFor(type, theme); materials.set(type, m); }
+    return m;
   }
   function litFor(item) {
     if (!item.litFx) {
@@ -104,7 +120,7 @@ export function createObjectFx({ scene, world, objects, ui, trail, shipTurn, roc
       if (gem) rotation = Math.sin(o.spin ?? 0) * .22;
       fx.mesh.rotation = rotation;
       const dx = g.cx - x, dy = g.cy - y, radius = Math.hypot(dx, dy) / g.r;
-      const material = materialFor(o.type, theme);
+      const material = materialOf(o.type);
       fx.light(rotation, keyDirection(dx, dy), rig, diskFalloff(radius), material);
       // Engine light: brighter under boost, reaching about two rocket lengths.
       if (settings.pointLights && engine.on > 0) {
@@ -130,7 +146,9 @@ export function createObjectFx({ scene, world, objects, ui, trail, shipTurn, roc
       // Hide lit meshes whose objects were not drawn this frame (warnings, despawns).
       for (const item of litItems) if (!touched.has(item)) item.litFx.mesh.visible = false;
       depth.end();
-      for (const [key, entry] of bakes) if (frame - entry.used > 180) { entry.texture.destroy(true); bakes.delete(key); }
+      if (bakes.size > MAX_BAKES || frame % 120 === 0) {
+        for (const [key, entry] of bakes) if (frame - entry.used > (bakes.size > MAX_BAKES ? 30 : 1800)) { entry.texture.destroy(true); bakes.delete(key); }
+      }
 
       const { run, size, rotation } = ship;
       const [nzx, nzy] = ship.nozzle;

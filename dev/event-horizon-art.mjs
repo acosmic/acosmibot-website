@@ -273,6 +273,8 @@ y += 30;
 }
 
 app.renderer.resize(W, y + 10);
+// autoDensity sets a fixed CSS size on resize; let the page scale the gallery to fit.
+canvas.style.width = '100%'; canvas.style.height = 'auto';
 document.getElementById('status').textContent = 'Ready.';
 window.__artGalleryReady = true;
 app.ticker.add(() => { const t = params.has('t') ? +params.get('t') : (performance.now() - T0) / 1000; for (const f of animated) f(t); });
