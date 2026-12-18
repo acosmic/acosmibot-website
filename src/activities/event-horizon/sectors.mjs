@@ -34,7 +34,7 @@ export const LANE_FADE = .06;
 const SHAPES = [
   { tilt: .30, outer: .450, ringSharpness: 1.0, turbulence: 1.00, flow: 1.0, beam: .55, streaks: .8, fogDensity: 1.00, warp: 1.0 },
   { tilt: .22, outer: .458, ringSharpness: 1.6, turbulence: 1.45, flow: 1.5, beam: .80, streaks: 1.0, fogDensity: .80, warp: 1.3 },
-  { tilt: .36, outer: .462, ringSharpness: .80, turbulence: .70, flow: .7, beam: .40, streaks: .6, fogDensity: 1.15, warp: .8 },
+  { tilt: .36, outer: .462, ringSharpness: .80, turbulence: .70, flow: .7, beam: .40, streaks: .6, fogDensity: .90, warp: .8 },
   { tilt: .28, outer: .446, ringSharpness: 1.1, turbulence: 1.10, flow: 1.0, beam: .50, streaks: .9, fogDensity: 1.20, warp: 1.2 },
   { tilt: .26, outer: .450, ringSharpness: 1.9, turbulence: 1.30, flow: 1.3, beam: .65, streaks: 1.2, fogDensity: .90, warp: 1.4 },
   { tilt: .32, outer: .458, ringSharpness: 1.3, turbulence: .90, flow: .8, beam: .50, streaks: .7, fogDensity: .75, warp: .9 },
