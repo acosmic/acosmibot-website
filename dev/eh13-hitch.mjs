@@ -50,7 +50,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 const INSTRUMENT = String.raw`(() => {
   if (window.__hh) return;
   const hh = window.__hh = { frames: [], live: { buffer: 0, texture: 0, program: 0, framebuffer: 0, shader: 0, vao: 0 },
-    gl: { link: 0, compile: 0, tex: 0, texBytes: 0, sync: 0, bufBytes: 0 }, events: [], label: 'boot', pauses: 0, maxRows: 400000 };
+    gl: { link: 0, compile: 0, tex: 0, texBytes: 0, sync: 0, bufBytes: 0 }, events: [], bigUploads: [], label: 'boot', pauses: 0, maxRows: 400000 };
   const bytesOf = a => { const s = a[a.length - 1]; if (a.length >= 9) return (a[3] * a[4] * 4) || 0; return s && s.width ? s.width * s.height * 4 : 0; };
   for (const proto of [window.WebGL2RenderingContext?.prototype, window.WebGLRenderingContext?.prototype].filter(Boolean)) {
     const wrap = (name, fn) => { const orig = proto[name]; if (!orig) return; proto[name] = function (...a) { fn(a); return orig.apply(this, a); }; };
@@ -60,7 +60,10 @@ const INSTRUMENT = String.raw`(() => {
     }
     wrap('linkProgram', () => hh.gl.link++);
     wrap('compileShader', () => hh.gl.compile++);
-    for (const n of ['texImage2D', 'texSubImage2D']) wrap(n, a => { hh.gl.tex++; hh.gl.texBytes += bytesOf(a); });
+    for (const n of ['texImage2D', 'texSubImage2D']) wrap(n, a => { const b = bytesOf(a); hh.gl.tex++; hh.gl.texBytes += b;
+      // Who uploads big textures, and when (rare, so a stack is affordable).
+      if (b >= 1048576 && hh.bigUploads.length < 400) hh.bigUploads.push({ t: performance.now(), mb: +(b / 1048576).toFixed(2), label: hh.label, time: window.__eventHorizonDev?.run?.()?.time ?? -1,
+        stack: (Error.stackTraceLimit = 40, new Error().stack || '').split('\n').slice(2).map(l => l.trim().replace(/^at /, '').replace(/\(?https?:\/\/[^/]+\/(src\/activities\/event-horizon\/|node_modules\/\.vite\/deps\/)?/, '').replace(/\?[^:]*:/, ':').replace(/\)$/, '')).filter(l => !/eh13|hitch|wrap|<anonymous>/.test(l)).filter((l, i) => i < 2 || /\.mjs/.test(l)).slice(0, 8).join(' < ') }); });
     for (const n of ['readPixels', 'getBufferSubData', 'finish', 'clientWaitSync', 'getProgramParameter', 'getShaderParameter', 'getError']) wrap(n, () => hh.gl.sync++);
     wrap('bufferData', a => { hh.gl.bufBytes += a[1]?.byteLength ?? (typeof a[1] === 'number' ? a[1] : 0); });
   }
@@ -151,7 +154,7 @@ const label = name => ev(`window.__hh.label=${JSON.stringify(name)};console.time
 const mode = () => ev(`window.__eventHorizonDev?.mode?.()`);
 // A real press on an element (pointerdown ... release 80 ms later ... click), as a pilot does.
 async function clickEl(selector) {
-  const r = await ev(`(()=>{const b=document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect();return {x:b.x+b.width/2,y:b.y+b.height/2}})()`);
+  const r = await ev(`(()=>{const e=document.querySelector(${JSON.stringify(selector)});e.scrollIntoView({block:'center'});const b=e.getBoundingClientRect();return {x:b.x+b.width/2,y:b.y+b.height/2}})()`);
   await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: r.x, y: r.y });
   await send('Input.dispatchMouseEvent', { type: 'mousePressed', x: r.x, y: r.y, button: 'left', clickCount: 1 });
   await sleep(80);
@@ -209,7 +212,7 @@ async function flight(name, untilTime, { fresh = true } = {}) {
       if (flights.length === 0) { await ev(`window.__eventHorizonDev.casual()`); await sleep(500); }
       await clickEl('#launch'); // "Launch" in the lobby, "Fly again" on the results screen
     }
-    await until(async () => (await mode()) === 'ready', 15000, 50);
+    if (!(await until(async () => (await mode()) === 'ready', 15000, 50))) console.log(`  !! ${name}: the flight did not reach the ready screen`);
   }
   await sleep(1500); // the ready screen as a player sees it
   if (WARP && name === 'f1') { await label(`${name}:warp`); console.log('  warp', JSON.stringify(await ev(`window.__eventHorizonDev.warp(${WARP})`))); await sleep(2500); }
@@ -288,6 +291,7 @@ if (TRACE) { const done = new Promise(r => { traceDone = r; }); await send('Trac
 // ---------------------------------------------------------------- collect and report
 const rows = (await ev(`window.__hh.frames`)).map(r => Object.fromEntries(COLS.map((c, i) => [c, r[i]])));
 const loaf = await ev(`window.__hh.loaf`);
+const bigUploads = await ev(`window.__hh.bigUploads`);
 const live = await ev(`({...window.__hh.live})`);
 let profile = null;
 if (PROFILE) profile = (await send('Profiler.stop')).result.profile;
@@ -306,7 +310,9 @@ const report = buildReport({ rows, loaf, profile, syncMarks, flights, selfPauses
   meta: { cdp: CDP, gpu: gpuName, dpr: DPR, width: WIDTH, height: HEIGHT, throttle: THROTTLE, tour: TOUR, seed: SEED, lobbyMs, minutes: +((Date.now() - started) / 60000).toFixed(1) } });
 console.log(report.text);
 if (allocText) console.log(allocText);
-if (JSON_OUT) writeFileSync(JSON_OUT, JSON.stringify({ meta: report.meta, summary: report.summary, flights, rows, loaf, consoleErrors }, null, 0));
+{ const after = bigUploads.filter(u => u.label !== 'boot');
+  if (after.length) { console.log(`-- uploads of 1 MB or more after boot: ${after.length}`); for (const u of after.slice(0, 40)) console.log(`   ${u.mb} MB [${u.label}] t=${u.time.toFixed?.(1)} ${u.stack}`); } }
+if (JSON_OUT) writeFileSync(JSON_OUT, JSON.stringify({ meta: report.meta, summary: report.summary, selfPauses, flights, rows, loaf, bigUploads, consoleErrors }, null, 0));
 await send('Emulation.setCPUThrottlingRate', { rate: 1 });
 await fetch(`http://localhost:${CDP}/json/close/${target.id}`);
 ws.close();

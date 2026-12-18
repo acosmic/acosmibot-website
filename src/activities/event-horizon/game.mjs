@@ -59,7 +59,8 @@ const usePixi=import.meta.env.VITE_EVENT_HORIZON_RENDERER!=='canvas';
 const ctx = (usePixi?document.createElement('canvas'):canvas).getContext('2d');
 let gpu=null,animationFrame=0,disposed=false;
 const phaseBackdrop = createPhaseBackdrop();
-const darkImages=Object.fromEntries(POSE_NAMES.map(name=>{const image=new Image();image.src=`/activities/event-horizon/assets/darkn1de-${name}.webp`;return [name,image];}));
+// Decoded off the main thread now, so uploading them in the lobby is a plain copy.
+const darkImages=Object.fromEntries(POSE_NAMES.map(name=>{const image=new Image();image.src=`/activities/event-horizon/assets/darkn1de-${name}.webp`;image.decode?.().catch(()=>{});return [name,image];}));
 const darkCues=createDarkCues();
 const DARK_SOUNDS={omen:'omen',lead:'darkLead',arrival:'darkArrival',ignite:'darkIgnite',breach:'darkBreach',defeat:'darkDefeat','claw-warn':'clawWarn','claw-fire':'clawFire','spear-warn':'spearWarn','spear-fire':'spearFire'};
 const DARK_HAPTICS={arrival:[90,50,140],ignite:[40,30,80],defeat:[60,40,60,40,160]};
@@ -90,8 +91,9 @@ function renderSeasonOptions(){
 }
 function applySeasonAvailability(value){
   seasonAvailability=normalizeAvailability(value);
-  season=readSeason(seasonalStorage,seasonAvailability);
-  renderSeasonOptions();updateSeason();sound.setSeason(season);resize();
+  const before=season;season=readSeason(seasonalStorage,seasonAvailability);
+  // The season is baked into the scene: rebuild (about 30 MB of textures) only when it changed.
+  renderSeasonOptions();updateSeason();sound.setSeason(season);if(season!==before)resize();
 }
 renderSeasonOptions();
 function updateSeason(){

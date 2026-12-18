@@ -68,7 +68,7 @@ export async function createFlightRenderer(canvas,{onLost=()=>{},onRestored=()=>
   let tint=[...palettes.orbit],frame=0,lost=false,destroyed=false;
   const darkMemory=createDarkMemory();
   let boostLevel=0,prevMode='intro',diveStart=-10,nextComet=12,cometStart=-10,cometPath=null;
-  let objectFx=null,victoryGlow=null,victoryRings=[];
+  let objectFx=null,victoryGlow=null,victoryRings=[],uploads=[];
   const victoryClock=createVictoryClock();
   let atmosphere=null;
   let course=null;
@@ -101,7 +101,7 @@ export async function createFlightRenderer(canvas,{onLost=()=>{},onRestored=()=>
     // with no options, so a Graphics destroyed through its parent kept its GPU geometry.
     if(scene){hole?.destroy();scene.filters=null;bg.filters=null;scene.destroy({children:true,context:true});bg.destroy({children:true,context:true});scene=null;}
     for(const texture of textures)texture.destroy(true);
-    textures=[];labels.clear();objectTextures.clear();sourceImages=new WeakMap();objectPool=[];particlePool=[];rocketTexture=null;
+    textures=[];uploads=[];labels.clear();objectTextures.clear();sourceImages=new WeakMap();objectPool=[];particlePool=[];rocketTexture=null;
   }
   // Quality tiers and what they enable: pipeline.mjs (TIER_FEATURES). Reduced
   // effects caps the tier at medium; a black-frame fallback forces low. The
@@ -219,7 +219,7 @@ export async function createFlightRenderer(canvas,{onLost=()=>{},onRestored=()=>
     // UI (unbloomed, follows world shake): persistent phase label, combo, YOU marker.
     phaseLabels=new Container();ui.addChild(phaseLabels);for(let i=0;i<4;i++)sprite(Texture.EMPTY,phaseLabels);
     darkUi=new Container();ui.addChild(darkUi);
-    dark=createDarkScene({back:darkBack,front:darkFront,ui:darkUi,tex,bake,text,font:FONT,track:texture=>textures.push(texture)});
+    dark=createDarkScene({back:darkBack,front:darkFront,ui:darkUi,tex,bake,text,font:FONT,track:texture=>{textures.push(texture);uploads.push(texture);}});
     you=sprite(Texture.EMPTY,ui);text(you,'YOU',`700 11px ${FONT}`,'#d6faff',0,0);
     combo=new Container();ui.addChild(combo);for(let i=0;i<3;i++){const s=sprite(Texture.EMPTY,combo);s.anchor.set(.5);}
     // Overlay (screen space): speed lines, flash, low-tier heat border.
@@ -380,6 +380,9 @@ export async function createFlightRenderer(canvas,{onLost=()=>{},onRestored=()=>
     hole.render(t-(showDark?darkView.holeTime:0),run);holeGlow.alpha=1-(showDark?darkView.holeDim:0);
     atmosphere?.update(t,{run,tier:scene.tier,offset,starDim:showDark?darkView.starDim:0,holeDim:showDark?darkView.holeDim:0,holeTime:t-(showDark?darkView.holeTime:0)});
     dark.ensure(darkImages);
+    // Darkn1de's pose art (4 MB each) is uploaded ahead of his first appearance, one per
+    // frame from the lobby on; uploaded on first draw it cost a 67-250 ms frame mid-flight.
+    if(uploads.length)app.renderer.texture.initSource(uploads.shift().source);
     dark.update({view:darkView,run,g,t,reduced,tier:scene.tier,show:showDark,shipX:x,shipY:y,labelGlitch:showDark&&darkView.captionGlitch,textLayout});
     objectFx.begin({t,tier:scene.tier,run});
     let index=0;if(mode!=='intro'){for(const o of run.objects)drawObject(o,index++,t);for(const o of run.crossers)drawObject(o,index++,t);}
