@@ -42,7 +42,7 @@
 // arrive by decreasing angle and are dropped below the lower angle bound.
 //   run {version int[13,13], seed uint32, flags int[0,15], course obj, plan obj, mods obj, rules obj,
 //     rng uint32, time s[0,600.1], tick int[0,36000], clock fs[0,600.1], fieldUnits int[0,1e9],
-//     radius lane[.458,1.065], velocity num[-.37,.37], heat num[0,100], energy num[0,100],
+//     radius lane[.458,1.065], velocity num[-.34,.34], heat num[0,100], energy num[0,100],
 //     phase s[0,2.5], guard s[0,.6], shield int[0,1], shieldClock s[0,60], score num[0,1e9],
 //     multiplier num[1,5], combo int[0,1e5], comboClock s[0,9], maxCombo int[0,1e5],
 //     shards int[0,1e6], nearMisses int[0,1e6], phaseThroughs int[0,1e6], crystals int[0,1e6],
@@ -71,11 +71,14 @@
 //     phaseLen s with PHASE_GAP s between them. bossPhases only times course.bossAt.
 //   mods {magnet int[0,2], shield int[0,2], overcharge int[0,2], coolant int[0,2], longchain int[0,2],
 //     lens int[0,2], glass int[0,1], overdrive int[0,1], blinddive int[0,1], ballast int[0,1]}
-//   rules {thrust num[.9,1.1], vmax num[.3,.37], dash s[.6,1], recharge num[0,10], shardEnergy num[5,12],
-//     heatGain num[.3,1.6], heatEdge lane[.66,.74], heatMax num[50,100], jetSplit lane[.7,.85],
-//     gravity num[.7,1.5], field num[1,1.4], waveGap num[.8,1], spawnAngle rad[1.8,2.6], inverted bool,
-//     whitehole bool, magnet num[0,.1], closeGap lane[.1,.14], chain num[6,9], scoreScale num[1,2]}
-//     (rebuilt on every gate pass; same key set always)
+//   rules {thrust num[.9,1.1], vmax num[.31,.34], drag num[1.3,1.55], dash s[.92,1.58], recharge num[0,9.75],
+//     shardEnergy num[5,12], heatGain num[.3,1.6], heatEdge lane[.66,.74], heatMax num[67.5,100],
+//     jetSplit lane[.7,.85], gravity num[.7,1.5], field num[1,1.4], waveGap num[.8,1],
+//     spawnAngle rad[1.8,2.6], inverted bool, whitehole bool, magnet num[0,.1], closeGap lane[.1,.14],
+//     chain num[6,9], scoreScale num[1,2], armor s[0,22]}
+//     (rebuilt on every gate pass; same key set always) thrust, vmax, drag, heatGain, heatMax, dash,
+//     recharge, shardEnergy and armor come from the ship (SHIPS); armor is the re-arm time of
+//     an armoured hull's built-in shield, 0 for none.
 //   objects <=128 {id id, type str, radius geo[.39,1.14], angle rad[-2.7,3.3], size num[.018,.05],
 //     spin rad[0,1e6], shape int[0,9999], speed num[.4,1.6], checked bool, collected bool}
 //     type 'rock'|'plasma'|'crystal'|'shard'|'resonance'; speed rad per field s; spin is a
@@ -205,12 +208,22 @@ export const BOUNTIES = ['chain', 'shards', 'close', 'survive', 'deep', 'phase']
 // Targets and lump rewards per bounty, three tiers each (by BOUNTIES index).
 const BOUNTY_TARGETS = [[15, 25, 40], [40, 60, 90], [30, 50, 80], [90, 150, 240], [8, 15, 25], [3, 5, 7]];
 const BOUNTY_REWARDS = [[6000, 10000, 16000], [6000, 10000, 16000], [6000, 10000, 16000], [5000, 10000, 18000], [7000, 12000, 18000], [6000, 10000, 16000]];
-// Ships: a small trade-off each. Ship 0 is the v12 feel.
+// Ships: one clear strength and one clear cost each. Ship 0 (Wayfarer) is the baseline the
+// others are measured against.
+//   thrust   climb force while boosting          vmax      top radial speed, both ways
+//   drag     velocity damping per s: less drag carries more speed (quicker both ways,
+//            slower to stop)
+//   heat     heat gain below the heat edge       heatCap   share of the heat the hull holds
+//                                                          before it overheats
+//   dash     Phase Shift seconds                 recharge  Phase Shift energy per s (fires at 100)
+//   armor    s an armoured hull takes to re-arm its built-in shield after a hit (0 none;
+//            an armoured hull launches with it up)
+//   shards   Phase Shift energy per shard
 export const SHIPS = [
-  { id: 0, thrust: .99, vmax: .34, heat: 1, dash: .75, recharge: 5 },
-  { id: 1, thrust: 1.07, vmax: .37, heat: 1.2, dash: .65, recharge: 4.5 }, // quick, runs hot, short Shift
-  { id: 2, thrust: .95, vmax: .32, heat: .78, dash: .75, recharge: 5 },  // cool hull, sluggish
-  { id: 3, thrust: .96, vmax: .33, heat: 1.05, dash: 1, recharge: 6.2 }, // long, fast-charging Shift
+  { id: 0, thrust: .99, vmax: .34, drag: 1.55, heat: 1, heatCap: 1, dash: 1.25, recharge: 5, armor: 0, shards: 5 },     // Wayfarer: balanced
+  { id: 1, thrust: .97, vmax: .34, drag: 1.3, heat: 1.2, heatCap: .9, dash: .92, recharge: 6.5, armor: 0, shards: 5 }, // Kestrel: quick, overheats fast, short Shift
+  { id: 2, thrust: .96, vmax: .31, drag: 1.55, heat: .9, heatCap: 1, dash: 1.25, recharge: 5, armor: 22, shards: 5 },   // Glacier: armoured, cool, slower
+  { id: 3, thrust: .95, vmax: .32, drag: 1.55, heat: 1.25, heatCap: 1, dash: 1.58, recharge: 6, armor: 0, shards: 5 },  // Wraith: long Shift that refills sooner, hot
 ];
 
 // ---------------------------------------------------------------- tuning constants
@@ -354,8 +367,8 @@ function list() { const a = [null]; a.pop(); return a; }
 const RUN_DOUBLES = ['time', 'clock', 'radius', 'velocity', 'heat', 'energy', 'phase', 'guard', 'shieldClock', 'score', 'multiplier',
   'comboClock', 'deepTime', 'nextWave', 'waveDelay', 'nextCrosser', 'nextGate', 'nextPowerup', 'nextWell', 'nextComet', 'slotAt',
   'darkArrivedAt', 'darkDefeatedAt', 'nextBoss', 'breachAt', 'nextAttack', 'rng'];
-const RULE_DOUBLES = ['thrust', 'vmax', 'dash', 'recharge', 'shardEnergy', 'heatGain', 'heatEdge', 'heatMax', 'jetSplit', 'gravity',
-  'field', 'waveGap', 'spawnAngle', 'magnet', 'closeGap', 'chain', 'scoreScale'];
+const RULE_DOUBLES = ['thrust', 'vmax', 'drag', 'dash', 'recharge', 'shardEnergy', 'heatGain', 'heatEdge', 'heatMax', 'jetSplit', 'gravity',
+  'field', 'waveGap', 'spawnAngle', 'magnet', 'closeGap', 'chain', 'scoreScale', 'armor'];
 const KNOT_DOUBLES = ['t', 'c', 'lo', 'hi'], RESERVE_DOUBLES = ['t0', 't1', 'lo', 'hi'];
 
 function newMods() {
@@ -368,17 +381,17 @@ function deriveRules(s) {
   for (let i = 0; i < GATE_CURSES.length; i++) curse += m[GATE_CURSES[i]] * CURSE_BONUS[i];
   const heatEdge = has('hotzone') ? .74 : .66;
   return asDoubles({
-    thrust: ship.thrust, vmax: ship.vmax, dash: ship.dash,
+    thrust: ship.thrust, vmax: ship.vmax, drag: ship.drag, dash: ship.dash,
     recharge: has('starved') ? 0 : ship.recharge * (1 + .25 * m.overcharge),
-    shardEnergy: has('starved') ? 12 : 5,
-    heatGain: ship.heat * (1 - .2 * m.coolant), heatEdge, heatMax: m.glass ? 75 : 100,
+    shardEnergy: has('starved') ? 12 : ship.shards,
+    heatGain: ship.heat * (1 - .2 * m.coolant), heatEdge, heatMax: (m.glass ? 75 : 100) * ship.heatCap,
     jetSplit: Math.max(LANE_MID, heatEdge + .06),
     gravity: (has('heavy') ? 1.18 : has('light') ? .82 : 1) * (m.ballast ? 1.1 : 1),
     field: (has('dense') ? 1.2 : 1) * (m.overdrive ? 1.1 : 1), waveGap: has('dense') ? .85 : 1,
     spawnAngle: m.blinddive ? 1.9 : 2.5,
     inverted: has('inverted'), whitehole: has('whitehole'),
     magnet: .03 * m.magnet, closeGap: CLOSE_GAP + .015 * m.lens, chain: 6 + 1.5 * m.longchain,
-    scoreScale: 1 + c.scoreBonus + curse,
+    scoreScale: 1 + c.scoreBonus + curse, armor: ship.armor,
   }, RULE_DOUBLES);
 }
 
@@ -408,6 +421,7 @@ export function createRun(seed = 1, flags = 0, override = null) {
   s.knots.push(asDoubles({ t: 0, c: .8, lo: .8, hi: .8 }, KNOT_DOUBLES));
   asDoubles(s, RUN_DOUBLES);
   s.rules = deriveRules(s);
+  if (s.rules.armor > 0) s.shield = 1; // an armoured hull launches with its shield up
   return s;
 }
 
@@ -532,7 +546,10 @@ function corridorSpeed(s, t0, t1) {
   const wells = s.wells.length > 0 || overlaps(s.specials, 'wells', t0, t1) || overlaps(s.pending, 'wells', t0, t1);
   const r = s.rules, pull = wells ? WELL_PULL : 0, g = .46 * r.gravity * (tide ? 1.15 : 1);
   const floorGravity = (.46 + Math.max(0, .72 - knotLo(s)) * .32) * r.gravity * (tide ? 1.15 : 1);
-  return Math.max(.05, Math.min(r.vmax, (r.thrust - floorGravity - pull) / 1.55, (g * .9 - pull) / 1.55)) * REACH_MARGIN;
+  // Terminal speeds use the stock damping: from the same force, a ship with less drag is
+  // never slower at any moment, so the bound stays conservative.
+  const drag = Math.max(1.55, r.drag);
+  return Math.max(.05, Math.min(r.vmax, (r.thrust - floorGravity - pull) / drag, (g * .9 - pull) / drag)) * REACH_MARGIN;
 }
 // Radial distance the corridor may cover between field times t0 and t0 + dt.
 function reachIn(s, t0, dt) { return Math.max(0, corridorSpeed(s, t0, t0 + dt) * (dt - REACT)); }
@@ -1418,10 +1435,12 @@ function tickTimers(s) {
   if (tm.magnet > 0 && (tm.magnet = Math.max(0, tm.magnet - DT)) === 0) emit(s, { type: 'powerup-end', kind: 'magnet' });
   if (tm.slow > 0 && (tm.slow = Math.max(0, tm.slow - DT)) === 0) emit(s, { type: 'powerup-end', kind: 'slow' });
   if (tm.double > 0 && (tm.double = Math.max(0, tm.double - DT)) === 0) emit(s, { type: 'powerup-end', kind: 'double' });
-  // A shield gate recharges an empty shield every 60 s (30 s at level 2).
-  if (s.mods.shield > 0 && s.shield === 0) {
+  // A shield gate recharges an empty shield every 60 s (30 s at level 2); an armoured hull
+  // re-arms its own every rules.armor s, whichever is sooner.
+  if ((s.mods.shield > 0 || s.rules.armor > 0) && s.shield === 0) {
     s.shieldClock += DT;
-    if (s.shieldClock >= 60 / s.mods.shield) { s.shield = 1; s.shieldClock = 0; }
+    const every = Math.min(s.mods.shield > 0 ? 60 / s.mods.shield : NEVER, s.rules.armor > 0 ? s.rules.armor : NEVER);
+    if (s.shieldClock >= every) { s.shield = 1; s.shieldClock = 0; }
   }
 }
 function handleDash(s, input) {
@@ -1444,7 +1463,7 @@ function movePilot(s, input) {
     const d = toGeo(s, w.radius) - lane;
     if (d < .35 && d > -.35) pull += d > 0 ? WELL_PULL : -WELL_PULL; // a mild pull toward its lane
   }
-  s.velocity += ((thrustActive(s, input.boost) ? r.thrust : 0) - gravity + pull - s.velocity * 1.55) * DT;
+  s.velocity += ((thrustActive(s, input.boost) ? r.thrust : 0) - gravity + pull - s.velocity * r.drag) * DT;
   s.velocity = clamp(s.velocity, -r.vmax, r.vmax);
   s.radius += s.velocity * DT;
   if (s.radius > LANE_MAX) { s.radius = LANE_MAX; s.velocity = Math.min(0, s.velocity); }

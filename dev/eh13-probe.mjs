@@ -116,6 +116,21 @@ export function probeJobs(n, seconds) {
   return jobs;
 }
 
+// Every ship on every anomaly and every Daily format (ship override; half with pickups).
+// The planner reads the ship's thrust, top speed and damping, so each ship is proven on its
+// own, heavy gravity and white hole included.
+export function shipJobs(n, seconds) {
+  const jobs = [], seedAt = (i, salt) => (Math.imul(i + 1, 2654435761) ^ salt) >>> 0;
+  for (let ship = 0; ship < 4; ship++) {
+    for (const id of ['heavy', 'light', 'retro', 'dense', 'inverted', 'starved', 'hotzone', 'whitehole'])
+      for (let i = 0; i < n; i++) jobs.push({ seed: seedAt(i, 0x5a1700 + ship), flags: i % 2 ? 1 | ((i % 6) << 1) : 0, override: { ship, anomalies: [id] }, seconds, pickups: i % 2 === 1 });
+    for (const format of ['sprint', 'depth', 'bossrush'])
+      for (let i = 0; i < n; i++) jobs.push({ seed: seedAt(i, 0x5a1800 + ship), flags: 1 | ((i % 7) << 1), override: { ship, format }, seconds, pickups: i % 2 === 1 });
+    for (let i = 0; i < n; i++) jobs.push({ seed: seedAt(i, 0x5a1900 + ship), flags: 0, override: { ship, anomalies: ['heavy', 'hotzone'] }, seconds, pickups: i % 2 === 1 });
+  }
+  return jobs;
+}
+
 export async function runProbe(jobs, threads = Math.max(1, availableParallelism() - 1)) {
   const results = new Array(jobs.length);
   let next = 0;
