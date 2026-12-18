@@ -30,6 +30,7 @@
 //   --warp <seconds>               fast-forward flight 1 (dev warp, in the ready screen) first.
 //   --trace <file> --alloc         Chrome trace (2 ms+ events) / allocation sampling 10-70 s.
 //   --uncapped (with --launch)     no vsync: frame intervals measure the frame cost.
+//   --chrome-flags "..."           extra Chrome switches (with --launch).
 //   --lock <tier>@<scale>          pin the renderer (dev lockQuality) before flying.
 //   --tour adapt [--gpuload N]     GPU load from a second tab at 20-80 s of flight.
 //   --fps 60|120|max --quality auto|low|medium|high|ultra   lobby settings before flying.
@@ -118,7 +119,7 @@ if (LAUNCH) {
   profileDir = mkdtempSync(`${process.env.HH_TMP || tmpdir()}/eh13-hitch-chrome-`);
   const gpuFlags = LAUNCH === 'swiftshader' ? ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] : ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'];
   chrome = spawn(process.env.CHROME || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', ['--headless=new', '--mute-audio',
-    `--remote-debugging-port=${CDP}`, `--user-data-dir=${profileDir}`, ...gpuFlags, ...(flag('uncapped') ? ['--disable-gpu-vsync', '--disable-frame-rate-limit'] : []), '--window-size=1280,800', '--no-first-run', 'about:blank'], { stdio: 'ignore' });
+    `--remote-debugging-port=${CDP}`, `--user-data-dir=${profileDir}`, ...gpuFlags, ...(flag('uncapped') ? ['--disable-gpu-vsync', '--disable-frame-rate-limit'] : []), ...(opt('chrome-flags', '') || '').split(' ').filter(Boolean), '--window-size=1280,800', '--no-first-run', 'about:blank'], { stdio: 'ignore' });
   console.log(`chrome pid ${chrome.pid} (${LAUNCH}, fresh profile ${profileDir})`);
   const t0 = Date.now();
   while (Date.now() - t0 < 30000) { try { await fetch(`http://localhost:${CDP}/json/version`); break; } catch { await sleep(250); } }
