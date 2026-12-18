@@ -62,7 +62,7 @@ function lethalIds(s, out) {
 export function probeFlight(E, seed, flags, override, seconds, pickups) {
   E.PROBE.length = 0;
   const s = E.createRun(seed, flags, override), dodge = new Map(), seen = new Set(), ids = [];
-  let dry = 0, unproven = 0, gates = 0, powerups = 0, portals = 0, faults = 0;
+  let dry = 0, unproven = 0, gates = 0, powerups = 0, portals = 0, faults = 0, firstDefeat = -1;
   for (let i = 0; i < seconds * 60 && s.alive; i++) {
     const picks = [];
     if (pickups) {
@@ -86,7 +86,7 @@ export function probeFlight(E, seed, flags, override, seconds, pickups) {
     }
     const want = target - s.radius - s.velocity * .3 > 0;
     E.step(s, { boost: E.isInverted(s) ? !want : want, dash: E.resonanceReady(s) });
-    for (const e of s.events) if (e.type === 'gate-pass') gates++; else if (e.type === 'powerup') powerups++; else if (e.type === 'portal') portals++;
+    for (const e of s.events) if (e.type === 'gate-pass') gates++; else if (e.type === 'powerup') powerups++; else if (e.type === 'portal') portals++; else if (e.type === 'boss-defeated' && firstDefeat < 0) firstDefeat = s.time;
     const isDry = s.alive && s.knots[s.knots.length - 1].t < s.clock + REACT;
     if (isDry) dry++;
     const broken = isDry || s.planFaults > faults;
@@ -96,7 +96,7 @@ export function probeFlight(E, seed, flags, override, seconds, pickups) {
   const hits = [];
   for (const h of E.PROBE) { const last = hits[hits.length - 1]; if (!last || last.cause !== h.cause || h.tick - last.lastTick > 2) hits.push({ ...h, lastTick: h.tick }); else last.lastTick = h.tick; }
   return { seed, flags, override, pickups, seconds: s.time, clock: s.clock, faults: s.planFaults, dry, unproven, gates, powerups, portals,
-    bossRounds: s.bossRound, spawned: seen.size, hits: hits.map(h => `${h.t.toFixed(1)}s ${h.cause.split('.')[0]} [${h.kinds || '-'}${h.dark ? ' dark' + h.dark : ''}]`) };
+    bossRounds: s.bossRound, afterBoss: firstDefeat < 0 ? -1 : s.time - firstDefeat, spawned: seen.size, hits: hits.map(h => `${h.t.toFixed(1)}s ${h.cause.split('.')[0]} [${h.kinds || '-'}${h.dark ? ' dark' + h.dark : ''}]`) };
 }
 
 // The standard sweep: standard and Daily (every weekday) flights, each anomaly alone, and
