@@ -44,7 +44,7 @@
 //     rng uint32, time s[0,600.1], tick int[0,36000], clock fs[0,600.1], fieldUnits int[0,1e9],
 //     radius lane[.458,1.065], velocity num[-.37,.37], heat num[0,100], energy num[0,100],
 //     phase s[0,2.5], guard s[0,.6], shield int[0,1], shieldClock s[0,60], score num[0,1e9],
-//     multiplier num[1,5], combo int[0,9999], comboClock s[0,9], maxCombo int[0,9999],
+//     multiplier num[1,5], combo int[0,1e5], comboClock s[0,9], maxCombo int[0,1e5],
 //     shards int[0,1e6], nearMisses int[0,1e6], phaseThroughs int[0,1e6], crystals int[0,1e6],
 //     deepTime s[0,600.1], objects list, crossers list, attacks list, specials list, pending list,
 //     gates list, powerups list, mines list, wells list, portals list, comets list, flare obj|null,
@@ -59,6 +59,8 @@
 //     1 inversion, 2 Breachstorm, 3 defeated.
 //     darkDefeatedAt is real time (time score); the other Darkn1de times are field time.
 //     planFaults counts the times the corridor could not be extended (0 in every test sweep).
+//     combo: every stack comes from a distinct hazard (two at most: razor, crystal), and a
+//     600 s flight spawns well under 5e4 of them.
 //   course {version int[13,13], daily bool, weekday int[0,6]|null, sector int[0,7], mirror bool,
 //     format FORMATS, ship int[0,3], anomalies ANOMALIES[], scoreBonus num[0,1], deck PHASE_KINDS[],
 //     patterns FORMATIONS[], bounties list, bossAt fs|null}            (= describeCourse)
@@ -68,21 +70,23 @@
 //   mods {magnet int[0,2], shield int[0,2], overcharge int[0,2], coolant int[0,2], longchain int[0,2],
 //     lens int[0,2], glass int[0,1], overdrive int[0,1], blinddive int[0,1], ballast int[0,1]}
 //   rules {thrust num[.9,1.1], vmax num[.3,.37], dash s[.6,1], recharge num[0,10], shardEnergy num[5,12],
-//     heatGain num[.3,1.6], heatEdge lane[.66,.74], heatMax num[50,100], jetSplit geo[.7,.85],
+//     heatGain num[.3,1.6], heatEdge lane[.66,.74], heatMax num[50,100], jetSplit lane[.7,.85],
 //     gravity num[.7,1.5], field num[1,1.4], waveGap num[.8,1], spawnAngle rad[1.8,2.6], inverted bool,
 //     whitehole bool, magnet num[0,.1], closeGap lane[.1,.14], chain num[6,9], scoreScale num[1,2]}
 //     (rebuilt on every gate pass; same key set always)
-//   objects <=128 {id id, type str, radius geo[.4,1.25], angle rad[-2.7,3.3], size num[.018,.05],
+//   objects <=128 {id id, type str, radius geo[.39,1.14], angle rad[-2.7,3.3], size num[.018,.05],
 //     spin rad[0,1e6], shape int[0,9999], speed num[.4,1.6], checked bool, collected bool}
 //     type 'rock'|'plasma'|'crystal'|'shard'|'resonance'; speed rad per field s; spin is a
-//     render phase that only grows.
-//   crossers <=2 {id id, type str, x num[-1.8,1.8], y num[-2,2], vx num[-1.6,1.6], vy num[-.8,.8],
+//     render phase that only grows. Lanes run from .435 (put) to 1.133 (a convoy side
+//     rock just within reach of the outer wall), so geometric .397 under the white hole.
+//   crossers <=2 {id id, type str, x num[-1.8,1.8], y num[-2,2], vx num[-1.6,1.6], vy num[-.9,.9],
 //     targetY num[-1.1,-.4], warning s[0,1.2], age s[0,9], size num[.03,.06], spin rad[0,1e6],
 //     shape int[0,9999], checked bool, minDistance num[0,10], tideCaptured bool}   type 'crosser'
-//   attacks <=11: claws and spears, by `type`
-//   claw {id id, type str, radius geo[.4,1.15], angle rad[-.7,2], speed num[.8,1.8], size num[.036,.036],
+//   attacks <=11: claws and spears, by `type`. Speeds grow 10% per boss round; a boss rush
+//     round takes at least 50 s, so a 600 s flight reaches round 11 at most (x2.1).
+//   claw {id id, type str, radius geo[.4,1.15], angle rad[-.7,2], speed num[.9,2.1], size num[.036,.036],
 //     age s[0,7], warning s[0,.9], checked bool}
-//   spear {id id, type str, x num[-1.7,1.7], y num[-1.1,-.4], vx num[-2.2,2.2], vy num[0,0],
+//   spear {id id, type str, x num[-1.7,1.7], y num[-1.1,-.4], vx num[-2.5,2.5], vy num[0,0],
 //     size num[.033,.033], age s[0,7], warning s[0,1.3], checked bool}
 //   specials <=2 active phases, pending <=2 scheduled phases (start > clock), same shape:
 //   phase {id id, kind PHASE_KINDS, start fs, end fs, rung int[0,1e6], direction int[-1,1],
@@ -95,7 +99,7 @@
 //   powerups <=1 {id id, kind POWERUPS, radius geo[.4,1.1], angle rad[-1.2,2.6], speed num[.4,1.6],
 //     size num[.035,.035]}
 //   mines <=2 {id id, radius geo[.4,1.1], angle rad[-1,2.6], speed num[.4,1.6], size num[.035,.035],
-//     commit rad[.6,1.5], checked bool, near bool}
+//     commit rad[.59,1.41], checked bool, near bool}
 //   wells <=1 {id id, radius geo[.4,1.1], angle rad[-.9,2.6], speed num[.4,1.6], size num[.05,.05],
 //     checked bool}
 //   portals <=4 {id id, pair id, radius geo[.4,1.1], angle rad[-1.2,2.6], speed num[.4,1.6],
@@ -117,11 +121,11 @@
 //
 // EVENTS. s.events is a new array each step (<=48 events). Each event has exactly these keys:
 //   course {type, format FORMATS, ship int[0,3], anomalies ANOMALIES[]}      (tick 1)
-//   dash {type} | phase-through {type} | graze {type, combo int[0,9999]} | storm-start {type}
-//   near {type, combo int[0,9999], grade str}   grade 'close'|'razor'
-//   combo-lost {type, combo int[0,9999]} | death {type, cause str} | shield-break {type, radius geo[.4,1.1]}
+//   dash {type} | phase-through {type} | graze {type, combo int[0,1e5]} | storm-start {type}
+//   near {type, combo int[0,1e5], grade str}   grade 'close'|'razor'
+//   combo-lost {type, combo int[0,1e5]} | death {type, cause str} | shield-break {type, radius geo[.4,1.1]}
 //   shard {type, radius geo[.4,1.25], angle rad[-2.7,3.3]} | resonance {type, radius geo[.4,1.25], angle rad[-2.7,3.3]}
-//   crystal {type, id id, radius geo[.4,1.25], angle rad[-2.7,3.3], combo int[0,9999]}
+//   crystal {type, id id, radius geo[.4,1.25], angle rad[-2.7,3.3], combo int[0,1e5]}
 //   incoming {type, id id}   a crosser's telegraph starts
 //   phase-start {type, kind PHASE_KINDS, id id, end fs}
 //   flare-warn {type, id id, pass int[0,1e6], from geo[0,1.3], to geo[0,1.3], eta s[0,3]}
@@ -903,6 +907,10 @@ function staircase(s, p, w, A) {
     for (let side = -1; side <= 1; side += 2) {
       const type = (rung + (side > 0 ? 1 : 0)) % 4 === 0 ? 'plasma' : 'rock', size = type === 'plasma' ? .04 : .033, lane = safe + side * .15;
       const spin = rand(s) * 6.28, shape = Math.floor(rand(s) * 10000);
+      // A side rock beyond the outer wall by more than its size and the hull (steep walks on
+      // hotzone courses reach lane 1.19) could never touch the pilot: it would only pay free
+      // close calls and, under the white hole, sit inside the hole's rim. It is not placed.
+      if (lane - size - HULL > LANE_MAX) continue;
       if (spanCheck(s, t, t, lane - size - HULL, lane + size + HULL) === 1) addObject(s, body(s, type, lane, angle, size, spin, shape, w));
     }
     addObject(s, body(s, 'shard', safe, angle, .018, 0, 0, w));
