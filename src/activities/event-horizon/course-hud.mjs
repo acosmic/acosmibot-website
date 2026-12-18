@@ -130,7 +130,7 @@ export function createCourseHud({ root, feed, doc = document, reduced = () => fa
 
   function updateFormat(run) {
     const f = formatStatus(run);
-    format.hidden = !f;
+    if (format.hidden !== !f) format.hidden = !f;
     if (!f) return;
     setText(format.querySelector('.format-text'), f.text);
     setAttr(format, 'aria-label', f.label);
@@ -225,7 +225,8 @@ export function createCourseHud({ root, feed, doc = document, reduced = () => fa
         if (node.classList.contains('expiring') !== item.expiring) node.classList.toggle('expiring', item.expiring);
       }
     }
-    status.hidden = items.length === 0 && !status.querySelector('.leaving');
+    const empty = items.length === 0 && !status.querySelector('.leaving');
+    if (status.hidden !== empty) status.hidden = empty;
   }
 
   // ---- gate offers ------------------------------------------------------------
@@ -271,9 +272,9 @@ export function createCourseHud({ root, feed, doc = document, reduced = () => fa
 
   return {
     update(run) {
-      if (!run?.course) { root.hidden = true; return; }
+      if (!run?.course) { if (!root.hidden) root.hidden = true; return; }
       if (courseKey(run) !== key) build(run);
-      root.hidden = false;
+      if (root.hidden) root.hidden = false;
       updateFormat(run); updateBounties(run); updateStatus(run);
       if (!shown) { shown = true; arrive(); }
     },

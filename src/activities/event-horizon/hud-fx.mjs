@@ -60,7 +60,12 @@ export function rollingCells(prev, next) {
 }
 
 // ---- tiny DOM helpers -------------------------------------------------------------
-const setText = (node, value) => { if (node && node.textContent !== value) node.textContent = value; };
+// Text changes mutate the existing text node: replacing it costs a layout-object rebuild.
+const setText = (node, value) => {
+  if (!node || node.textContent === value) return;
+  const t = node.firstChild;
+  if (t && t.nodeType === 3 && !t.nextSibling) t.data = value; else node.textContent = value;
+};
 const setData = (node, key, value) => { if (node && node.dataset[key] !== value) node.dataset[key] = value; };
 const setVar = (node, name, value) => { if (node && node.style.getPropertyValue(name) !== value) node.style.setProperty(name, value); };
 const running = new WeakMap();
@@ -130,7 +135,7 @@ export function createFlightHud({ root, doc = document, reduced = () => false })
       const rolls = first ? null : rollingCells(text, next);
       if (!rolls) { buildCells(next); if (!first && allowed()) play(digits, ...POP(1.08, 220)); }
       else {
-        for (let i = 0; i < next.length; i++) if (cells[i].textContent !== next[i]) cells[i].textContent = next[i];
+        for (let i = 0; i < next.length; i++) setText(cells[i], next[i]);
         if (allowed()) for (const i of rolls) play(cells[i], [{ transform: 'translateY(-.32em)', opacity: .35 }, { transform: 'none', opacity: 1 }], { duration: 150, easing: 'cubic-bezier(.2,.8,.2,1)' });
       }
       text = next;
