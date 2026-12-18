@@ -109,12 +109,14 @@ export function eventReach(kind, theme, intensity = 1) {
     // The disk image is cut at `outer` by the shader's lane fade (the lensed far side
     // can land further out than R); the screen glow is bounded by its own image.
     case 'hotspot': {
-      let far = 0;
+      // Its disk light: the near side projects inside R, but the lensed far side can
+      // land further out, where the shader's lane fade (zero at `outer`) cuts it.
+      // Its screen glow is capped in holeWeather to outer - EVENT_MARGIN - 2.2 * SPOT_GLOW.
       const R = hotspotRadius(outer, 1) + 2.2 * SPOT_SIGMA, w = theme.weather;
+      let far = R;
       for (const tilt of [theme.tilt * (1 - .3 * w.sway), theme.tilt * (1 + w.sway)])
-        for (let k = 0; k <= 360; k++) { const p = diskToScreen(hotspotRadius(outer, 1), k / 360 * TAU, tilt, lensStrength(tilt), 0); far = Math.max(far, Math.hypot(p.x, p.y)); }
-      // Glow: capped in holeWeather to outer - EVENT_MARGIN - 2.2 * SPOT_GLOW, plus its own reach.
-      return Math.max(Math.min(R, Math.max(far, R), outer), outer - EVENT_MARGIN);
+        for (let k = 0; k <= 360; k++) { const p = diskToScreen(R, k / 360 * TAU, tilt, lensStrength(tilt), 0); far = Math.max(far, Math.hypot(p.x, p.y)); }
+      return Math.min(far, outer);
     }
     case 'band2': return band2Radius(outer, 1, BAND2_WIDTH[1]) + 2.2 * BAND2_WIDTH[1];
     case 'ripple': return RIPPLE_GLOW.radius + 2.2 * RIPPLE_GLOW.sigma;
