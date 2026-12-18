@@ -548,9 +548,10 @@ h1 span{filter:none}
 /* Combo: punches, milestone bursts, tier colours, a draining window, a shatter. */
 .combo-block{grid-area:combo;--combo:#c6d1dc;--combo-a:#5d6e80;--combo-b:#93a3b4;display:grid;grid-template-columns:auto 1fr;align-items:end;column-gap:10px;min-width:150px;width:max-content;padding:6px 12px 8px}
 .combo-block .eyebrow{grid-column:1/-1}
-#combo-count{display:inline-block;min-width:2.6ch;font-size:30px;font-weight:700;line-height:1.05;color:var(--combo);transform-origin:20% 60%;text-shadow:0 2px 8px #000a}
+#combo-count{display:inline-block;min-width:2.6ch;font-size:30px;font-weight:700;line-height:1.05;color:var(--combo);transform-origin:0 85%;text-shadow:0 2px 8px #000a}
 #combo-bonus{padding-bottom:4px;font-family:var(--display);font-size:11px;font-weight:600;letter-spacing:.04em;color:var(--hud-dim);white-space:nowrap}
 .combo-block[data-active=true] #combo-bonus{color:var(--ink)}
+.combo-block:not([data-active=true]) #combo-bonus{white-space:normal;max-width:8.5em;line-height:1.2;padding-bottom:1px}
 .combo-timer{grid-column:1/-1;position:relative;display:block;height:4px;margin-top:5px;border-radius:2px;background:#ffffff14;overflow:hidden}
 #combo-timer-fill{position:absolute;inset:0;transform:translateX(-100%);background:linear-gradient(90deg,var(--combo-a),var(--combo-b));will-change:transform}
 #combo-timer-fill::after{content:"";position:absolute;right:0;top:0;bottom:0;width:12px;background:linear-gradient(90deg,transparent,#fff)}
@@ -802,7 +803,7 @@ h1 span{filter:none}
 
 /* ---- Phones: a compact two-row HUD; bounties move to the empty bottom-left ------------------ */
 @media (max-width:600px),(pointer:coarse){
-  #hud{top:calc(max(72px,var(--activity-safe-top)) + 12px);left:max(12px,var(--activity-safe-left));right:max(12px,var(--activity-safe-right));display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) 124px 44px;grid-template-rows:56px 40px;grid-template-areas:"score score tele pause" "clock combo . .";gap:6px}
+  #hud{top:calc(max(72px,var(--activity-safe-top)) + 12px);left:max(12px,var(--activity-safe-left));right:max(12px,var(--activity-safe-right));display:grid;grid-template-columns:auto minmax(0,1fr) 142px 44px;grid-template-rows:60px 42px;grid-template-areas:"score score tele pause" "clock combo combo combo";gap:6px}
   .run-metrics{display:contents}
   .score-block{grid-area:score;align-self:stretch;min-width:0;width:auto;justify-self:stretch;padding:5px 10px 5px 10px;grid-template-rows:auto 1fr auto;row-gap:0}
   .score-block .eyebrow{font-size:8px;letter-spacing:.18em}
@@ -815,32 +816,31 @@ h1 span{filter:none}
   .run-clock{grid-area:clock;min-width:0;padding:3px 9px 4px;align-self:stretch}
   .run-clock .eyebrow,.combo-block .eyebrow{font-size:8px;letter-spacing:.16em}
   #run-time{font-size:19px}
-  .combo-block{grid-area:combo;min-width:0;width:auto;align-self:stretch;padding:3px 9px 5px;column-gap:6px}
+  .combo-block{grid-area:combo;min-width:132px;width:max-content;max-width:100%;justify-self:start;align-self:stretch;padding:3px 10px 5px;column-gap:7px}
   #combo-count{font-size:19px;min-width:2.4ch}
   #combo-bonus{font-size:9px;padding-bottom:2px}
   .combo-timer{height:3px;margin-top:2px}
   .combo-fx{left:6px;top:12px;transform:scale(.7);transform-origin:0 0}
   .telemetry{grid-area:tele;width:auto;flex:none;margin:0;align-self:stretch;padding:5px 9px 6px;gap:0 6px}
-  #multiplier{font-size:23px}
-  #zone{font-size:8px;letter-spacing:.08em}
+  #multiplier{font-size:24px;transform:scale(calc(1 + var(--depth,0) * .1))}
+  #zone{font-size:8px;line-height:1.15;letter-spacing:.1em;white-space:normal;max-width:6em}
   .heat-gauge{gap:5px;margin-top:3px}
   .heat-label{font-size:8px;min-width:0;letter-spacing:.08em}
   .heat-gauge[data-state=hot] .heat-label,.heat-gauge[data-state=critical] .heat-label{font-size:7.5px}
   .heat-bar{height:7px}
   .heat-pct{font-size:10px}
   #pause.icon-button{grid-area:pause;width:44px;height:56px;min-height:44px;min-width:44px;justify-self:end}
-  /* Course HUD: the format pill sits beside time and combo; chips and effects share one row. */
-  .course-hud{top:calc(max(72px,var(--activity-safe-top)) + 12px + 62px);left:max(12px,var(--activity-safe-left));right:max(12px,var(--activity-safe-right));transform:none;width:auto;display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-rows:40px auto;justify-items:stretch;gap:6px}
-  .course-top{display:contents}
-  .course-top .course-format{grid-column:2;grid-row:1;align-self:center;justify-self:end;font-size:10px;padding:4px 9px 4px 8px;letter-spacing:.08em}
-  .course-top .course-chips{grid-column:1;grid-row:2;justify-content:flex-start;align-self:center}
-  .course-top .course-status{grid-column:2;grid-row:2;justify-content:flex-end;align-self:center}
+  /* Course HUD: one row under time and combo: format and anomaly chips left, effects right. */
+  .course-hud{top:calc(max(72px,var(--activity-safe-top)) + 12px + 114px);left:max(12px,var(--activity-safe-left));right:max(12px,var(--activity-safe-right));transform:none;width:auto;display:block;justify-items:stretch}
+  .course-top{justify-content:flex-start;gap:5px}
+  .course-top .course-format{font-size:10px;padding:4px 9px 4px 8px;letter-spacing:.08em}
+  .course-top .course-status{margin-left:auto;gap:4px}
   .course-chip{font-size:10px;padding:3px 7px 3px 5px;gap:4px}
   .course-chip .chip-name{display:none}
   .course-icon{width:12px;height:12px}
   .course-effect{width:28px;height:28px}.effect-ring{width:28px;height:28px}
   .effect-badge{width:21px;height:21px}.effect-shield .effect-badge{width:24px;height:24px}
-  .course-bounties{position:fixed;left:max(12px,var(--activity-safe-left));right:calc(max(12px,var(--activity-safe-right)) + 92px);bottom:calc(max(18px,var(--activity-safe-bottom)) + 30px);display:grid;gap:6px;transition:opacity .25s}
+  .course-bounties{position:fixed;left:max(12px,var(--activity-safe-left));right:calc(max(12px,var(--activity-safe-right)) + 92px);bottom:calc(max(18px,var(--activity-safe-bottom)) + 30px);display:grid;justify-content:stretch;gap:6px;transition:opacity .25s}
   .course-bounty{width:auto;font-size:10px;padding:5px 9px 6px}
   .course-hud.feed-open .course-bounties{opacity:0}
   .course-feed{left:max(12px,var(--activity-safe-left));right:calc(max(12px,var(--activity-safe-right)) + 92px);width:auto;bottom:calc(max(18px,var(--activity-safe-bottom)) + 26px);padding:7px 10px 8px}
@@ -878,7 +878,7 @@ h1 span{filter:none}
   .card-title{font-size:14px}.card-rule{font-size:12px}
 }
 @media (max-width:360px){
-  #hud{grid-template-columns:minmax(0,1fr) minmax(0,1fr) 112px 44px}
+  #hud{grid-template-columns:auto minmax(0,1fr) 128px 44px}
   #score{font-size:22px}
 }
 @media (max-height:500px) and (orientation:landscape) and (pointer:coarse){
@@ -906,3 +906,81 @@ h1 span{filter:none}
   .glass::after,.heat-grad::after,.charge-flow::before,.dash-ring-flow,.boost-thrust{animation:none!important}
   .course-card .card-line{animation:none!important;opacity:1}
 }
+
+/* ---- Lobby and results: the same material and motion --------------------------------------- */
+/* Results: a staged reveal (panel, score count-up and landing, then rows in sequence). */
+#results.glass{width:min(580px,100%);margin:0 0 22px;padding:18px 20px 14px;--glass-alpha:82%;--corner:3px 18px 3px 18px}
+#results:not([hidden])>*{animation:rise-in .5s var(--ease-out) both}
+#results>*:nth-child(2){animation-delay:.06s}#results>*:nth-child(3){animation-delay:.1s}#results>*:nth-child(4){animation-delay:.28s}#results>*:nth-child(5){animation-delay:.34s}
+#results>*:nth-child(n+6){animation-delay:.5s}
+#results:not([hidden]) #final-score{animation:rise-in .5s .1s var(--ease-out) both,score-land .55s 1s var(--ease-pop) both}
+@keyframes score-land{0%{transform:scale(1)}35%{transform:scale(1.07)}100%{transform:scale(1)}}
+#final-score{font-size:clamp(52px,7vw,76px);letter-spacing:.01em}
+#run-stats{font-family:var(--display);font-size:12px;font-weight:600;letter-spacing:.06em;color:var(--hud-dim)}
+.course-summary{margin:4px 0 12px;padding-top:10px;border-top:1px solid var(--edge)}
+.course-summary dt,.course-summary dd{animation:rise-in .42s calc(.45s + var(--i,0) * .09s) var(--ease-out) both}
+.course-summary dt{color:var(--hud-accent);padding-top:5px}
+.course-summary dd{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;min-height:26px}
+.summary-icon{display:inline-grid;place-items:center;flex:none;width:22px;height:22px;margin-right:7px;border-radius:2px 6px 2px 6px;background:#0c1620;border:1px solid var(--edge);color:var(--hud-accent)}
+.summary-icon .course-icon{width:13px;height:13px}
+.summary-item{display:inline-flex;align-items:center}
+.course-summary dd>span:not([class]),.summary-item>span:not([class]){min-width:0}
+.summary-item[data-kind=good] .summary-icon{color:var(--gold);border-color:#ffd76a88;background:#2a2008}
+.summary-item[data-kind=good]{color:var(--gold-ink)}
+.summary-item[data-kind=curse] .summary-icon{color:#ffc2ca;border:1px dashed #ff7a8a;background:#2b0a12}
+.summary-item[data-kind=boon] .summary-icon{color:#bff9ff;border-color:#8ff7ff88;background:#06222b}
+.summary-item[data-kind=powerup] .summary-icon{color:var(--gold);border-color:#ffe08a66}
+#results #best-badge{border-radius:2px 10px 2px 10px}
+#game.reduced-fx #results>*,#game.reduced-fx .course-summary dt,#game.reduced-fx .course-summary dd{opacity:1}
+
+/* Leaderboard: the same glass; medals for the top three; the pilot's own row stands out. */
+#leaderboard.glass{--glass-alpha:90%;--corner:3px 18px 3px 18px;background:linear-gradient(180deg,color-mix(in srgb,var(--hud-glow) 8%,transparent),transparent 30%),color-mix(in srgb,var(--hud-panel) 90%,transparent);border:1px solid var(--edge);box-shadow:inset 0 1px 0 #ffffff12,inset 0 0 30px color-mix(in srgb,var(--hud-glow) 8%,transparent),0 18px 50px #02050bb0}
+#leaderboard.glass::after{width:22%}
+#game[data-hud-fx=full] #leaderboard.glass::after{animation:edge-run 6s 1s linear infinite}
+.board-tabs button[aria-pressed="true"]{color:#fff;border-color:var(--hud-glow);background:linear-gradient(180deg,color-mix(in srgb,var(--hud-glow) 26%,transparent),transparent),#0e1a26;box-shadow:0 0 0 1px color-mix(in srgb,var(--hud-glow) 60%,transparent),0 0 14px color-mix(in srgb,var(--hud-glow) 25%,transparent)}
+#standings li{grid-template-columns:26px 28px minmax(0,1fr) auto}
+#standings li:not(.climbed){animation:rise-in .38s var(--ease-out) both}
+#standings li:nth-child(2){animation-delay:.04s}#standings li:nth-child(3){animation-delay:.08s}#standings li:nth-child(4){animation-delay:.12s}#standings li:nth-child(5){animation-delay:.16s}#standings li:nth-child(n+6){animation-delay:.2s}
+#standings li[data-rank] .placing{display:grid;place-items:center;width:24px;height:26px;font-family:var(--display);font-size:12px;font-weight:700;color:#1a1003;clip-path:polygon(50% 0,100% 24%,100% 76%,50% 100%,0 76%,0 24%);text-shadow:none}
+#standings li[data-rank="1"] .placing{background:linear-gradient(160deg,#fff4cf,#ffc65c 60%,#d99a2b)}
+#standings li[data-rank="2"] .placing{background:linear-gradient(160deg,#ffffff,#c4d0dc 60%,#8796a6)}
+#standings li[data-rank="3"] .placing{background:linear-gradient(160deg,#ffe0c4,#e0996a 60%,#a8653a)}
+#standings li[data-rank="1"]{background:linear-gradient(90deg,#ffd76a24,transparent 75%)}
+#standings li[data-rank="1"] .pilot-result strong{color:var(--gold-ink)}
+#standings li[data-rank="1"] .pilot-avatar{box-shadow:0 0 0 2px #ffd76a}
+#standings li[data-rank="2"] .pilot-avatar{box-shadow:0 0 0 2px #c4d0dc}
+#standings li[data-rank="3"] .pilot-avatar{box-shadow:0 0 0 2px #e0996a}
+#standings li.is-you{background:linear-gradient(90deg,color-mix(in srgb,var(--hud-glow) 30%,transparent),transparent 85%);box-shadow:inset 3px 0 0 var(--hud-glow)}
+.is-you .pilot-name{display:flex;align-items:center;gap:6px}
+.pilot-name-text{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.you-tag{flex:none;padding:1px 6px;border-radius:2px 6px 2px 6px;font-family:var(--display);font-size:9px;font-weight:700;letter-spacing:.16em;text-transform:uppercase;color:#06131c;background:var(--hud-accent-2)}
+
+/* Daily: gold glass forecast; chips in the shared material. */
+#daily-forecast.glass{--hud-glow:#ffb34a;--edge:#ffd76a55;--bracket:#ffe7a3;margin-top:10px;padding:14px 16px 12px}
+#game[data-hud-fx=full] #daily-forecast.glass::after{animation:edge-run 5s 1.2s linear infinite}
+.forecast-title{display:flex;align-items:center;gap:10px}
+.forecast-title::after{content:"";flex:1;height:1px;background:linear-gradient(90deg,#ffd76a88,transparent)}
+.forecast-anomalies .course-chip{--hud-glow:#b48cff;--edge:#b48cff66}
+.forecast-facts dt{color:var(--gold-ink)}
+.daily-button::before{content:"";position:absolute;inset:-1px;pointer-events:none;border-radius:inherit;background:linear-gradient(#ffe7a3,#ffe7a3) top left/12px 2px no-repeat,linear-gradient(#ffe7a3,#ffe7a3) top left/2px 12px no-repeat,linear-gradient(#ffe7a3,#ffe7a3) bottom right/12px 2px no-repeat,linear-gradient(#ffe7a3,#ffe7a3) bottom right/2px 12px no-repeat}
+
+/* Ship picker: collectible cards (serial, glyph, signature colour, segmented stats, foil). */
+.ship-options{gap:10px}
+.ship-option.glass{--hud-glow:var(--ship);--edge:color-mix(in srgb,var(--ship) 40%,#ffffff10);--bracket:var(--ship);overflow:hidden;display:grid;align-content:start;gap:3px;padding:9px 10px 11px;min-height:44px;text-align:left;--corner:3px 14px 3px 14px;transition:transform .2s var(--ease-out),box-shadow .2s,border-color .2s}
+.ship-head{display:flex;justify-content:space-between;align-items:center;min-height:16px;font-family:var(--display);font-size:9px;font-weight:700;letter-spacing:.16em;color:var(--hud-dim)}
+.ship-tag{padding:1px 5px;border-radius:2px 5px 2px 5px;color:#06131c;background:var(--ship);opacity:0;transform:scale(.8);transition:opacity .2s,transform .25s var(--ease-pop)}
+.ship-option[aria-pressed=true] .ship-tag{opacity:1;transform:none}
+.ship-glyph{display:grid;place-items:center;height:46px;margin:2px 0 2px;color:var(--ship);background:radial-gradient(closest-side,color-mix(in srgb,var(--ship) 22%,transparent),transparent)}
+.ship-glyph .course-icon{width:34px;height:34px;stroke-width:1.6;filter:drop-shadow(0 0 6px color-mix(in srgb,var(--ship) 60%,transparent))}
+.ship-option strong{font-size:16px;color:#fff}
+.ship-option small{color:#c3d1dc}
+.ship-foil{position:absolute;inset:0;pointer-events:none;opacity:0;background:linear-gradient(115deg,transparent 32%,#ffffff26 44%,color-mix(in srgb,var(--ship) 30%,transparent) 50%,transparent 62%);transform:translateX(-70%)}
+.ship-option:hover .ship-foil,.ship-option[aria-pressed=true] .ship-foil{opacity:1}
+@keyframes foil{0%{transform:translateX(-70%)}55%,100%{transform:translateX(70%)}}
+#game[data-hud-fx=full] .ship-option:is(:hover,[aria-pressed=true]) .ship-foil{animation:foil 3.2s ease-in-out infinite}
+.ship-option[aria-pressed=true]{border-color:var(--ship);background:linear-gradient(180deg,color-mix(in srgb,var(--ship) 18%,transparent),transparent 55%),color-mix(in srgb,var(--hud-panel) 90%,transparent);box-shadow:0 0 0 1px var(--ship),0 0 24px color-mix(in srgb,var(--ship) 30%,transparent),inset 0 0 22px color-mix(in srgb,var(--ship) 14%,transparent);transform:translateY(-3px)}
+.ship-option:hover:not([aria-pressed=true]){transform:translateY(-2px);background:linear-gradient(180deg,color-mix(in srgb,var(--ship) 10%,transparent),transparent 55%),color-mix(in srgb,var(--hud-panel) 90%,transparent)}
+.ship-bar{color:#b4c4d2}
+.bar-track{position:relative;height:5px;border-radius:1px;background:#ffffff12;overflow:hidden}
+.bar-fill{background:linear-gradient(90deg,color-mix(in srgb,var(--ship) 55%,#fff),var(--ship))}
+.bar-track::after{content:"";position:absolute;inset:0;background:repeating-linear-gradient(90deg,transparent 0 calc(20% - 2px),#081018 calc(20% - 2px) 20%)}

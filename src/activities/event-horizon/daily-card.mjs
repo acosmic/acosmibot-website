@@ -51,7 +51,7 @@ export function renderForecast(node, course, doc = document) {
   const chips = el(doc, 'ul', 'forecast-anomalies');
   chips.setAttribute('aria-label', 'Anomalies');
   for (const a of model.anomalies) {
-    const chip = el(doc, 'li', 'course-chip'), icon = courseIcon('anomaly', a.id, doc);
+    const chip = el(doc, 'li', 'course-chip glass'), icon = courseIcon('anomaly', a.id, doc);
     chip.append(icon, el(doc, 'span', 'chip-name', a.name));
     if (a.bonus > 0) chip.append(el(doc, 'span', 'chip-bonus', percent(a.bonus)));
     chip.title = a.rule;

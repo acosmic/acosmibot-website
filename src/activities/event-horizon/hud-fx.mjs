@@ -131,7 +131,7 @@ export function createFlightHud({ root, doc = document, reduced = () => false })
       if (!rolls) { buildCells(next); if (!first && allowed()) play(digits, ...POP(1.08, 220)); }
       else {
         for (let i = 0; i < next.length; i++) if (cells[i].textContent !== next[i]) cells[i].textContent = next[i];
-        if (allowed()) for (const i of rolls) play(cells[i], [{ transform: 'translateY(-.45em)', opacity: .2 }, { transform: 'none', opacity: 1 }], { duration: 170, easing: 'cubic-bezier(.2,.8,.2,1)' });
+        if (allowed()) for (const i of rolls) play(cells[i], [{ transform: 'translateY(-.32em)', opacity: .35 }, { transform: 'none', opacity: 1 }], { duration: 150, easing: 'cubic-bezier(.2,.8,.2,1)' });
       }
       text = next;
     }
@@ -220,8 +220,8 @@ export function createFlightHud({ root, doc = document, reduced = () => false })
         const mark = crossedMark(was, n);
         if (mark) {
           play(comboBurst, [{ opacity: .95, transform: 'scale(.35)' }, { opacity: 0, transform: 'scale(2.4)' }], { duration: 700, easing: 'cubic-bezier(.15,.7,.3,1)' });
-          play(comboCount, ...POP(1.6, 520));
-        } else if (n > was) play(comboCount, ...POP(Math.min(1.5, 1.22 + n / 200), 240));
+          play(comboCount, ...POP(1.38, 520));
+        } else if (n > was) play(comboCount, ...POP(Math.min(1.3, 1.16 + n / 400), 240));
         else if (n === 0 && was >= SHATTER_MIN) shatter(`${was}×`);
       }
     }
