@@ -1,7 +1,7 @@
 // V8 (Node) versus JavaScriptCore (iPhone Discord): the same (seed, flags, inputs) must give
 // bit-identical state. The engine source is stripped of `export ` exactly as the server does,
 // a driver is appended, and the script runs in both engines. Full-state hashes every 600 ticks.
-// Default: 48 seeds x 12,000 ticks. EH_FULL=1: 200 seeds x 36,000 ticks (the cap: every
+// Default: 192 seeds x 12,000 ticks. EH_FULL=1: 400 seeds x 36,000 ticks (the cap: every
 // surviving flight ends there as complete).
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -13,7 +13,7 @@ import { PHASE_KINDS, POWERUPS, GATE_BOONS, GATE_CURSES } from './sim.mjs';
 
 const JSC = process.env.EH_JSC || '/System/Library/Frameworks/JavaScriptCore.framework/Versions/Current/Helpers/jsc';
 const FULL = process.env.EH_FULL === '1';
-const SEEDS = FULL ? 200 : 48, TICKS = FULL ? 36000 : 12000;
+const SEEDS = FULL ? 400 : 192, TICKS = FULL ? 36000 : 12000;
 const source = readFileSync(new URL('./sim.mjs', import.meta.url), 'utf8');
 const strip = text => text.replace(/export /g, '');
 
