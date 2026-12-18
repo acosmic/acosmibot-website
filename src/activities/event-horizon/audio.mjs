@@ -164,6 +164,68 @@ export function createAudio() {
     spearFire() { voice({ type: 'sawtooth', freq: 900, end: 80, duration: .35, gain: .06, filter: { type: 'lowpass', freq: 3000 } }); hiss({ duration: .3, gain: .08, freq: 3500, end: 900, q: 1.5 }); },
     darkHit() { voice({ type: 'sawtooth', freq: 140, end: 60, duration: .35, gain: .06, filter: { type: 'lowpass', freq: 900 } }); hiss({ duration: .2, gain: .05, freq: 4200, end: 1800, q: 2 }); },
     darkDefeat() { voice({ type: 'sine', freq: 60, end: 25, duration: 1.8, gain: .28 }); voice({ type: 'sine', freq: 1760, end: 880, duration: .6, gain: .04 }); hiss({ duration: .8, gain: .12, type: 'highpass', freq: 3000 }); voice({ type: 'sawtooth', freq: 600, end: 40, duration: 2, gain: .06, when: .9, filter: { type: 'lowpass', freq: 1600 } }); },
+
+    // ---- v13 course, gates, pickups and phase telegraphs ----
+    // The launch course card: a low swell that opens into a bright, unresolved chord.
+    courseReveal() {
+      voice({ type: 'sine', freq: 90, end: 58, duration: .7, gain: .12 });
+      hiss({ duration: .9, gain: .04, freq: 600, end: 5200, q: 1.4 });
+      for (const [i, freq] of [329.63, 415.3, 493.88].entries()) voice({ type: 'triangle', freq, duration: 1.3, gain: .022, attack: .25, when: .12 + i * .05 });
+    },
+    // One soft tick per revealed course line.
+    revealTick({ index = 0 } = {}) { voice({ type: 'sine', freq: 880 * 2 ** (index / 12), duration: .07, gain: .022 }); },
+    // Three calm bells: a choice is coming, not a threat.
+    gateOffer() { [659.25, 783.99, 987.77].forEach((freq, i) => bell(freq, { gain: .028, duration: .7, when: i * .09 })); },
+    gateBoon() {
+      [0, 4, 7, 12].forEach((step, i) => voice({ type: 'triangle', freq: 523.25 * 2 ** (step / 12), duration: .3, gain: .045, when: i * .055 }));
+      hiss({ duration: .5, gain: .035, type: 'highpass', freq: 6500, when: .15 });
+    },
+    // A curse pays points: dark but not a failure sound.
+    gateCurse() {
+      [392, 369.99, 311.13].forEach((freq, i) => voice({ type: 'sawtooth', freq, duration: .34, gain: .032, detune: i * 6, when: i * .07, filter: { type: 'lowpass', freq: 1400 } }));
+      voice({ type: 'sine', freq: 110, end: 70, duration: .6, gain: .1 });
+    },
+    gateMiss() { voice({ type: 'sine', freq: 440, end: 330, duration: .3, gain: .02 }); },
+    powerup({ kind = 'magnet' } = {}) {
+      voice({ type: 'sine', freq: 660, end: 1320, duration: .18, gain: .05 });
+      if (kind === 'slow') voice({ type: 'triangle', freq: 880, end: 220, duration: .7, gain: .04, when: .08 });
+      else if (kind === 'double') for (const when of [.08, .16]) voice({ type: 'square', freq: 1046.5, duration: .07, gain: .025, when, filter: { type: 'lowpass', freq: 3000 } });
+      else if (kind === 'shield') bell(783.99, { gain: .045, duration: .8, when: .06 });
+      else voice({ type: 'triangle', freq: 990, duration: .35, gain: .035, when: .06, vibrato: { rate: 14, depth: 40 } });
+    },
+    powerupEnd() { voice({ type: 'sine', freq: 660, end: 330, duration: .25, gain: .03 }); },
+    shieldBreak() {
+      hiss({ duration: .35, gain: .1, type: 'highpass', freq: 6000 });
+      voice({ type: 'sine', freq: 1200, end: 300, duration: .3, gain: .045 });
+      bell(1567.98, { gain: .03, duration: .4, when: .03 });
+    },
+    crystal({ combo = 1 } = {}) { const f = 1318.5 * comboPitch(Math.min(combo, 12)) / 2; bell(f, { gain: .045, duration: .5 }); bell(f * 1.5, { gain: .022, duration: .4, when: .05 }); },
+    portal() {
+      voice({ type: 'sine', freq: 200, end: 1200, duration: .25, gain: .05 });
+      hiss({ duration: .3, gain: .06, freq: 800, end: 4000, q: 2 });
+      voice({ type: 'sine', freq: 1200, end: 400, duration: .22, gain: .035, when: .22 });
+    },
+    mineNear() { voice({ type: 'sine', freq: 1500, duration: .12, gain: .03 }); voice({ type: 'sine', freq: 1500, duration: .1, gain: .018, when: .15 }); },
+    flareWarn() {
+      voice({ type: 'sawtooth', freq: 220, end: 440, duration: 1, gain: .03, attack: .6, filter: { type: 'lowpass', freq: 1200 } });
+      hiss({ duration: 1, gain: .03, freq: 300, end: 1500, q: 1.2 });
+    },
+    // The half that fires sounds lower (inner) or higher (outer); the toast says it too.
+    jetWarn({ side = 0 } = {}) { const f = side ? 660 : 440; for (const when of [0, .12]) voice({ type: 'square', freq: f, duration: .07, gain: .024, when, filter: { type: 'lowpass', freq: 1800 } }); },
+    cometWarn() { voice({ type: 'sine', freq: 1800, end: 600, duration: .9, gain: .03 }); hiss({ duration: .9, gain: .025, type: 'highpass', freq: 5000, end: 2500 }); },
+    bounty() {
+      [0, 4, 7, 12].forEach((step, i) => voice({ type: 'triangle', freq: 523.25 * 2 ** (step / 12), duration: .4, gain: .05, when: i * .07 }));
+      bell(2093, { gain: .03, duration: .9, when: .3 });
+      hiss({ duration: .4, gain: .03, type: 'highpass', freq: 8000, when: .28 });
+    },
+    bossBonus() { for (const [i, freq] of [261.63, 329.63, 392, 523.25].entries()) voice({ type: 'sawtooth', freq, duration: .9, gain: .025, when: i * .04, filter: { type: 'lowpass', freq: 2200 } }); bell(1046.5, { gain: .035, duration: 1.2, when: .2 }); },
+    // Sprint complete: a rising fanfare that resolves, over a held chord.
+    finish() {
+      [0, 4, 7, 12, 16, 19].forEach((step, i) => voice({ type: 'triangle', freq: 392 * 2 ** (step / 12), duration: .45, gain: .05, when: i * .08 }));
+      for (const freq of [523.25, 659.25, 783.99]) voice({ type: 'sine', freq, duration: 2, gain: .03, attack: .3, when: .45 });
+      hiss({ duration: 1.4, gain: .05, freq: 400, end: 6000, q: 1.1 });
+      voice({ type: 'sine', freq: 80, end: 50, duration: .8, gain: .14 });
+    },
   };
   // Seasonal one-shots replace a few cues; anything not listed keeps its Classic sound.
   const seasonal = {

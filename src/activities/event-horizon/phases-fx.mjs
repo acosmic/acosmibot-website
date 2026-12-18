@@ -1,6 +1,10 @@
 import { seasonalCopy } from './seasonal.mjs';
-const colors={orbit:[9,25,48],asteroids:[85,40,20],convoy:[49,40,74],tide:[12,65,65],pulsar:[30,24,61]};
-export const phaseNames={convoy:'DEBRIS FIELD',tide:'GRAVITY TIDE',pulsar:'PULSAR SWEEP',asteroids:'ASTEROID STORM'};
+import { PHASE_COPY, STAGE_COPY } from './course-copy.mjs';
+// Background wash per phase (Canvas fallback). v13 phases each get their own tint.
+const colors={orbit:[9,25,48],asteroids:[85,40,20],convoy:[49,40,74],tide:[12,65,65],pulsar:[30,24,61],
+  flares:[80,48,14],jets:[18,40,80],wells:[40,18,70],rift:[60,20,72],comets:[16,52,72],mines:[70,24,30],inversion:[60,10,20],breachstorm:[60,10,20]};
+// Banner and in-world labels for every phase kind and stage (names live in course-copy.mjs).
+export const phaseNames=Object.freeze(Object.fromEntries([...Object.entries(PHASE_COPY),...Object.entries(STAGE_COPY)].map(([kind,copy])=>[kind,copy.name])));
 export function createPhaseBackdrop(){
   let tint=[...colors.orbit];
   return (ctx,width,height,kind,dt,reduced)=>{

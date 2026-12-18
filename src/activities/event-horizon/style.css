@@ -318,3 +318,168 @@ h1 span{filter:none}
 .setting-select select:focus-visible{outline:2px solid #a2f1ff;outline-offset:3px}
 .setting-select option{background:#0e1a2a;color:#f4f8fb}
 .quality-status{flex-basis:100%;font-size:10px;color:#8fa6bb;letter-spacing:.02em}
+
+/* ---- v13 course presentation: HUD, gate panel, launch card, lobby forecast, ship picker ---- */
+/* Course HUD. Desktop: a strip at the top centre, above the outer lane. Phones: a column
+   under the telemetry panel, above the orbit ring. It never takes pointer input. */
+.course-hud{position:absolute;z-index:2;top:max(18px,var(--activity-safe-top));left:50%;transform:translateX(-50%);width:min(620px,calc(100% - 560px));display:grid;gap:6px;justify-items:center;pointer-events:none;text-shadow:0 1px 4px #000;font-family:var(--display)}
+.course-hud ul{list-style:none;margin:0;padding:0}
+.course-top{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:6px}
+.course-top .course-format{order:0}.course-top .course-chips{order:1}.course-top .course-status{order:2}
+.course-icon{width:14px;height:14px;flex:none}
+.course-format{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;font-size:12px;font-weight:700;letter-spacing:.1em;color:#d6e7f3;background:#081524cc;border:1px solid #9fdcff33}
+.course-format[data-state=lit]{color:#ffe1a8;border-color:#ffc06b99;box-shadow:0 0 14px #ffb35c55}
+.course-format[data-state=off]{color:#9fb3c6}
+.course-format[data-state=urgent]{color:#ffc2a8;border-color:#ff7a5c;animation:format-urgent 1s ease-in-out infinite}
+@keyframes format-urgent{50%{box-shadow:0 0 16px #ff6a45aa}}
+.format-text{font-variant-numeric:tabular-nums}
+.course-chips{display:flex;flex-wrap:wrap;justify-content:center;gap:5px}
+.course-chip{display:inline-flex;align-items:center;gap:5px;padding:3px 8px 3px 6px;border-radius:7px;font-size:11px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:#e9e1ff;background:#140f2bcc;border:1px solid #b48cff55}
+.chip-bonus{color:#ffd08a;font-variant-numeric:tabular-nums}
+.course-bounties{display:flex;justify-content:center;gap:8px}
+.course-bounty{position:relative;display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:2px 6px;width:178px;padding:5px 9px 7px;border-radius:9px;font-size:11px;color:#d8e8f2;background:#07131fcc;border:1px solid #7ff1ff26}
+.bounty-icon{display:inline-flex;color:#ffd76a}
+.bounty-name{font-weight:700;letter-spacing:.05em;text-transform:uppercase;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bounty-value{font-variant-numeric:tabular-nums;color:#f4f8fb}
+.bounty-bar{grid-column:1/-1;height:3px;border-radius:2px;background:#24344acc;overflow:hidden}
+.bounty-fill{display:block;height:100%;width:0;background:linear-gradient(90deg,#ffd76a,#ff9a5c);transition:width .2s linear}
+.course-bounty.done{border-color:#ffd76a99;background:#2a2008cc;color:#ffe7a3}
+.course-bounty.done .bounty-value{color:#ffe7a3;font-weight:700}
+.course-bounty.done .bounty-fill{background:#ffd76a}
+.course-bounty.pop{animation:bounty-pop .9s cubic-bezier(.2,1.5,.4,1)}
+@keyframes bounty-pop{0%{transform:scale(1)}20%{transform:scale(1.18);box-shadow:0 0 26px #ffd76acc}100%{transform:scale(1);box-shadow:0 0 0 #ffd76a00}}
+.course-status{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.course-effect{position:relative;display:grid;place-items:center;width:30px;height:30px}
+.effect-badge{display:grid;place-items:center;width:24px;height:24px;color:#e8f6ff}
+.effect-badge .course-icon{width:15px;height:15px}
+/* Timed power-ups: a ring that drains. */
+.effect-timer .effect-badge{color:#ffe08a}
+.effect-ring{position:absolute;inset:0;width:30px;height:30px;transform:rotate(-90deg)}
+.effect-ring circle{fill:#07131fcc;stroke-width:2.4}
+.ring-track{stroke:#ffe08a33}
+.ring-fill{fill:none!important;stroke:#ffe08a;stroke-linecap:round;stroke-dasharray:62.83;stroke-dashoffset:0;transition:stroke-dashoffset .12s linear}
+.effect-shield .effect-badge{border-radius:50%;background:#0b2440cc;border:2px solid #9fd8ff;box-shadow:0 0 10px #6fc3ff88;color:#cfeaff;width:28px;height:28px}
+/* Gate effects: boons sit in a rounded square, curses in a diamond with a "!" mark. */
+.effect-boon .effect-badge{border-radius:7px;background:#06222bcc;border:1.5px solid #8ff7ff;color:#bff9ff}
+.effect-curse .effect-badge{background:#2b0a12cc;border:1.5px dashed #ff7a8a;color:#ffc2ca;transform:rotate(45deg) scale(.82)}
+.effect-curse .effect-badge .course-icon{transform:rotate(-45deg)}
+.effect-mark{position:absolute;top:-3px;right:-3px;display:grid;place-items:center;width:13px;height:13px;border-radius:50%;font-size:9px;font-weight:800;line-height:1;color:#2b0a12;background:#ff9aa6}
+.effect-level{position:absolute;bottom:-3px;right:-4px;padding:0 3px;border-radius:5px;font-size:9px;font-weight:800;color:#06222b;background:#8ff7ff}
+.course-effect.pop{animation:effect-pop .5s cubic-bezier(.2,1.6,.4,1)}
+@keyframes effect-pop{0%{transform:scale(.4);opacity:0}60%{transform:scale(1.2);opacity:1}100%{transform:scale(1)}}
+@media(max-width:960px) and (min-width:601px){.course-hud{width:min(420px,calc(100% - 470px))}.course-chip .chip-name{display:none}.course-bounty{width:150px}}
+@media (max-width:600px), (pointer:coarse){
+  .course-hud{top:calc(max(72px,var(--activity-safe-top)) + 92px);left:auto;right:max(14px,var(--activity-safe-right));transform:none;width:190px;justify-items:end;gap:5px}
+  .course-top{justify-content:flex-end;gap:5px}
+  .course-top .course-status{order:1}.course-top .course-chips{order:2;flex-basis:100%;justify-content:flex-end}
+  .course-format{font-size:10px;padding:3px 8px}
+  .course-chip{font-size:9.5px;padding:2px 6px 2px 4px;gap:3px}
+  .course-icon{width:12px;height:12px}
+  .course-bounties{display:grid;grid-template-columns:1fr 1fr;gap:5px;width:100%}
+  .course-bounty{width:auto;grid-template-columns:auto minmax(0,1fr);font-size:10px;padding:4px 6px 6px}
+  .course-bounty .bounty-name{display:none}
+  .course-effect{width:26px;height:26px}.effect-ring{width:26px;height:26px}
+  .effect-badge{width:21px;height:21px}.effect-shield .effect-badge{width:24px;height:24px}
+}
+
+/* Gate offer panel: calm labels for the three gates, outer lane first. */
+.course-feed{position:absolute;z-index:3;left:max(22px,var(--activity-safe-left));bottom:112px;width:min(340px,36vw);padding:10px 12px;border-radius:14px;background:linear-gradient(160deg,#0b1a2ce6,#06101cc4);border:1px solid #7ff1ff2e;box-shadow:0 10px 30px #02050bb0;pointer-events:none;font-family:var(--display);opacity:0;transform:translateY(8px)}
+.course-feed.show{opacity:1;transform:none;transition:opacity .35s,transform .35s}
+.course-feed.resolved{opacity:.92}
+.feed-kicker{margin:0 0 6px;font-size:10px;font-weight:700;letter-spacing:.2em;color:#a5c3d9}
+.gate-list{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.gate-option{display:grid;grid-template-columns:30px minmax(0,1fr);align-items:center;gap:9px;transition:opacity .3s}
+.gate-frame{position:relative;display:grid;place-items:center;width:28px;height:28px}
+.gate-frame .course-icon{width:16px;height:16px}
+.gate-boon .gate-frame{border-radius:8px;border:1.5px solid #8ff7ff;background:#06222b;color:#bff9ff}
+.gate-curse .gate-frame{color:#ffc2ca}
+.gate-curse .gate-frame::before{content:"";position:absolute;inset:3px;transform:rotate(45deg);border:1.5px dashed #ff7a8a;background:#2b0a12;border-radius:3px;z-index:-1}
+.gate-curse .gate-frame{isolation:isolate}
+.gate-text{display:grid;gap:1px;min-width:0}
+.gate-head{display:flex;align-items:baseline;gap:6px;min-width:0}
+.gate-lane{font-size:9px;letter-spacing:.14em;color:#8ea6ba}
+.gate-name{font-size:14px;color:#f4f8fb;white-space:nowrap}
+.gate-kind{margin-left:auto;font-size:9px;font-weight:700;letter-spacing:.1em;padding:1px 5px;border-radius:4px}
+.gate-boon .gate-kind{color:#06222b;background:#8ff7ff}
+.gate-curse .gate-kind{color:#ffc2ca;border:1px dashed #ff7a8a}
+.gate-blurb{font-family:system-ui,-apple-system,"Segoe UI",sans-serif;font-size:12px;color:#c9d9e8}
+.course-feed.resolved .gate-option:not(.chosen){opacity:.3}
+.gate-option.chosen .gate-name{color:#ffe7a3}
+@media (max-width:600px), (pointer:coarse){
+  .course-feed{left:max(14px,var(--activity-safe-left));right:calc(max(14px,var(--activity-safe-right)) + 86px);width:auto;bottom:calc(max(18px,var(--activity-safe-bottom)) + 28px);padding:8px 10px}
+  .gate-name{font-size:12px}.gate-blurb{font-size:11px}.gate-option{gap:7px}
+}
+
+/* Launch course card. */
+.course-card{position:absolute;z-index:5;left:50%;top:30%;transform:translate(-50%,0);width:min(560px,calc(100% - 32px));display:grid;gap:8px;padding:18px 22px;border-radius:18px;background:linear-gradient(160deg,#0b1a2cf0,#050b14e0);border:1px solid #7ff1ff38;box-shadow:0 24px 60px #000a,inset 0 1px 0 #ffffff14;pointer-events:none;font-family:var(--display);opacity:0}
+.course-card.show{animation:card-life var(--card-seconds,2.5s) ease both}
+.course-card.still.show{animation:card-still var(--card-seconds,1.6s) linear both}
+@keyframes card-life{0%{opacity:0;transform:translate(-50%,10px) scale(.98)}10%{opacity:1;transform:translate(-50%,0)}85%{opacity:1}100%{opacity:0;transform:translate(-50%,-6px)}}
+@keyframes card-still{0%,94%{opacity:1}100%{opacity:0}}
+.card-line{display:flex;align-items:center;gap:10px;flex-wrap:wrap;opacity:0;animation:card-line .45s calc(.12s + var(--i,0) * .14s) cubic-bezier(.2,.8,.2,1) both}
+.course-card.still .card-line{animation:none;opacity:1}
+@keyframes card-line{0%{opacity:0;transform:translateX(-10px);filter:blur(4px)}100%{opacity:1;transform:none;filter:none}}
+.card-head{display:grid;grid-template-columns:auto 1fr;grid-template-areas:"kicker kicker" "icon format" "rule rule";gap:2px 10px;align-items:center;margin-bottom:4px}
+.card-kicker{grid-area:kicker;font-size:11px;letter-spacing:.3em;color:#7ff1ff}
+.card-format-icon{grid-area:icon;color:#f4f8fb}.card-format-icon .course-icon{width:26px;height:26px}
+.card-format{grid-area:format;font-size:clamp(26px,5vw,40px);letter-spacing:.08em;line-height:1;color:#fff;text-shadow:0 0 22px #6fe6ff66}
+.card-head .card-rule{grid-area:rule}
+.card-rule{font-family:system-ui,-apple-system,"Segoe UI",sans-serif;font-size:13px;color:#b9cbd5}
+.card-icon{display:grid;place-items:center;width:28px;height:28px;border-radius:8px;background:#140f2b;border:1px solid #b48cff66;color:#e1d3ff;flex:none}
+.card-anomaly .card-text{display:grid;gap:1px}
+.card-title{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 8px;font-size:16px;letter-spacing:.06em;color:#f4f8fb}
+.card-label{font-size:11px;letter-spacing:.2em;color:#a5c3d9}
+.card-bonus{font-size:13px;color:#ffd08a;letter-spacing:.08em}
+.card-meta{font-size:14px;letter-spacing:.08em}
+.card-meta .card-icon{background:#06222b;border-color:#8ff7ff66;color:#bff9ff}
+.card-bounties{gap:6px 16px;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;font-size:13px;color:#e6dcc0}
+.card-bounty{display:inline-flex;align-items:center;gap:8px}
+.card-bounties .card-icon{background:#2a2008;border-color:#ffd76a66;color:#ffd76a;width:24px;height:24px}
+.card-footer{font-size:11px;letter-spacing:.16em;text-transform:uppercase;color:#8ea6ba}
+@media (max-width:600px), (pointer:coarse){.course-card{top:calc(max(72px,var(--activity-safe-top)) + 100px);padding:14px 16px;gap:6px}.card-title{font-size:14px}.card-rule{font-size:12px}}
+
+/* Results: course summary. */
+.course-summary{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 14px;margin:0 0 12px;font-size:13px;line-height:1.45}
+.course-summary dt{font-family:var(--display);font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:#a5c3d9;padding-top:2px}
+.course-summary dd{margin:0;color:#e6eef5}
+.course-summary dd[data-kind=good]{color:#ffe7a3}
+#weekly-result{font-size:13px;color:#c9d9e8;margin:4px 0 12px}
+
+/* Lobby: today's Daily forecast. */
+.daily-forecast{margin:10px 0 0;padding:14px 16px;border-radius:14px;background:#07101ee0;border:1px solid #ffd76a33;width:min(520px,100%)}
+.forecast-title{margin:0 0 8px;font-family:var(--display);font-size:13px;letter-spacing:.14em;text-transform:uppercase;color:#ffd76a}
+.forecast-format{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;margin:0 0 8px;font-size:14px}
+.forecast-format strong{font-family:var(--display);letter-spacing:.08em;text-transform:uppercase}
+.forecast-icon{display:inline-flex;color:#f4f8fb}.forecast-icon .course-icon{width:18px;height:18px}
+.forecast-rule{color:#b9cbd5;font-size:13px}
+.forecast-anomalies{list-style:none;padding:0;margin:0 0 10px;display:flex;flex-wrap:wrap;gap:6px}
+.forecast-facts{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 12px;margin:0 0 10px;font-size:13px;line-height:1.45}
+.forecast-facts dt{font-family:var(--display);font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:#a5c3d9;padding-top:2px}
+.forecast-facts dd{margin:0;color:#e6eef5}
+
+/* Lobby: ship picker. */
+.ship-picker{border:0;padding:0;margin:4px 0 18px;width:min(620px,100%)}
+.ship-picker legend{font-weight:700;margin-bottom:8px;padding:0}
+.ship-options{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.ship-option{display:grid;align-content:start;gap:4px;text-align:left;padding:10px;min-height:44px;background:#0e1a2acc;border-radius:12px}
+.ship-option strong{font-family:var(--display);font-size:15px;letter-spacing:.04em}
+.ship-option small{font-size:11px;line-height:1.35;color:#b9cbd5;min-height:2.7em}
+.ship-option[aria-pressed=true]{border-color:#a2f1ff;background:#123047;box-shadow:0 0 0 1px #a2f1ff,0 0 18px #5fe8ff44}
+.ship-bars{display:grid;gap:3px;margin-top:4px}
+.ship-bar{display:grid;grid-template-columns:62px minmax(0,1fr);align-items:center;gap:6px;font-size:9.5px;letter-spacing:.04em;color:#a5c3d9}
+.bar-track{height:4px;border-radius:2px;background:#24344a}
+.bar-fill{display:block;height:100%;border-radius:2px;background:linear-gradient(90deg,#5fe8ff,#b48cff)}
+.ship-note{margin:6px 0 0;font-size:12px;color:#8ea6ba}
+@media(max-width:600px){.ship-options{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+/* Phase banner accents for the v13 phases. */
+#phase-banner[data-kind=flares]{--accent:#ffb86b}
+#phase-banner[data-kind=jets]{--accent:#8fc9ff}
+#phase-banner[data-kind=wells]{--accent:#c39bff}
+#phase-banner[data-kind=rift]{--accent:#e08cff}
+#phase-banner[data-kind=comets]{--accent:#8ff7ff}
+#phase-banner[data-kind=mines]{--accent:#ff8f9a}
+#phase-banner[data-kind=gates]{--accent:#8ff7ff}
+#phase-banner[data-kind=finish]{--accent:#ffd76a}
+#phase-banner[data-kind=boss]{--accent:#ff546a}
+.reduced-fx .course-card .card-line,.reduced-fx .course-bounty.pop,.reduced-fx .course-effect.pop,.reduced-fx .course-format[data-state=urgent]{animation:none}
