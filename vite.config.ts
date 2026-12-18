@@ -304,5 +304,8 @@ export default defineConfig({
     alias: {
       '@': path.resolve(__dirname, './src'),
     },
+    // Event Horizon registers renderer extensions on the pixi.js module; a
+    // second nested copy (from a plugin package) would silently split them.
+    dedupe: ['pixi.js'],
   },
 });
