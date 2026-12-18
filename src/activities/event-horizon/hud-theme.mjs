@@ -18,7 +18,7 @@ export const PANEL_SHEEN = .1;
 export const MIN_CONTRAST = 4.5;
 // Text colours that keep their meaning in every sector.
 export const MEANING = Object.freeze({
-  ink: '#f4f8fb', dim: '#b9c9d8', gold: '#ffd76a', heat: '#ffc290', hot: '#ffac84', curse: '#ffb3bd',
+  ink: '#f4f8fb', dim: '#b9c9d8', gold: '#ffd76a', heat: '#ffc290', hot: '#ffb18c', curse: '#ffb3bd',
   violet: '#d9c8ff', cyan: '#a2f1ff', boon: '#8ff7ff',
 });
 
