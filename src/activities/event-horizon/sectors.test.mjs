@@ -111,6 +111,8 @@ test('low tier: sector 0 is the untinted artwork, other sectors tint the baked s
       for (const tint of [look.far, look.near, look.halo]) for (const v of tint) assert.ok(v >= 0 && v <= 1);
       assert.ok(Math.max(...look.far) > .99 && Math.max(...look.near) > .99);   // never darkens the whole sky
       if (sector) assert.ok(look.haloAlpha > 0);
+      assert.equal(lowTierLook(sectorTheme(sector, season), true).haloAlpha, 0);   // software renderers: sky tint only
+      assert.deepEqual(lowTierLook(sectorTheme(sector, season), true).far, look.far);
       seen.add(look.far.map(v => v.toFixed(2)).join());
     }
     if (season === 'classic') assert.equal(seen.size, SECTOR_COUNT);   // eight different skies

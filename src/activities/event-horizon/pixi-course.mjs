@@ -22,6 +22,7 @@ import {
 } from './course-geometry.mjs';
 import { lowTierLook, resolveSector, sectorTheme } from './sectors.mjs';
 import { LANE_COPY } from './course-copy.mjs';
+import { pipeline } from './pipeline.mjs';
 import {
   TONES, gateTone, drawGate, drawPowerUp, drawMine, drawMineHalo, drawCrystalFragment, drawCometHead,
   drawGravityWell, drawPortal, drawIcon, PORTAL_COLORS,
@@ -433,7 +434,9 @@ export function createCourseLayer({ scene, world, ui, overlay, objects, holeGlow
       s.width = s.height = R * (.75 + k * .5); s.alpha = (1 - k) * .35;
     });
     // The baked hole (no disk shader) keeps its season colours; the halo carries the sector.
-    const baked = !!hole?.disk && !hole.disk.mesh.visible, lowLook = baked && atmosphere?.theme ? lowTierLook(atmosphere.theme) : null;
+    // Not on a software renderer: there the halo's blended pixels cost a frame step (33 -> 50 ms
+    // on SwiftShader), so the sector shows in the sky tint alone.
+    const baked = !!hole?.disk && !hole.disk.mesh.visible, lowLook = baked && atmosphere?.theme ? lowTierLook(atmosphere.theme, pipeline.software) : null;
     sectorHalo.visible = !!lowLook && lowLook.haloAlpha > 0 && !white;
     if (sectorHalo.visible) { sectorHalo.tint = rgbHex(lowLook.halo); sectorHalo.width = sectorHalo.height = R * 3.6; sectorHalo.alpha = lowLook.haloAlpha * 1.5; }
     // Over the baked hole the glow is the whole white core, so it is larger and brighter there.
