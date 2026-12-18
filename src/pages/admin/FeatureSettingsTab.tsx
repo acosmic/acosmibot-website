@@ -1,4 +1,5 @@
 import { EventHorizonSeasons } from './EventHorizonSeasons';
+import { EventHorizonPerf } from './EventHorizonPerf';
 import React, { useEffect, useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { adminApi, AdminFeatureSettings, StripeMode, type AdminStripeReadiness } from '@/api/admin';
@@ -106,6 +107,7 @@ export const FeatureSettingsTab: React.FC = () => {
     <div style={{ maxWidth: 640 }}>
       <h3 className="mb-4">Feature Flags</h3>
       <EventHorizonSeasons />
+      <EventHorizonPerf />
       <p className="text-muted mb-4">
         Bot-wide feature toggles. Changes take effect immediately across all servers.
       </p>
