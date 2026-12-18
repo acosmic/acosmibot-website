@@ -126,9 +126,12 @@ vec3 disk(float R,float th,out float dens){
   float plunge=(1.-edge)*smoothstep(RS,RIN,R)*(.25+1.6*streak);
   float lum=profile*(.12+2.4*g*g+2.*streak)+plunge*.6;
   // Weather: brighter and darker clumps travel along the disk at their own pace.
+  // Two interfering waves (cheap trig, no noise lookups) so the clumps drift and
+  // change shape instead of marching in step.
   if(uGust.y>0.){
-    float gq=tnoise(vec2((th+uGust.x)/TAU*5.,log(R/RIN)*2.5+uGust.z),5.);
-    lum*=1.+uGust.y*(gq*2.-1.);
+    float lr=log(R/RIN);
+    float gq=.6*sin(2.*th+uGust.x+lr*3.)+.4*sin(3.*th-1.37*uGust.x+lr*5.+uGust.z*6.);
+    lum*=1.+uGust.y*gq;
   }
   // Event: a hotspot orbiting with the gas, shearing out into a trailing arc.
   float spot=0.;
