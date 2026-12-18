@@ -72,7 +72,8 @@ export function showCourseCard(node, model, { reduced = false, doc = document } 
   lines.forEach((line, i) => line.style.setProperty('--i', String(i)));
   const seconds = cardSeconds(model, reduced);
   node.style.setProperty('--card-seconds', `${seconds}s`);
-  node.replaceChildren(...lines);
+  const scan = el(doc, 'span', 'card-scan'); scan.setAttribute('aria-hidden', 'true');
+  node.replaceChildren(scan, ...lines);
   node.hidden = false;
   node.classList.toggle('still', reduced);
   node.classList.remove('show'); void node.offsetWidth; node.classList.add('show');

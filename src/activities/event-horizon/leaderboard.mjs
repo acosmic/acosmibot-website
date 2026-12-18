@@ -43,12 +43,15 @@ export function onDailyCourse(fn) { dailyCourseListener = fn; }
 
 function row(entry, selfId, kind) {
   const failures = kind === 'failures', averages = kind === 'averages', combos = kind === 'combos', daily = kind === 'daily', weekly = kind === 'weekly';
-  const li = document.createElement('li'); if (selfId && (entry.playerId === selfId || entry.userId === selfId)) li.className = 'is-you';
+  const li = document.createElement('li'); const you = Boolean(selfId && (entry.playerId === selfId || entry.userId === selfId)); if (you) li.className = 'is-you';
+  // Rank styling for the top three (the number is always shown, so colour is never the only cue).
+  if (Number(entry.rank) >= 1 && Number(entry.rank) <= 3) li.dataset.rank = String(entry.rank);
   const rank = document.createElement('span'); rank.className = 'placing'; rank.textContent = String(entry.rank);
   const avatar = document.createElement('span'); avatar.className = 'pilot-avatar'; avatar.setAttribute('aria-hidden', 'true');
   const initial = String(entry.name || 'P').slice(0, 1);
   const source = avatarSource(entry); if (source) { const image = new Image(); image.src = source; image.alt = ''; image.referrerPolicy = 'no-referrer'; image.addEventListener('error', () => { avatar.textContent = initial; }); avatar.append(image); } else avatar.textContent = initial;
   const name = document.createElement('span'); name.className = 'pilot-name'; name.textContent = String(entry.name || 'Unknown pilot');
+  if (you) { const text = document.createElement('span'), tag = document.createElement('span'); text.className = 'pilot-name-text'; text.textContent = name.textContent; tag.className = 'you-tag'; tag.textContent = 'You'; name.replaceChildren(text, ' ', tag); }
   const result = document.createElement('span'); result.className = 'pilot-result'; const score = document.createElement('strong'); score.textContent = failures?`${number(entry.deaths)} deaths`:averages?`${averageNumber(entry.averageScore)} avg`:combos?`${number(entry.bestCombo)}× chain`:number(entry.score); const time = document.createElement('small'); time.textContent = weekly?`${plural(entry.days,'day')} flown`:(failures||averages||combos)?`${number(entry.attempts)} attempts`:daily?`${duration(entry.survival)} · ${number(entry.maxCombo)}× chain`:`${duration(entry.survival)} survived`; result.append(score, time); li.append(rank, avatar, name, result); return li;
 }
 export function renderBoard(data) {

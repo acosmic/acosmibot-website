@@ -71,6 +71,15 @@ export const ICONS = Object.freeze({
     ship: [p('M12 2l7 18-7-4-7 4z')],
     sector: [c(12, 12, 4), p('M2 12c3-5 17-5 20 0-3 5-17 5-20 0z')],
     star: [p('M12 3l2.6 5.6 6.1.7-4.5 4.2 1.2 6L12 16.6 6.6 19.5l1.2-6L3.3 9.3l6.1-.7z')],
+    bonus: [c(7, 7, 2.5), c(17, 17, 2.5), p('M19 5 5 19')],
+    crown: [p('M3 8l4.5 4L12 5l4.5 7L21 8l-2 11H5z')],
+  },
+  // Collectible ship glyphs for the lobby picker (index = engine ship id).
+  ship: {
+    0: [p('M12 2l6 16-6-3-6 3z'), p('M9 14l-3 6M15 14l3 6')],
+    1: [p('M12 2l3 9 7 5-8-1-2 7-2-7-8 1 7-5z')],
+    2: [p('M12 2l7 6v8l-7 6-7-6V8z'), p('M12 6v12'), p('M8 11h8')],
+    3: [p('M12 2c4 3 6 7 6 12l-3-2-3 4-3-4-3 2c0-5 2-9 6-12z'), p('M10 9h.01M14 9h.01')],
   },
 });
 
