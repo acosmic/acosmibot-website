@@ -110,7 +110,7 @@ export function fly(engine, seed, flags = 0, options = {}) {
   return {
     seed, flags, ticks, seconds: ticks / 60, alive: alive(s), cause: s.cause, score: s.score, replayOk, rewinds,
     deaths, planFaults: s.planFaults ?? 0, course: s.course ?? null, shards: s.shards, nearMisses: s.nearMisses,
-    maxCombo: s.maxCombo ?? 0, bounties: (s.bounties ?? []).filter(b => b.done).map(b => b.id), mods: s.mods ?? null,
+    maxCombo: s.maxCombo ?? 0, crystals: s.crystals ?? 0, bounties: (s.bounties ?? []).filter(b => b.done).map(b => b.id), mods: s.mods ?? null,
     inputs: inputs.slice(0, ticks),
   };
 }

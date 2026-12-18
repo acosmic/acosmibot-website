@@ -99,7 +99,10 @@ function segmentDistance(ax, ay, bx, by) {
 // ---------------------------------------------------------------- ids (stable forever)
 export const FORMATS = ['endless', 'sprint', 'depth', 'bossrush'];
 export const ANOMALIES = ['heavy', 'light', 'retro', 'dense', 'inverted', 'starved', 'hotzone', 'whitehole'];
-const ANOMALY_BONUS = [12, 0, 0, 15, 20, 10, 10, 15]; // percent, by ANOMALIES index
+// Percent, by ANOMALIES index. Set from dev/eh13-balance.mjs (search pilot, 60 seeds, 180 s):
+// the bonus offsets each anomaly's effect on the raw score plus what it costs a human.
+// dense already pays more (faster field, more shards), hotzone shrinks the deep band.
+const ANOMALY_BONUS = [12, 0, 0, 5, 20, 10, 20, 10];
 export const PHASE_KINDS = ['convoy', 'tide', 'pulsar', 'flares', 'jets', 'wells', 'rift', 'comets', 'mines'];
 export const FORMATIONS = ['classic', 'wallgap', 'doublegap', 'spiral', 'zigzag', 'pincer', 'shardarc', 'checker'];
 export const GATE_BOONS = ['magnet', 'shield', 'overcharge', 'coolant', 'longchain', 'lens'];
@@ -110,8 +113,8 @@ const TIMED = ['magnet', 'slow', 'double'];
 const POWERUP_SECONDS = [8, 0, 5, 8];
 export const BOUNTIES = ['chain', 'shards', 'close', 'survive', 'deep', 'phase'];
 // Targets and lump rewards per bounty, three tiers each (by BOUNTIES index).
-const BOUNTY_TARGETS = [[15, 22, 30], [30, 45, 60], [20, 35, 50], [90, 150, 240], [15, 30, 45], [4, 7, 10]];
-const BOUNTY_REWARDS = [[3000, 5000, 8000], [2500, 4000, 6000], [2500, 4500, 7000], [2000, 4000, 8000], [3000, 5000, 8000], [2500, 4500, 7000]];
+const BOUNTY_TARGETS = [[15, 25, 40], [40, 60, 90], [30, 50, 80], [90, 150, 240], [8, 15, 25], [3, 5, 7]];
+const BOUNTY_REWARDS = [[6000, 10000, 16000], [6000, 10000, 16000], [6000, 10000, 16000], [5000, 10000, 18000], [7000, 12000, 18000], [6000, 10000, 16000]];
 // Ships: a small trade-off each. Ship 0 is the v12 feel.
 export const SHIPS = [
   { id: 0, thrust: .99, vmax: .34, heat: 1, dash: .75, recharge: 5 },
@@ -130,6 +133,10 @@ const REACH_MARGIN = .75, REACT = .45; // corridor moves at 75% of top radial sp
 const MIN_KNOT_GAP = .5, MAX_WAVE_DELAY = .6, PLAN_LEAD = 6;
 const MAX_OBJECTS = 128, MAX_EVENTS = 48, MAX_KNOTS = 16, MAX_RESERVE = 16, NEVER = 1e9, SCORE_CAP = 1e9;
 const SPRINT_TICKS = 10800, SPRINT_BONUS = 6000, DEPTH_RATE = 1.6, BOSS_BONUS = 2500;
+// v13 pays out more scoring events than v12 (earlier hazards, more shards and close calls).
+// This factor keeps a plain-course v13 flight level with v12 for the same skill, so both
+// share the all-time board fairly. Calibrated with dev/eh13-balance.mjs.
+const SCORE_SCALE = .8;
 const INVERSION = 45, RUSH_INVERSION = 20, RUSH_RETURN = 30;
 const GATE_SPREAD = .17, GATE_SIZE = .05, GATE_LEAD = 2.2, GATE_TRAIL = 2;
 const PU_SPREAD = .07, PU_SIZE = .035, MAGNET_POWERUP = .06;
@@ -288,7 +295,7 @@ export const comboWindow = (combo, s) => s && s.rules ? s.rules.chain : 6;
 function emit(s, e) { if (s.events.length < MAX_EVENTS) s.events.push(e); }
 function nextId(s) { return s.nextId++; }
 function addScore(s, points) {
-  s.score = Math.min(SCORE_CAP, s.score + points * s.rules.scoreScale * (s.timers.double > 0 ? 2 : 1));
+  s.score = Math.min(SCORE_CAP, s.score + points * SCORE_SCALE * s.rules.scoreScale * (s.timers.double > 0 ? 2 : 1));
 }
 function addLump(s, points) { s.score = Math.min(SCORE_CAP, s.score + points); }
 function addCombo(s, stacks) {
