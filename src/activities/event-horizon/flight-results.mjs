@@ -40,6 +40,13 @@ export function resultLines(run, log = {}) {
   return lines;
 }
 
+// Weekly league: "resets Monday 00:00 UTC · in 2d 5h" from the server's resetsAt.
+export function weeklyReset(resetsAt, now = Date.now()) {
+  const at = Date.parse(resetsAt);
+  if (!Number.isFinite(at)) return 'Resets Monday 00:00 UTC.';
+  const minutes = Math.max(1, Math.ceil((at - now) / 60000)), days = Math.floor(minutes / 1440), hours = Math.floor(minutes % 1440 / 60);
+  return `Resets Monday 00:00 UTC · in ${days ? `${days}d ${hours}h` : hours ? `${hours}h ${minutes % 60}m` : `${minutes}m`}.`;
+}
 // The weekly league line shown after a Daily (from GET /weekly).
 export function weeklyStanding(data) {
   if (!data) return '';

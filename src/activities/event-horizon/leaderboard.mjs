@@ -1,5 +1,6 @@
 import { avatarSource } from './avatar.mjs';
 import { flightError } from './errors.mjs';
+import { weeklyReset } from './flight-results.mjs';
 const $ = id => document.getElementById(id);
 const number = value => Math.floor(Number(value) || 0).toLocaleString();
 const duration = value => `${Math.floor((Number(value) || 0) / 60)}:${String(Math.floor((Number(value) || 0) % 60)).padStart(2, '0')}`;
@@ -35,13 +36,6 @@ export async function api(path, body) {
   } catch (error) { if (error?.name === 'AbortError') throw new Error('The request timed out. Check your connection and retry.'); throw error; } finally { clearTimeout(timeout); }
 }
 
-// Weekly league: "resets Monday 00:00 UTC · in 2d 5h" from the server's resetsAt.
-export function weeklyReset(resetsAt, now = Date.now()) {
-  const at = Date.parse(resetsAt);
-  if (!Number.isFinite(at)) return 'Resets Monday 00:00 UTC.';
-  const minutes = Math.max(1, Math.ceil((at - now) / 60000)), days = Math.floor(minutes / 1440), hours = Math.floor(minutes % 1440 / 60);
-  return `Resets Monday 00:00 UTC · in ${days ? `${days}d ${hours}h` : hours ? `${hours}h ${minutes % 60}m` : `${minutes}m`}.`;
-}
 const plural = (n, word) => `${number(n)} ${word}${Math.floor(Number(n) || 0) === 1 ? '' : 's'}`;
 // The Daily forecast listens for the course in GET /daily (the server may send null).
 let dailyCourseListener = null;
