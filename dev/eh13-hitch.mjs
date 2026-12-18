@@ -40,6 +40,7 @@
 //   --trace <file> [--trace-min ms] Chrome trace (events of 2 ms or more by default).
 //   --trace-cats a,b,c             trace categories (default: gpu, viz, devtools.timeline).
 //   --alloc                        allocation sampling (HeapProfiler) from 10 to 70 s of flight.
+//   --cpu                          CPU time of Chrome's processes per flight second.
 //   --uncapped (with --launch)     no vsync: frame intervals measure the frame cost.
 //   --chrome-flags "..."           extra Chrome switches (with --launch).
 //   --shot <file.png>              screenshot at the end of the first flight.
@@ -166,6 +167,21 @@ ws.onmessage = event => {
   if (m.method === 'Log.entryAdded' && m.params.entry.level === 'error' && !/favicon/.test(m.params.entry.url || '')) consoleErrors.push('log: ' + m.params.entry.text.slice(0, 200));
 };
 const send = (method, params = {}) => new Promise(resolve => { const id = ++nextId; pending.set(id, resolve); ws.send(JSON.stringify({ id, method, params })); });
+// --cpu: CPU time of Chrome's processes per second of flight (SystemInfo on the browser target).
+// Frame times on a software GPU swing with machine load; CPU time per flight second does much less.
+let browserWs = null, browserId = 0;
+async function processCpu() {
+  if (!browserWs) {
+    browserWs = new WebSocket((await (await fetch(`http://localhost:${CDP}/json/version`)).json()).webSocketDebuggerUrl);
+    await new Promise((resolve, reject) => { browserWs.onopen = resolve; browserWs.onerror = reject; });
+  }
+  const id = ++browserId;
+  const reply = await new Promise(resolve => { browserWs.onmessage = e => { const m = JSON.parse(e.data); if (m.id === id) resolve(m); }; browserWs.send(JSON.stringify({ id, method: 'SystemInfo.getProcessInfo' })); });
+  const byType = {};
+  for (const p of reply.result?.processInfo ?? []) byType[p.type] = (byType[p.type] ?? 0) + p.cpuTime;
+  return byType;
+}
+const cpuFlights = [];
 async function ev(expression) {
   const r = await send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true });
   if (r.result?.exceptionDetails) throw new Error(`page: ${r.result.exceptionDetails.exception?.description ?? r.result.exceptionDetails.text}`);
@@ -256,6 +272,7 @@ async function flight(name, untilTime, { fresh = true, onTime = null } = {}) {
   if (WARP && name === 'f1') { await label(`${name}:warp`); console.log('  warp', JSON.stringify(await ev(`window.__eventHorizonDev.warp(${WARP})`))); await sleep(2500); }
   await ev(`window.__hh.pilot='auto'`);
   await label(`${name}:flight`);
+  const cpu0 = flag('cpu') ? await processCpu() : null, cpuFlight0 = cpu0 ? await ev(`window.__eventHorizonDev.run().time`) : 0;
   await key('keyDown'); await sleep(60); await key('keyUp');
   const t0 = Date.now();
   let last = 0;
@@ -277,6 +294,12 @@ async function flight(name, untilTime, { fresh = true, onTime = null } = {}) {
       allocState.seconds = s.t - allocState.t0; allocState.wallSeconds = (Date.now() - allocState.wall) / 1000;
     }
     if (Date.now() - t0 > (untilTime + 120) * 1000) { console.log('  flight timed out'); break; }
+  }
+  if (cpu0) {
+    const cpu1 = await processCpu(), seconds = (await ev(`window.__eventHorizonDev.run().time`)) - cpuFlight0;
+    const perSecond = Object.fromEntries(Object.keys(cpu1).map(k => [k, +((cpu1[k] - (cpu0[k] ?? 0)) * 1000 / seconds).toFixed(0)]));
+    cpuFlights.push({ name, seconds: +seconds.toFixed(1), msPerFlightSecond: perSecond });
+    console.log(`  ${name}: CPU ms per flight second ${JSON.stringify(perSecond)} over ${seconds.toFixed(1)} s`);
   }
   return ev(`window.__eventHorizonDev.run().time`);
 }
@@ -396,7 +419,7 @@ if (allocState?.profile) {
 }
 if (reloads) consoleErrors.push(`page reloaded ${reloads}x during the run: results invalid`);
 const report = buildReport({ rows, loaf, profile, syncMarks, flights, selfPauses, consoleErrors, live,
-  meta: { load: `${loadStart} -> ${loadavg().map(x => x.toFixed(1)).join(' ')} (1-min max ${Math.max(...loadSamples).toFixed(1)}, mean ${(loadSamples.reduce((a, b) => a + b, 0) / loadSamples.length).toFixed(1)})`, cdp: CDP, gpu: gpuName, dpr: DPR, width: WIDTH, height: HEIGHT, throttle: THROTTLE, tour: TOUR, seed: SEED, lobbyMs, minutes: +((Date.now() - started) / 60000).toFixed(1) } });
+  meta: { load: `${loadStart} -> ${loadavg().map(x => x.toFixed(1)).join(' ')} (1-min max ${Math.max(...loadSamples).toFixed(1)}, mean ${(loadSamples.reduce((a, b) => a + b, 0) / loadSamples.length).toFixed(1)})`, cdp: CDP, gpu: gpuName, dpr: DPR, width: WIDTH, height: HEIGHT, throttle: THROTTLE, tour: TOUR, seed: SEED, lobbyMs, cpu: cpuFlights, minutes: +((Date.now() - started) / 60000).toFixed(1) } });
 console.log(report.text);
 if (allocText) console.log(allocText);
 { const after = bigUploads.filter(u => u.label !== 'boot');
@@ -405,6 +428,6 @@ if (JSON_OUT) writeFileSync(JSON_OUT, JSON.stringify({ meta: report.meta, summar
 clearInterval(loadTimer);
 await send('Emulation.setCPUThrottlingRate', { rate: 1 });
 await fetch(`http://localhost:${CDP}/json/close/${target.id}`);
-ws.close();
+ws.close(); browserWs?.close();
 await stopChrome();
 process.exit(0);
