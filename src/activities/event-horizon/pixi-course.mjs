@@ -411,7 +411,10 @@ export function createCourseLayer({ scene, world, ui, overlay, objects, holeGlow
 
     // White-hole core: a cool glow and rings pushing outward.
     const white = look.whitehole && flying;
-    whiteGlow.visible = white && settings.whiteGlow;
+    // The hole shader draws its own luminous white-hole core where it can; the
+    // sprite glow stays as the fallback for holes without one.
+    atmosphere?.setCourse?.({ whitehole: white });
+    whiteGlow.visible = white && settings.whiteGlow && !hole?.whiteCore;
     whiteRings.forEach((s, i) => {
       s.visible = white;
       if (!white) return;
