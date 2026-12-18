@@ -48,7 +48,7 @@ export function capeWeights(f, x, y, out = {}) {
   const lateral = outside <= 0 ? 1 : 1 - smoothstep(0, f.pad, outside);
   // Fades in from the root over `falloff`, and out in the margin beyond the tip.
   const rise = smoothstep(0, f.falloff, s), tail = 1 - smoothstep(TAIL - .1, TAIL + .05, s);
-  out.s = s; out.v = across / half; out.w = s <= 0 ? 0 : rise * lateral * tail;
+  out.s = s; out.v = across / half; out.w = s <= 1e-9 ? 0 : rise * lateral * tail; // the root line itself, to rounding
   return out;
 }
 

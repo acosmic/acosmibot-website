@@ -35,11 +35,24 @@ export const RIDERS = Object.freeze({ rocket: ROCKET, broom: BROOM });
 // follows rocket-grip.png's framing: square, transparent, the vehicle pointing up-right at
 // the same angle, nose tip near 96% x / 24% y, nozzle near 31.5% x / 82% y, the mascot in
 // the same place and size, the cape streaming to the upper left over empty background,
-// no flame painted in. Until a file is measured its entry borrows the Wayfarer's numbers.
+// no flame painted in. An entry without its own numbers borrows the Wayfarer's.
 // A ship whose file is missing or fails to load flies the ship-0 art with its anchors.
 const shipEntry = (src, overrides = {}) => Object.freeze({ ...ROCKET, ...overrides, src });
+const pct = v => v / 100 - .5;
+const at = (x, y) => [pct(x), pct(y)];
+const cape = (rootTop, rootBottom, tip, width, pad) => Object.freeze({ root: [at(...rootTop), at(...rootBottom)], tip: at(...tip), width, pad, falloff: .3 });
+// Measured on the painted models, in percent of the image (x right, y down).
+// Kestrel: a slim amber dart with one engine bell. Glacier: a stout icebreaker with twin
+// bells (the anchor is midway) and an iced fin close under the cape, hence the small pad.
+// Wraith: an angular stealth hull with no bell; the exhaust leaves its violet tail vent.
+const KESTREL = shipEntry('ship-1-grip.webp', { nose: at(97.4, 22), nozzle: at(31, 81.5), sparks: [-.3, .133],
+  cape: cape([36, 33], [36.5, 50], [2.7, 42.9], [.11, .05], .04) });
+const GLACIER = shipEntry('ship-2-grip.webp', { nose: at(95.2, 25.1), nozzle: at(29.5, 84.3), sparks: [-.33, .144],
+  cape: cape([35, 31.5], [35.5, 49.5], [2.5, 39.4], [.105, .055], .025) });
+const WRAITH = shipEntry('ship-3-grip.webp', { nose: at(96.7, 23.5), nozzle: at(27, 80), sparks: [-.32, .096],
+  cape: cape([35.5, 32], [35.5, 49.5], [3, 38.1], [.11, .06], .04) });
 export const SHIP_RIDERS = Object.freeze({
-  rocket: Object.freeze([ROCKET, shipEntry('ship-1-grip.webp'), shipEntry('ship-2-grip.webp'), shipEntry('ship-3-grip.webp')]),
+  rocket: Object.freeze([ROCKET, KESTREL, GLACIER, WRAITH]),
   // The Halloween broom is every ship's ride; a seasonal ship model would go here.
   broom: Object.freeze([BROOM]),
 });
