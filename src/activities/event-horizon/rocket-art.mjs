@@ -42,13 +42,14 @@ const pct = v => v / 100 - .5;
 const at = (x, y) => [pct(x), pct(y)];
 const cape = (rootTop, rootBottom, tip, width, pad) => Object.freeze({ root: [at(...rootTop), at(...rootBottom)], tip: at(...tip), width, pad, falloff: .3 });
 // Measured on the painted models, in percent of the image (x right, y down).
-// Kestrel: a slim amber dart with one engine bell. Glacier: a stout icebreaker with twin
-// bells (the anchor is midway) and an iced fin close under the cape, hence the small pad.
+// Kestrel: a slim amber dart with one engine bell. Glacier: a wide iced wedge with two
+// thrusters (the anchor is midway on its rear face) and a wing close under the cape, hence
+// the small pad.
 // Wraith: an angular stealth hull with no bell; the exhaust leaves its violet tail vent.
 const KESTREL = shipEntry('ship-1-grip.webp', { nose: at(97.4, 22), nozzle: at(31, 81.5), sparks: [-.3, .133],
   cape: cape([36, 33], [36.5, 50], [2.7, 42.9], [.11, .05], .04) });
-const GLACIER = shipEntry('ship-2-grip.webp', { nose: at(95.2, 25.1), nozzle: at(29.5, 84.3), sparks: [-.33, .144],
-  cape: cape([35, 31.5], [35.5, 49.5], [2.5, 39.4], [.105, .055], .025) });
+const GLACIER = shipEntry('ship-2-grip.webp', { nose: at(95.9, 26), nozzle: at(34.5, 79.3), sparks: [-.26, .139],
+  cape: cape([36, 31.5], [37, 49], [4, 37.1], [.1, .05], .02) });
 const WRAITH = shipEntry('ship-3-grip.webp', { nose: at(96.7, 23.5), nozzle: at(27, 80), sparks: [-.32, .096],
   cape: cape([35.5, 32], [35.5, 49.5], [3, 38.1], [.11, .06], .04) });
 export const SHIP_RIDERS = Object.freeze({
