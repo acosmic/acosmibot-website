@@ -963,7 +963,8 @@ export function createCourseLayer({ scene, world, ui, overlay, objects, holeGlow
       for (const texture of litBakes.values()) texture.destroy(true);
       litBakes.clear();
       quad.destroy(true); // Geometry.destroy() keeps its GL buffers unless told otherwise
-      for (const layer of [laneLayer, fieldBack, entities, shipBack, shipFront, sparks]) layer.destroy({ children: true });
+      // context: true frees each Graphics' own context (and its GPU buffers); see clearScene.
+      for (const layer of [laneLayer, fieldBack, entities, shipBack, shipFront, sparks]) layer.destroy({ children: true, context: true });
       tint.destroy();
       cache.clear();
       memo = null;

@@ -92,7 +92,9 @@ export async function createFlightRenderer(canvas,{onLost=()=>{},onRestored=()=>
     objectFx?.destroy();objectFx=null;
     pipe.bloom.detach();
     course?.destroy();course=null;
-    if(scene){hole?.destroy();scene.filters=null;bg.filters=null;scene.destroy({children:true});bg.destroy({children:true});scene=null;}
+    // context:true: Pixi 8's Graphics.destroy(options) frees its own context only when called
+    // with no options, so a Graphics destroyed through its parent kept its GPU geometry.
+    if(scene){hole?.destroy();scene.filters=null;bg.filters=null;scene.destroy({children:true,context:true});bg.destroy({children:true,context:true});scene=null;}
     for(const texture of textures)texture.destroy(true);
     textures=[];labels.clear();objectTextures.clear();sourceImages=new WeakMap();objectPool=[];particlePool=[];rocketTexture=null;
   }
