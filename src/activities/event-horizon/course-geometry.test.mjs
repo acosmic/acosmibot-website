@@ -131,9 +131,9 @@ async function auditEngine() {
     assert.ok(src.includes(a), `audit hook for ${kind} no longer matches sim.mjs`);
     src = src.replaceAll(a, b);
   }
-  const hot = 'if (c.hot > 0 && Math.abs(c.radius - R) < HOT_HALF + HULL) return true;';
+  const hot = 'if (a[i].hot > 0 && Math.abs(a[i].radius - R) < HOT_HALF + HULL) return true;';
   assert.ok(src.includes(hot), 'audit hook for hot lanes no longer matches sim.mjs');
-  src = src.replace(hot, 'if (c.hot > 0 && Math.abs(c.radius - R) < HOT_HALF + HULL) { globalThis.__hit?.(s, "hot", c, R); return true; }');
+  src = src.replace(hot, 'if (a[i].hot > 0 && Math.abs(a[i].radius - R) < HOT_HALF + HULL) { globalThis.__hit?.(s, "hot", a[i], R); return true; }');
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'eh-audit-'));
   const file = path.join(dir, 'sim-audit.mjs');
   fs.writeFileSync(file, src);

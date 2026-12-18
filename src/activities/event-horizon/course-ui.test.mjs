@@ -119,7 +119,10 @@ test('launch card: names anomalies with bonus, timing shortens with reduced effe
   const course = createRun(1, 0, { anomalies: ['heavy', 'hotzone'], format: 'sprint' }).course;
   const model = courseCardModel(course, 'standard');
   assert.equal(model.kicker, 'STANDARD FLIGHT');
-  assert.deepEqual(model.anomalies.map(a => `${a.label} · ${a.name}${a.bonus ? ` ${a.bonus}` : ''}`)[0], 'ANOMALY · HEAVY GRAVITY +12% SCORE');
+  // The bonus is the engine's own number (it is retuned by balance runs), never a copy here.
+  const heavyBonus = Math.round(createRun(1, 0, { anomalies: ['heavy'], format: 'sprint' }).course.scoreBonus * 100);
+  assert.ok(heavyBonus > 0, 'heavy gravity pays a bonus');
+  assert.deepEqual(model.anomalies.map(a => `${a.label} · ${a.name}${a.bonus ? ` ${a.bonus}` : ''}`)[0], `ANOMALY · HEAVY GRAVITY +${heavyBonus}% SCORE`);
   assert.match(model.summary, /Sprint/i);
   assert.equal(cardSeconds(model, true), CARD_SECONDS_REDUCED);
   assert.ok(cardSeconds(model, false) > CARD_SECONDS && cardSeconds(model, false) <= CARD_MAX_SECONDS);
