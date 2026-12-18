@@ -218,9 +218,11 @@ const NO_INPUT = { boost: false, dash: false };
 const MAX_TICKS = 36000, SPRINT_TICKS = 10800, SPRINT_BONUS = 6000, DEPTH_RATE = 1.6, BOSS_BONUS = 2500;
 // v13 pays out more scoring events than v12 (earlier hazards, more shards and close calls,
 // gates, power-ups, bounties). This factor keeps a natural standard v13 flight (anomalies,
-// gates and all) level with v12 for the same skill, so both share the all-time board
-// fairly. Calibrated with dev/eh13-balance.mjs (pickup-aware pilot, equal flight length).
-const SCORE_SCALE = .69;
+// gates and all) level with v12 for the same skill at 240-300 s, the long flights that
+// decide the shared all-time board (pickup-aware search pilot, survivors at equal flight
+// length). The two score curves differ in shape (v12's rate spikes between 120 and 180 s),
+// so shorter flights do not match as closely; see the v13 plan's balance report.
+const SCORE_SCALE = .56;
 const INVERSION = 45, RUSH_INVERSION = 20, RUSH_RETURN = 30;
 const GATE_SPREAD = .17, GATE_SIZE = .05, GATE_LEAD = 1.8, GATE_TRAIL = 2;
 const PU_SPREAD = .07, PU_SIZE = .035, MAGNET_POWERUP = .06;
