@@ -178,6 +178,8 @@ export function controlCopy(run) {
     armed: inverted ? `Controls inverted. ${thrust} to climb ${safe}.` : white ? 'White hole: release to drift out, boost to move in.' : 'Release to dive. Boost to climb.',
     coolHint: inverted ? `Release boost to move ${safe} and cool down` : `Getting hot — boost ${safe} to cool down`,
     critical: inverted ? 'HEAT CRITICAL — RELEASE TO COOL' : `HEAT CRITICAL — BOOST ${white ? 'IN' : 'OUT'} TO COOL`,
+    // The short tag under an overheating ship (both renderers).
+    coolTag: inverted ? 'RELEASE TO COOL' : white ? 'BOOST IN TO COOL' : 'BOOST TO COOL',
     canvasLabel: `Flight area. Hold Space, W, Arrow Up, or hold the flight area to ${inverted ? 'dive' : 'boost'} ${inverted ? fall : safe}. ${coast} to move ${inverted ? safe : fall}. Shift activates Phase Shift.`,
     // Same length as the default so the telemetry panel never wraps.
     zone: white ? 'Outer Score' : 'Orbit Score',
@@ -192,3 +194,22 @@ export function phaseCueLine(state, run) {
   if (state.kinds.length > 1) return 'Double pressure';
   return PHASE_COPY[state.kind]?.cue ?? 'Stay sharp';
 }
+
+// The short upper-case cue drawn inside the hole under the phase name (both renderers).
+// Directional words follow the white hole: outward is the danger side there.
+export function phaseTag(state, run) {
+  const { white } = controlCopy(run);
+  if (state.beam !== null && state.beam !== undefined) return white ? 'MOVE INWARD' : 'CLIMB OUTWARD';
+  if (state.gravity > 1) return 'STRONG PULL +15%';
+  if (state.kinds.length > 1) return 'DOUBLE PRESSURE';
+  if (state.kind === 'convoy') return 'RIDE THE STAIRCASE';
+  return 'NORMAL PULL';
+}
+
+// Words drawn on the lanes and the hole's rim (both renderers).
+export const LANE_COPY = Object.freeze({
+  title: { black: 'EVENT HORIZON', white: 'WHITE HOLE' },
+  hot: 'HOT ORBIT · HIGH SCORE',
+  deadly: 'DEADLY EDGE',
+  safe: 'SAFE WALL',
+});

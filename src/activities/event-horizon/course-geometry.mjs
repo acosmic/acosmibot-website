@@ -46,10 +46,13 @@ export const laneToGeo = (lane, whitehole) => whitehole ? LANE_SUM - lane : lane
 
 // The lobby flies a dummy run (seed 42, which happens to be a retro course), so outside
 // a flight the look is neutral: no mirror, no white hole, default heat edge, and the
-// sector of the Daily course when the lobby supplies one (sector 0 otherwise).
+// sector of the Daily course when the lobby supplies one (sector 0 otherwise). The dummy
+// run is also on screen while a flight is being prepared and while a watcher waits for
+// the first snapshot, so callers that know pass `lobby` for those moments too.
 export const NEUTRAL_LOOK = Object.freeze({ mirror: false, whitehole: false, heatEdge: ENGINE.HEAT_EDGE, sector: 0, flight: false });
-export function courseLook(run, mode, lobbyCourse = null) {
-  if (mode === 'intro' || !run) {
+export const lobbyMode = mode => mode === 'intro' || mode === 'preparing';
+export function courseLook(run, mode, lobbyCourse = null, lobby = lobbyMode(mode)) {
+  if (lobby || !run) {
     const sector = Number.isInteger(lobbyCourse?.sector) ? lobbyCourse.sector : 0;
     return sector === 0 ? NEUTRAL_LOOK : { ...NEUTRAL_LOOK, sector };
   }
@@ -67,6 +70,13 @@ export function courseLook(run, mode, lobbyCourse = null) {
 export function drawRadius(run, mode) {
   if (mode === 'intro') return run.radius;
   return pilotRadius(run);
+}
+// How a dead pilot left the lanes: 'in' (fell through the event horizon), 'out' (thrown
+// over a white hole's outer edge) or null (hit by something). The engine kills when the
+// lane drops below LANE_MIN; the cause text is copy and is not matched here.
+export function edgeDeath(run) {
+  if (!run || run.alive || !(run.radius < ENGINE.LANE_MIN + 1e-9)) return null;
+  return run.rules?.whitehole ? 'out' : 'in';
 }
 export const lookKey = look => `${look.whitehole ? 'w' : 'n'}:${look.heatEdge.toFixed(3)}`;
 
