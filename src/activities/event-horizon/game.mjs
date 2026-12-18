@@ -970,6 +970,7 @@ function frame(now) {
     if(now>=hitstopUntil)accumulator+=dt;
     while(accumulator>=DT&&mode==='playing') {
       const input={boost:boosting(),dash:dashQueued};
+      if(import.meta.env.DEV&&devHooks.pilot)Object.assign(input,devHooks.pilot(run));
       if(replay.length>=ticket.maxTicks){
         if(ticket.casual){finish(true);showOverlay('FLIGHT COMPLETE','Ten-minute flight complete.','Fly again');break;}
         abandonTicket(); mode='intro'; clearInput();
@@ -979,6 +980,7 @@ function frame(now) {
       }
       replay.push((input.boost?1:0)|(input.dash?2:0));
       interp.capture(run);step(run,input);dashQueued=false;accumulator-=DT;
+      if(import.meta.env.DEV&&devHooks.tick)devHooks.tick(run);
       if(run.combo>runMaxCombo){for(const mark of COMBO_MILESTONES)if(runMaxCombo<mark&&run.combo>=mark){message(`${mark}× CHAIN · +${Math.round(comboBonus(run.combo)*100)}% SCORE`,1.8,'gold');sound.play('milestone',{combo:mark});haptic([20,20,40],!reduced);}runMaxCombo=run.combo;}
       for(const e of run.events){
         if(e.type==='phase-start'){
@@ -1026,6 +1028,8 @@ function frame(now) {
   try{if(usePixi)renderPixi(dt);else render(dt);}finally{run=sim;}
 }
 const devAlphas=[];
+// DEV: the hitch harness (dev/eh13-hitch.mjs) flies with a per-tick pilot and reads tick events.
+const devHooks={pilot:null,tick:null};
 // Freeze the simulation for a moment of impact (for example 45 ms on a close
 // call). The picture holds the current blend; nothing is skipped or replayed.
 function hitstop(ms=45){if(!reduced)hitstopUntil=Math.max(hitstopUntil,performance.now()+ms);}
@@ -1093,7 +1097,7 @@ async function bootRenderer(){
 }
 // Local visual QA only; stripped from production builds.
 if(import.meta.env.DEV)window.__eventHorizonDev={connectLive(options){live?.stop();live=new LiveClient({...options,onMessage:liveMessage,onStatus:setLiveStatus});$('live-lobby').hidden=false;live.start();},fly(){casualAvailable=true;setConnectionState('casual');void start();},lobby(used=false){rankedConnected=true;casualAvailable=false;dailyAttemptedDay=used?utcDay():null;setConnectionState('ready');},banner(){showBanner('NEW PHASE','GRAVITY TIDE','The hole surges · hold altitude','tide');},state:()=>({mode,score:run.score,heat:run.heat,frameMs,stats:gpu?.stats(),pipeline:{tier:pipeline.tier,scale:pipeline.scale,resolution:pipeline.resolution,hdr:pipeline.hdr,refresh:refreshMeter.hz,divisor:frameDivisorNow,budget:quality?.budgetMs,changes:quality?.changes,software:pipeline.software,gpu:gpu?.caps.gpu}}),run:()=>run,
-  alphas:()=>devAlphas.slice(),hitstop,lockQuality(tier,scale=1){quality=null;gpu?.setQuality({tier,scale});},gpu:()=>gpu,lastPerf:()=>lastPerfBody,perf:(seconds=run.time)=>perfBody(perf,{flightSeconds:seconds,gpu:gpu?.caps.gpu,target:fpsTarget,auto:qualityMode==='auto',mobile:mobileControls.matches})};
+  alphas:()=>devAlphas.slice(),hooks:devHooks,mode:()=>mode,pipeline,hitstop,lockQuality(tier,scale=1){quality=null;gpu?.setQuality({tier,scale});},gpu:()=>gpu,lastPerf:()=>lastPerfBody,perf:(seconds=run.time)=>perfBody(perf,{flightSeconds:seconds,gpu:gpu?.caps.gpu,target:fpsTarget,auto:qualityMode==='auto',mobile:mobileControls.matches})};
 window.addEventListener('pagehide',event=>{if(event.persisted)return;disposed=true;cancelAnimationFrame(animationFrame);resizeObserver.disconnect();gpu?.destroy();});
 // DEV labs: forced courses (?eh=), warp (?warp=), a mock ranked server and course hooks.
 // dev-tools.mjs is only imported here, so production builds never contain it.

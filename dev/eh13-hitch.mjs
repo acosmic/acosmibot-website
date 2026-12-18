@@ -1,0 +1,276 @@
+// Event Horizon hitch harness (dev tooling, zero dependencies, Chrome DevTools Protocol).
+//
+// Flies real flights in a running headless Chrome against the Vite dev server and records
+// every frame: its duration, the main-thread time of the frame, what the game was doing
+// (mode, flight time, phases, Darkn1de stage, entity counts, the sim events of the ticks
+// run in that frame, tier and resolution scale) and the WebGL work issued in it (program
+// links, shader compiles, texture uploads and bytes, synchronous reads). It then prints the
+// long frames over 33/50/100/250/600 ms with their context, percentiles per stage, self-
+// inflicted pauses and, with --profile, where the main thread spent each long frame.
+//
+// The pilot: the dev autopilot (dev-tools.mjs) is installed as a per-tick input hook
+// (game.mjs devHooks.pilot), so a live flight is the same deterministic flight as a warp.
+// Seed 609 (ship 1, mirrored course) survives 300 s with it and meets every phase kind,
+// a gate offer, all four power-ups, Darkn1de, the Breachstorm and his defeat.
+//
+// Start Vite and Chrome first (see tmp/eh13/tools/README.md), then for example:
+//   node dev/eh13-hitch.mjs --cdp 9428 --vite 5227 --dpr 2                      (a) Metal
+//   node dev/eh13-hitch.mjs --cdp 9428 --vite 5227 --dpr 2 --throttle 4         (b)
+//   node dev/eh13-hitch.mjs --cdp 9427 --vite 5227 --dpr 1                      (c) SwiftShader
+//   node dev/eh13-hitch.mjs --cdp 9428 --vite 5227 --phone --throttle 4         (d) 390x844 @3
+// Options:
+//   --tour full|short|soak|repro   full: lobby, launch, the whole 305 s flight, tier changes,
+//                                  death, results, Fly again and a second flight (default);
+//                                  short: the first 80 s only; soak: --flights N back to back
+//                                  (default 10) with heap and GL object counts after each;
+//                                  repro: seed 777, the first 8 s (the reported stall).
+//   --profile                      sample the CPU (500 us) and attribute long frames.
+//   --json <file>                  write every frame record and the summary.
+//   --seed <n> --until <seconds>   override the course seed and the live flight length.
+//   --fps 60|120|max --quality auto|low|medium|high|ultra   lobby settings before flying.
+import { writeFileSync } from 'node:fs';
+
+const argv = process.argv.slice(2);
+const opt = (name, fallback) => { const i = argv.indexOf(`--${name}`); return i < 0 ? fallback : argv[i + 1]; };
+const flag = name => argv.includes(`--${name}`);
+const CDP = +opt('cdp', 9428), VITE = +opt('vite', 5227);
+const PHONE = flag('phone');
+const DPR = +opt('dpr', PHONE ? 3 : 2), WIDTH = +opt('width', PHONE ? 390 : 1280), HEIGHT = +opt('height', PHONE ? 844 : 800);
+const THROTTLE = +opt('throttle', 1), TOUR = opt('tour', 'full'), PROFILE = flag('profile');
+const SEED = +opt('seed', TOUR === 'repro' ? 777 : 609);
+const UNTIL = +opt('until', TOUR === 'full' ? 305 : TOUR === 'short' ? 80 : TOUR === 'soak' ? 30 : 8);
+const FLIGHTS = +opt('flights', 10), JSON_OUT = opt('json', null), TRACE = opt('trace', null), FPS = opt('fps', null), QUALITY = opt('quality', null);
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+// ---------------------------------------------------------------- page instrumentation
+// Installed before any page script runs. Counts WebGL objects and per-frame GL work, and
+// records one compact row per animation frame.
+const INSTRUMENT = String.raw`(() => {
+  if (window.__hh) return;
+  const hh = window.__hh = { frames: [], live: { buffer: 0, texture: 0, program: 0, framebuffer: 0, shader: 0, vao: 0 },
+    gl: { link: 0, compile: 0, tex: 0, texBytes: 0, sync: 0, bufBytes: 0 }, events: [], label: 'boot', pauses: 0, maxRows: 400000 };
+  const bytesOf = a => { const s = a[a.length - 1]; if (a.length >= 9) return (a[3] * a[4] * 4) || 0; return s && s.width ? s.width * s.height * 4 : 0; };
+  for (const proto of [window.WebGL2RenderingContext?.prototype, window.WebGLRenderingContext?.prototype].filter(Boolean)) {
+    const wrap = (name, fn) => { const orig = proto[name]; if (!orig) return; proto[name] = function (...a) { fn(a); return orig.apply(this, a); }; };
+    for (const [kind, c, d] of [['buffer', 'createBuffer', 'deleteBuffer'], ['texture', 'createTexture', 'deleteTexture'], ['program', 'createProgram', 'deleteProgram'],
+      ['framebuffer', 'createFramebuffer', 'deleteFramebuffer'], ['shader', 'createShader', 'deleteShader'], ['vao', 'createVertexArray', 'deleteVertexArray']]) {
+      wrap(c, () => hh.live[kind]++); wrap(d, a => { if (a[0]) hh.live[kind]--; });
+    }
+    wrap('linkProgram', () => hh.gl.link++);
+    wrap('compileShader', () => hh.gl.compile++);
+    for (const n of ['texImage2D', 'texSubImage2D']) wrap(n, a => { hh.gl.tex++; hh.gl.texBytes += bytesOf(a); });
+    for (const n of ['readPixels', 'getBufferSubData', 'finish', 'clientWaitSync', 'getProgramParameter', 'getShaderParameter', 'getError']) wrap(n, () => hh.gl.sync++);
+    wrap('bufferData', a => { hh.gl.bufBytes += a[1]?.byteLength ?? (typeof a[1] === 'number' ? a[1] : 0); });
+  }
+  // Long animation frames (Chrome): script attribution and render/style split.
+  hh.loaf = [];
+  try { new PerformanceObserver(list => { for (const e of list.getEntries()) if (e.duration >= 50) hh.loaf.push({ start: e.startTime, dur: e.duration, render: e.renderStart ? e.startTime + e.duration - e.renderStart : 0,
+    style: e.styleAndLayoutStart ? e.startTime + e.duration - e.styleAndLayoutStart : 0, block: e.blockingDuration,
+    scripts: e.scripts.map(s => ({ dur: Math.round(s.duration), fn: s.sourceFunctionName, url: (s.sourceURL || '').split('/').pop().split('?')[0], inv: s.invoker, forced: Math.round(s.forcedStyleAndLayoutDuration) })) }); })
+    .observe({ type: 'long-animation-frame', buffered: true }); } catch {}
+  let prev = 0;
+  const count = a => a ? a.length : 0;
+  function probe(ts) {
+    requestAnimationFrame(probe);
+    const cpu = performance.now() - ts;
+    const dev = window.__eventHorizonDev;
+    let mode = '', time = -1, kinds = '', dark = 0, ents = '', tier = '', scale = 0;
+    try {
+      if (dev) {
+        mode = dev.mode ? dev.mode() : '';
+        const r = dev.run();
+        if (r) { time = r.time; kinds = (r.specials || []).map(p => p.kind).join('+'); dark = r.darkStage || 0;
+          ents = [count(r.objects), count(r.crossers), count(r.mines), count(r.wells), count(r.comets), count(r.portals), count(r.gates), count(r.powerups), count(r.attacks)].join('/'); }
+        const p = dev.pipeline; if (p) { tier = p.tier; scale = p.scale; }
+      }
+    } catch {}
+    const g = hh.gl;
+    if (hh.frames.length < hh.maxRows) hh.frames.push([Math.round(ts * 10) / 10, prev ? Math.round((ts - prev) * 10) / 10 : 0, Math.round(cpu * 10) / 10, mode, Math.round(time * 100) / 100, kinds, dark, ents,
+      tier, scale, hh.events.join(' '), g.link, g.compile, g.tex, g.texBytes, g.sync, g.bufBytes, hh.label]);
+    hh.events.length = 0; g.link = g.compile = g.tex = g.texBytes = g.sync = g.bufBytes = 0;
+    prev = ts;
+  }
+  requestAnimationFrame(probe);
+  hh.sync = function hhSync(ms) { const t0 = performance.now(); let x = 0; while (performance.now() - t0 < ms) x += Math.sqrt(x + 1); return [t0, x]; };
+})();`;
+const COLS = ['ts', 'dt', 'cpu', 'mode', 'time', 'kinds', 'dark', 'ents', 'tier', 'scale', 'events', 'link', 'compile', 'tex', 'texBytes', 'sync', 'bufBytes', 'label'];
+
+// ---------------------------------------------------------------- Chrome
+// --launch metal|swiftshader starts a headless Chrome on --cdp with a FRESH profile, so the
+// GPU shader and pipeline caches are empty, as for a first-time player (a reused profile
+// hides first-use compile stalls), and stops it at the end.
+const LAUNCH = opt('launch', null);
+let chrome = null, profileDir = null;
+if (LAUNCH) {
+  const { spawn } = await import('node:child_process');
+  const { mkdtempSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  profileDir = mkdtempSync(`${process.env.HH_TMP || tmpdir()}/eh13-hitch-chrome-`);
+  const gpuFlags = LAUNCH === 'swiftshader' ? ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] : ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'];
+  chrome = spawn(process.env.CHROME || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', ['--headless=new', '--mute-audio',
+    `--remote-debugging-port=${CDP}`, `--user-data-dir=${profileDir}`, ...gpuFlags, '--window-size=1280,800', '--no-first-run', 'about:blank'], { stdio: 'ignore' });
+  console.log(`chrome pid ${chrome.pid} (${LAUNCH}, fresh profile ${profileDir})`);
+  const t0 = Date.now();
+  while (Date.now() - t0 < 30000) { try { await fetch(`http://localhost:${CDP}/json/version`); break; } catch { await sleep(250); } }
+}
+async function stopChrome() {
+  if (!chrome) return;
+  chrome.kill('SIGTERM'); await sleep(1500); try { process.kill(chrome.pid, 0); chrome.kill('SIGKILL'); } catch {}
+  const { rmSync } = await import('node:fs'); try { rmSync(profileDir, { recursive: true, force: true }); } catch {}
+}
+for (const event of ['uncaughtException', 'unhandledRejection']) process.on(event, async error => { console.error(error); await stopChrome(); process.exit(1); });
+
+// ---------------------------------------------------------------- CDP plumbing
+const target = await (await fetch(`http://localhost:${CDP}/json/new?about:blank`, { method: 'PUT' })).json();
+const ws = new WebSocket(target.webSocketDebuggerUrl);
+await new Promise((resolve, reject) => { ws.onopen = resolve; ws.onerror = reject; });
+let nextId = 0;
+const pending = new Map(), consoleErrors = [], traceEvents = [];
+let traceDone = null;
+ws.onmessage = event => {
+  const m = JSON.parse(event.data);
+  if (m.id && pending.has(m.id)) { pending.get(m.id)(m); pending.delete(m.id); return; }
+  if (m.method === 'Tracing.dataCollected') { traceEvents.push(...m.params.value); return; }
+  if (m.method === 'Tracing.tracingComplete') { traceDone?.(); return; }
+  if (m.method === 'Runtime.exceptionThrown') consoleErrors.push('exception: ' + (m.params.exceptionDetails.exception?.description || m.params.exceptionDetails.text).split('\n')[0]);
+  if (m.method === 'Runtime.consoleAPICalled' && m.params.type === 'error') consoleErrors.push('console.error: ' + m.params.args.map(a => a.value ?? a.description).join(' ').slice(0, 200));
+  if (m.method === 'Log.entryAdded' && m.params.entry.level === 'error' && !/favicon/.test(m.params.entry.url || '')) consoleErrors.push('log: ' + m.params.entry.text.slice(0, 200));
+};
+const send = (method, params = {}) => new Promise(resolve => { const id = ++nextId; pending.set(id, resolve); ws.send(JSON.stringify({ id, method, params })); });
+async function ev(expression) {
+  const r = await send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true });
+  if (r.result?.exceptionDetails) throw new Error(`page: ${r.result.exceptionDetails.exception?.description ?? r.result.exceptionDetails.text}`);
+  return r.result?.result?.value;
+}
+const key = (type, code = 'Space') => send('Input.dispatchKeyEvent', { type, code, key: code === 'Space' ? ' ' : code, windowsVirtualKeyCode: code === 'Space' ? 32 : 0 });
+const label = name => ev(`window.__hh.label=${JSON.stringify(name)}`);
+const mode = () => ev(`window.__eventHorizonDev?.mode?.()`);
+
+await send('Page.enable'); await send('Runtime.enable'); await send('Log.enable');
+await send('Emulation.setDeviceMetricsOverride', { width: WIDTH, height: HEIGHT, deviceScaleFactor: DPR, mobile: PHONE });
+if (PHONE) await send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
+if (THROTTLE > 1) await send('Emulation.setCPUThrottlingRate', { rate: THROTTLE });
+await send('Page.addScriptToEvaluateOnNewDocument', { source: INSTRUMENT });
+if (PROFILE) { await send('Profiler.enable'); await send('Profiler.setSamplingInterval', { interval: 500 }); }
+if (TRACE) await send('Tracing.start', { transferMode: 'ReportEvents', traceConfig: { recordMode: 'recordContinuously',
+  includedCategories: ['gpu', 'gpu.angle', 'disabled-by-default-gpu.angle', 'gpu.capture', 'viz', 'toplevel', 'v8', 'blink', 'cc', 'disabled-by-default-devtools.timeline', 'devtools.timeline'] } });
+await send('Page.navigate', { url: `http://localhost:${VITE}/activities/event-horizon/index.html?eh=seed:${SEED};ship:${SEED & 3}` });
+if (PROFILE) await send('Profiler.start');
+const syncMarks = [];
+async function syncMark() { if (PROFILE) syncMarks.push((await ev(`window.__hh.sync(12)`))[0]); }
+
+const until = async (fn, ms, step = 100) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (await fn()) return true; await sleep(step); } return false; };
+await until(() => ev(`!!(window.__eventHorizonDev?.labs && window.__eventHorizonDev.gpu())`), 30000);
+await syncMark();
+const gpuName = await ev(`(()=>{const c=window.__eventHorizonDev.gpu().caps;return c.gpu+(c.software?' (software)':'')+(c.hdr?' hdr':'')})()`);
+if (QUALITY) await ev(`(()=>{const s=document.getElementById('quality');s.value=${JSON.stringify(QUALITY)};s.dispatchEvent(new Event('change'));})()`);
+if (FPS) await ev(`(()=>{const s=document.getElementById('fps-target');s.value=${JSON.stringify(FPS)};s.dispatchEvent(new Event('change'));})()`);
+
+// Lobby: let the warm-up and the lobby bakes finish; done = 60 consecutive frames under 50 ms.
+await label('lobby');
+const lobbyStart = Date.now();
+await until(() => ev(`(()=>{const f=window.__hh.frames;if(f.length<60)return false;return f.slice(-60).every(r=>r[1]<50);})()`), 25000, 250);
+const lobbyMs = Date.now() - lobbyStart;
+await sleep(1000);
+
+// The pilot: the dev autopilot per tick; 'dive' lets go so the ship falls in.
+await ev(`(()=>{const d=window.__eventHorizonDev;window.__hh.pilot='auto';
+  d.hooks.pilot=s=>window.__hh.pilot==='auto'?d.labs.autopilot(s):{boost:false,dash:false};
+  d.hooks.tick=s=>{for(const e of s.events){const t=e.type;if(t==='near'||t==='graze'||t==='shard'||t==='combo')continue;window.__hh.events.push(e.kind?t+':'+e.kind:t);}};})()`);
+
+const flights = [];
+let selfPauses = 0;
+async function resumeIfPaused(tag) {
+  if (await mode() !== 'paused') return false;
+  selfPauses++;
+  const t = await ev(`window.__eventHorizonDev.run().time`);
+  console.log(`  !! self-inflicted pause during ${tag} at flight time ${t.toFixed(2)} s; resuming`);
+  await ev(`document.getElementById('launch').click()`);
+  return true;
+}
+async function flight(name, untilTime, { fresh = true } = {}) {
+  await label(`${name}:ready`);
+  if (fresh) {
+    if (flights.length === 0) await ev(`window.__eventHorizonDev.fly()`);
+    else await ev(`document.getElementById('launch').click()`); // "Fly again" on the results screen
+    await until(async () => (await mode()) === 'ready', 15000, 50);
+  }
+  await sleep(1500); // the ready screen as a player sees it
+  await ev(`window.__hh.pilot='auto'`);
+  await label(`${name}:flight`);
+  await key('keyDown'); await sleep(60); await key('keyUp');
+  const t0 = Date.now();
+  let last = 0;
+  while (true) {
+    await sleep(250);
+    await resumeIfPaused(name);
+    const s = await ev(`(()=>{const r=window.__eventHorizonDev.run();return {t:r.time,alive:r.alive,m:window.__eventHorizonDev.mode()}})()`);
+    if (!s.alive || s.m === 'dead' || s.t >= untilTime) break;
+    if (s.t - last >= 30) { last = s.t; console.log(`  ${name}: t=${s.t.toFixed(0)} s`); }
+    if (Date.now() - t0 > (untilTime + 120) * 1000) { console.log('  flight timed out'); break; }
+  }
+  return ev(`window.__eventHorizonDev.run().time`);
+}
+async function crash(name) {
+  await label(`${name}:death`);
+  await ev(`window.__hh.pilot='dive'`);
+  await until(async () => { await resumeIfPaused(name); return (await mode()) === 'dead'; }, 30000, 100);
+  await label(`${name}:results`);
+  await until(() => ev(`!document.getElementById('results').hidden`), 10000, 100);
+  await sleep(2500);
+}
+async function tierChanges(name) {
+  for (const q of ['low', 'ultra', 'medium', 'auto']) {
+    await label(`${name}:tier-${q}`);
+    await ev(`(()=>{const s=document.getElementById('quality');s.value='${q}';s.dispatchEvent(new Event('change'));})()`);
+    await sleep(2500); await resumeIfPaused(name);
+  }
+}
+async function snapshot() {
+  await send('HeapProfiler.collectGarbage'); await sleep(300); await send('HeapProfiler.collectGarbage');
+  const heap = (await send('Runtime.getHeapUsage')).result;
+  const gl = await ev(`({...window.__hh.live})`);
+  const stats = await ev(`(()=>{const s=window.__eventHorizonDev.state().stats||{};return {textures:s.textures,textureBytes:s.textureBytes,targetBytes:s.targetBytes,objects:s.objects,particles:s.particles,stageChildren:s.stageChildren}})()`);
+  return { heapMB: +(heap.usedSize / 1048576).toFixed(2), gl, stats };
+}
+
+const started = Date.now();
+if (TOUR === 'soak') {
+  for (let i = 1; i <= FLIGHTS; i++) {
+    const t = await flight(`f${i}`, UNTIL);
+    await crash(`f${i}`);
+    const snap = await snapshot();
+    flights.push({ flight: i, time: +t.toFixed(1), ...snap });
+    console.log(`  flight ${i}: ${t.toFixed(1)} s, heap ${snap.heapMB} MB, gl ${JSON.stringify(snap.gl)}, textures ${snap.stats.textures} (${(snap.stats.textureBytes / 1048576).toFixed(1)} MB)`);
+  }
+} else {
+  const t1 = await flight('f1', UNTIL);
+  flights.push({ flight: 1, time: +t1.toFixed(1) });
+  if (TOUR !== 'repro') {
+    await tierChanges('f1');
+    await crash('f1');
+    const t2 = await flight('f2', 20);
+    flights.push({ flight: 2, time: +t2.toFixed(1) });
+    await crash('f2');
+  }
+}
+await syncMark();
+await label('end');
+if (TRACE) { const done = new Promise(r => { traceDone = r; }); await send('Tracing.end'); await done; writeFileSync(TRACE, JSON.stringify({ traceEvents })); console.log(`trace: ${traceEvents.length} events -> ${TRACE}`); }
+
+// ---------------------------------------------------------------- collect and report
+const rows = (await ev(`window.__hh.frames`)).map(r => Object.fromEntries(COLS.map((c, i) => [c, r[i]])));
+const loaf = await ev(`window.__hh.loaf`);
+const live = await ev(`({...window.__hh.live})`);
+let profile = null;
+if (PROFILE) profile = (await send('Profiler.stop')).result.profile;
+const { buildReport } = await import('./eh13-hitch-report.mjs');
+const report = buildReport({ rows, loaf, profile, syncMarks, flights, selfPauses, consoleErrors, live,
+  meta: { cdp: CDP, gpu: gpuName, dpr: DPR, width: WIDTH, height: HEIGHT, throttle: THROTTLE, tour: TOUR, seed: SEED, lobbyMs, minutes: +((Date.now() - started) / 60000).toFixed(1) } });
+console.log(report.text);
+if (JSON_OUT) writeFileSync(JSON_OUT, JSON.stringify({ meta: report.meta, summary: report.summary, flights, rows, loaf, consoleErrors }, null, 0));
+await send('Emulation.setCPUThrottlingRate', { rate: 1 });
+await fetch(`http://localhost:${CDP}/json/close/${target.id}`);
+ws.close();
+await stopChrome();
+process.exit(0);
