@@ -130,7 +130,9 @@ export const RAZOR_GAP = .06, CLOSE_GAP = .105;
 const TUBE = .045;                 // free half-width kept around the guaranteed corridor
 const BAND_MIN = .525, BAND_MAX = 1.04, KNOT_HI = 1.02, LANE_STEP = .02;
 const REACH_MARGIN = .75, REACT = .45; // corridor moves at 75% of top radial speed after a reaction delay
-const MIN_KNOT_GAP = .5, MAX_WAVE_DELAY = .6, PLAN_LEAD = 6;
+const HEAT_MARGIN = .02;          // corridor floor above the heat edge
+const KEEP = REACT + .15, EXTEND_STEPS = [.5, .8, 1.2, 1.6, 2.1];
+const MIN_KNOT_GAP = .5, MAX_WAVE_DELAY = .6, PLAN_LEAD = 7;
 const MAX_OBJECTS = 128, MAX_EVENTS = 48, MAX_KNOTS = 16, MAX_RESERVE = 16, NEVER = 1e9, SCORE_CAP = 1e9;
 const SPRINT_TICKS = 10800, SPRINT_BONUS = 6000, DEPTH_RATE = 1.6, BOSS_BONUS = 2500;
 // v13 pays out more scoring events than v12 (earlier hazards, more shards and close calls).
@@ -138,7 +140,7 @@ const SPRINT_TICKS = 10800, SPRINT_BONUS = 6000, DEPTH_RATE = 1.6, BOSS_BONUS = 
 // share the all-time board fairly. Calibrated with dev/eh13-balance.mjs.
 const SCORE_SCALE = .8;
 const INVERSION = 45, RUSH_INVERSION = 20, RUSH_RETURN = 30;
-const GATE_SPREAD = .17, GATE_SIZE = .05, GATE_LEAD = 2.2, GATE_TRAIL = 2;
+const GATE_SPREAD = .17, GATE_SIZE = .05, GATE_LEAD = 1.8, GATE_TRAIL = 2;
 const PU_SPREAD = .07, PU_SIZE = .035, MAGNET_POWERUP = .06;
 const SHIELD_GUARD = .6, CRYSTAL_POINTS = 220, CRYSTAL_ENERGY = 25;
 const PULSAR_BASE = .40, PULSAR_RATE = .07, PULSAR_SWEEP = 6.5, BEAM_HALF = .046;
@@ -147,7 +149,7 @@ const FLARE_SPEED = TAU / 4.4, FLARE_HALF = .14;
 const WELL_SIZE = .05, WELL_PULL = .1, WELL_BEND = .1, WELL_CLEAR = .17;
 const RIFT_SPREAD = .12, PORTAL_SIZE = .04;
 const COMET_ANGLE = 2.9, COMET_SPEED = 1.6, COMET_WARN = 1.2, COMET_HOT = 3.5, COMET_HEAT = 70, HOT_HALF = .05;
-const MINE_SPREAD = .1, MINE_SIZE = .035, MINE_HOME = .1, MINE_COMMIT = 1.1, MINE_LEAD = 1.6;
+const MINE_SPREAD = .1, MINE_SIZE = .035, MINE_HOME = .1, MINE_COMMIT = 1.1, MINE_LEAD = 1.4;
 const CLAW_ANGLE = 1.8, CLAW_SPEED = .97, CLAW_WARN = .9, SPEAR_SPEED = 1.15, SPEAR_WARN = 1.3;
 const TRIO_COUNT = 16;
 
@@ -388,15 +390,30 @@ function bandAt(s, t) {
   BAND.lo = a.lo + (b.lo - a.lo) * f; BAND.hi = a.hi + (b.hi - a.hi) * f;
   return true;
 }
-function knotLo(s) { return Math.max(LANE_MIN + .135, s.rules.heatEdge - .06); }
+// The corridor never asks the pilot to sit in the heat zone: a corridor parked below the
+// heat edge behind a full wall of rocks would cook a pilot who followed it.
+function knotLo(s) { return Math.max(LANE_MIN + .135, s.rules.heatEdge + HEAT_MARGIN); }
 // Radial distance the corridor may move in dt field seconds (conservative, from rest).
 function hasKind(a, kind) { for (let i = 0; i < a.length; i++) if (a[i].kind === kind) return true; return false; }
-function corridorSpeed(s) {
-  const tide = hasKind(s.specials, 'tide') || hasKind(s.pending, 'tide');
-  const r = s.rules, g = .46 * r.gravity * (tide ? 1.15 : 1);
-  return Math.max(.05, Math.min(r.vmax, (r.thrust - g * 1.1) / 1.55, g * .9 / 1.55)) * REACH_MARGIN;
+// Corridor speed over field times [t0, t1], worst case over the corridor's lanes: gravity
+// is strongest at the corridor floor, a tide phase overlapping the window adds 15%, and
+// a gravity well (or a wells phase overlapping the window) pulls the pilot up to
+// WELL_PULL toward its lane. Phases are queued PLAN_LEAD ahead, beyond any window a
+// committed knot depends on, so the speed for a window never drops after it was used.
+// REACH_MARGIN leaves room for a ballast gate taken mid-plan (+10% gravity).
+function overlaps(a, kind, t0, t1) {
+  for (let i = 0; i < a.length; i++) if (a[i].kind === kind && a[i].start < t1 && a[i].end > t0) return true;
+  return false;
 }
-function reachIn(s, dt) { return Math.max(0, corridorSpeed(s) * (dt - REACT)); }
+function corridorSpeed(s, t0, t1) {
+  const tide = overlaps(s.specials, 'tide', t0, t1) || overlaps(s.pending, 'tide', t0, t1);
+  const wells = s.wells.length > 0 || overlaps(s.specials, 'wells', t0, t1) || overlaps(s.pending, 'wells', t0, t1);
+  const r = s.rules, pull = wells ? WELL_PULL : 0, g = .46 * r.gravity * (tide ? 1.15 : 1);
+  const floorGravity = (.46 + Math.max(0, .72 - knotLo(s)) * .32) * r.gravity * (tide ? 1.15 : 1);
+  return Math.max(.05, Math.min(r.vmax, (r.thrust - floorGravity - pull) / 1.55, (g * .9 - pull) / 1.55)) * REACH_MARGIN;
+}
+// Radial distance the corridor may cover between field times t0 and t0 + dt.
+function reachIn(s, t0, dt) { return Math.max(0, corridorSpeed(s, t0, t0 + dt) * (dt - REACT)); }
 // Lowest corridor lane allowed at time t by a scheduled pulsar beam (0 when none).
 function beamFloor(s, t) {
   let floor = 0;
@@ -414,6 +431,7 @@ function reserved(s, t, lo, hi) {
   for (let i = 0, a = s.reserve; i < a.length; i++) { const r = a[i]; if (t >= r.t0 && t <= r.t1 && hi > r.lo && lo < r.hi) return true; }
   return false;
 }
+function knotOk(s, prev, T, lo, hi) { return segmentOk(s, prev, T, lo, hi) && escapeOk(s, T, lo, hi); }
 function segmentOk(s, prev, T, lo, hi) {
   const dt = T - prev.t, steps = Math.max(2, Math.ceil(dt / .08));
   for (let j = 1; j <= steps; j++) {
@@ -426,24 +444,31 @@ function segmentOk(s, prev, T, lo, hi) {
 // T, and a pulsar beam still rising beneath it, must leave time to move out of the way.
 // The corridor is linear between knots, so only the share of the next segment that
 // elapses before the window counts.
-function linearReach(s, wait) { const span = Math.max(wait, waveInterval(s)); return reachIn(s, span) * wait / span; }
-function escapeNeed(s, wait, lo, hi, flo, fhi) {
+function linearReach(s, T, wait) { const span = Math.max(wait, waveInterval(s)); return reachIn(s, T, span) * wait / span; }
+function escapeNeed(s, T, wait, lo, hi, flo, fhi) {
   if (hi <= flo || lo >= fhi) return true;
   if (wait <= 0) return false;
-  const reach = linearReach(s, wait);
-  return (flo - (hi - lo) >= knotLo(s) - .02 && reach >= hi - flo + .01) || (fhi + (hi - lo) <= KNOT_HI + .02 && reach >= fhi - lo + .01);
+  // The next segment is linear and ends inside [knotLo, KNOT_HI], which caps how far it
+  // has moved after `wait`.
+  const reach = linearReach(s, T, wait), span = Math.max(wait, waveInterval(s));
+  const down = Math.min(reach, Math.max(0, lo - knotLo(s)) * wait / span), up = Math.min(reach, Math.max(0, KNOT_HI - hi) * wait / span);
+  return down >= hi - flo + .01 || up >= fhi - lo + .01;
 }
 function escapeOk(s, T, lo, hi) {
-  for (let i = 0, a = s.reserve; i < a.length; i++) { const r = a[i]; if (r.t1 >= T && !escapeNeed(s, r.t0 - T, lo, hi, r.lo, r.hi)) return false; }
+  for (let i = 0, a = s.reserve; i < a.length; i++) { const r = a[i]; if (r.t1 >= T && !escapeNeed(s, T, r.t0 - T, lo, hi, r.lo, r.hi)) return false; }
   for (let wait = .1; wait <= 2.05; wait += .1) {
-    const span = Math.max(wait, waveInterval(s)), rise = Math.min(linearReach(s, wait), Math.max(0, KNOT_HI - hi) * wait / span);
+    const span = Math.max(wait, waveInterval(s)), rise = Math.min(linearReach(s, T, wait), Math.max(0, KNOT_HI - hi) * wait / span);
     if (lo + rise < beamFloor(s, T + wait)) return false;
   }
   return true;
 }
 // Is there still a corridor the pilot can fly from the last knot through every
-// reservation? Lanes are bits of a mask, swept forward in 0.2 s steps at corridor speed.
-function corridorExists(s) {
+// reservation? Lanes are bits of a mask, swept forward in 0.2 s steps at half the
+// corridor speed. This sweep is the proof every reservation must pass; with `record`
+// it also keeps each step's mask in SWEEP so corridorPath can trace one such route.
+const SWEEP = new Int32Array(80);
+let sweepSteps = 0, sweepShift = 1;
+function corridorExists(s, record) {
   const last = lastKnot(s), base = knotLo(s), n = Math.min(31, Math.floor((KNOT_HI - base) / LANE_STEP + 1e-9) + 1);
   let end = last.t;
   for (let i = 0; i < s.reserve.length; i++) end = Math.max(end, s.reserve[i].t1);
@@ -455,7 +480,8 @@ function corridorExists(s) {
   }
   if (cur === 0) cur = 1 << nearest;
   // Half the corridor speed, so straight segments between knots can follow the result.
-  const full = (1 << n) - 1, shift = Math.max(1, Math.floor(reachIn(s, REACT + .2) * .5 / LANE_STEP + 1e-9));
+  const full = (1 << n) - 1, shift = Math.max(1, Math.floor(corridorSpeed(s, last.t, end + .2) * .2 * .5 / LANE_STEP + 1e-9));
+  if (record) { SWEEP[0] = cur; sweepSteps = 0; sweepShift = shift; }
   for (let t = last.t + .2; t <= end + .2 + 1e-9; t += .2) {
     let spread = cur;
     for (let k = 1; k <= shift; k++) spread |= (cur << k) | (cur >>> k);
@@ -469,13 +495,42 @@ function corridorExists(s) {
     // Demand two adjacent free lanes so no hazard squeezes the corridor to a sliver.
     cur = spread & full & free & ((free >>> 1) | (free << 1));
     if (cur === 0) return false;
+    if (record && sweepSteps < SWEEP.length - 1) SWEEP[++sweepSteps] = cur;
+  }
+  return true;
+}
+// Extends the corridor along a route the existence sweep proves, one knot per 0.2 s step,
+// when no straight segment fits (a reservation squeeze the sweep admitted). Traced
+// backwards from the free lane nearest the last knot.
+function corridorPath(s) {
+  const last = lastKnot(s), base = knotLo(s);
+  if (!corridorExists(s, true) || sweepSteps === 0) return false;
+  const lanes = [];
+  let pick = -1, best = 99;
+  for (let i = 0; i < 31; i++) if (SWEEP[sweepSteps] & (1 << i)) { const d = Math.abs(base + i * LANE_STEP - last.c); if (d < best) { best = d; pick = i; } }
+  for (let k = sweepSteps; k >= 1; k--) {
+    lanes[k] = pick;
+    let next = -1, gap = 99;
+    for (let i = Math.max(0, pick - sweepShift); i <= Math.min(30, pick + sweepShift); i++) if (SWEEP[k - 1] & (1 << i) && Math.abs(i - pick) < gap) { gap = Math.abs(i - pick); next = i; }
+    if (next < 0) return false;
+    pick = next;
+  }
+  let t = last.t;
+  for (let k = 1; k <= sweepSteps && s.knots.length < MAX_KNOTS - 2; k++) {
+    t += .2;
+    const lane = base + lanes[k] * LANE_STEP;
+    pushKnot(s, t, lane, lane);
+    if (t >= s.clock + KEEP + .4) break;
   }
   return true;
 }
 // Picks the knot centre nearest `want` whose band [c-spread, c+spread] is reachable from
 // every lane of the previous knot and clear of every constraint on the way. NaN if none.
+// Reach is measured from the later of the previous knot and now: a corridor never asks
+// the pilot to have started moving before the knot existed.
+function since(s, prev) { return Math.max(prev.t, s.clock); }
 function chooseLane(s, T, want, spread) {
-  const prev = lastKnot(s), reach = reachIn(s, T - prev.t);
+  const prev = lastKnot(s), from = since(s, prev), reach = reachIn(s, from, T - from);
   const lo = Math.max(knotLo(s), BAND_MIN + spread, prev.hi - reach + spread);
   const hi = Math.min(KNOT_HI, BAND_MAX - spread, prev.lo + reach - spread);
   if (lo > hi + 1e-9) return NaN;
@@ -500,10 +555,10 @@ function chooseVia(s, T, want, spread) {
   const prev = lastKnot(s);
   if (T - prev.t < 1.2) return NaN;
   for (const share of VIA_SHARES) {
-    const tm = prev.t + (T - prev.t) * share, reach = reachIn(s, tm - prev.t);
+    const tm = prev.t + (T - prev.t) * share, reach = reachIn(s, since(s, prev), tm - since(s, prev));
     const lo = Math.max(knotLo(s), prev.hi - reach), hi = Math.min(KNOT_HI, prev.lo + reach);
     for (let lane = lo; lane <= hi + 1e-9; lane += LANE_STEP) {
-      if (!segmentOk(s, prev, tm, lane, lane)) continue;
+      if (!knotOk(s, prev, tm, lane, lane)) continue;
       s.knots.push(asDoubles({ t: tm, c: lane, lo: lane, hi: lane }, KNOT_DOUBLES));
       const c = chooseLane(s, T, want, spread);
       if (c === c) return c;
@@ -740,24 +795,31 @@ function pickFormation(s) {
 function staircase(s, p, w, A) {
   const T0 = s.clock + A / w;
   if (!p.aligned) {
-    p.base = Math.max(.66, s.rules.heatEdge - .02);
-    p.step = Math.min(.04, .6 * corridorSpeed(s) * .34 / w);
+    p.base = Math.max(.66, knotLo(s));
+    p.step = Math.min(.04, .6 * corridorSpeed(s, s.clock, p.end) * .34 / w);
     // Start the walk at the rung nearest the current corridor.
     let best = 0, bestGap = 9;
     for (let r = 0; r < 14; r++) { const gap = Math.abs(stairLane(p, r) - lastKnot(s).c); if (gap < bestGap) { bestGap = gap; best = r; } }
     p.rung = best; p.aligned = true;
   }
+  // Each slice's rung is a corridor knot and passes the same checks as any other knot
+  // (reservations, pulsar beams of the next phase); the walk pauses where one fails.
+  let placed = 0;
   for (let i = 0; i < 3; i++) {
-    const rung = p.rung++, safe = stairLane(p, rung), angle = A + i * .34, t = T0 + i * .34 / w;
-    if (t > lastKnot(s).t + .2) pushKnot(s, t, safe, safe);
-    for (const side of [-1, 1]) {
-      const type = (rung + (side > 0 ? 1 : 0)) % 4 === 0 ? 'plasma' : 'rock';
+    const rung = p.rung, safe = stairLane(p, rung), angle = A + i * .34, t = T0 + i * .34 / w, prev = lastKnot(s);
+    if (t > prev.t + .2) {
+      if (!knotOk(s, prev, t, safe, safe)) break;
+      pushKnot(s, t, safe, safe);
+    }
+    p.rung++; placed++;
+    for (let side = -1; side <= 1; side += 2) {
+      const type = (rung + (side > 0 ? 1 : 0)) % 4 === 0 ? 'plasma' : 'rock', size = type === 'plasma' ? .04 : .033, lane = safe + side * .15;
       const spin = rand(s) * 6.28, shape = Math.floor(rand(s) * 10000);
-      addObject(s, body(s, type, safe + side * .15, angle, type === 'plasma' ? .04 : .033, spin, shape, w));
+      if (spanCheck(s, t, t, lane - size - HULL, lane + size + HULL) === 1) addObject(s, body(s, type, lane, angle, size, spin, shape, w));
     }
     addObject(s, body(s, 'shard', safe, angle, .018, 0, 0, w));
   }
-  s.wave++; s.nextWave = s.clock + 1.45;
+  s.wave++; s.nextWave = s.clock + (placed ? 1.45 : .2);
 }
 function stairLane(p, rung) { const phase = rung % 14, level = phase <= 7 ? phase : 14 - phase; return p.base + (p.direction > 0 ? level : 7 - level) * p.step; }
 
@@ -780,25 +842,30 @@ function spawnWave(s) {
   else if (activePhase(s, 'mines') && s.wave % 3 === 2 && s.mines.length < 2) kind = 'mine';
   else if (activePhase(s, 'rift') && s.wave % 3 === 1 && s.portals.length <= 2) kind = 'rift';
   else if (s.clock >= s.nextPowerup && s.powerups.length === 0 && s.darkStage !== 1 && s.darkStage !== 2) kind = 'powerup';
-  const lead = kind === 'gate' ? GATE_LEAD : kind === 'mine' ? MINE_LEAD : MIN_KNOT_GAP;
-  if (T - prev.t < lead) { s.nextWave = s.clock + (lead - (T - prev.t)) + .001; return; }
+  let stretch = 0;
+  if (T - prev.t < MIN_KNOT_GAP) { s.nextWave = s.clock + (MIN_KNOT_GAP - (T - prev.t)) + .001; return; }
   const spread = kind === 'gate' ? GATE_SPREAD : kind === 'rift' ? RIFT_SPREAD : kind === 'mine' ? MINE_SPREAD : kind === 'powerup' ? PU_SPREAD : 0;
   const roll = rand(s);
   const jetSide = jetDefaultAt(s, T);
   const want = kind === 'gate' ? .78 + roll * .06 : jetSide >= 0 ? r.jetSplit + (jetSide === 0 ? .1 : -.1) : s.wave % 4 === 0 ? .65 : .59 + roll * .36;
   let c = chooseLane(s, T, want, spread);
-  if (c !== c && spread > 0) { kind = 'wave'; c = chooseLane(s, T, want, 0); }
+  // A band the corridor cannot reach yet goes out as a normal wave, and the next wave
+  // leaves more room (waiting instead would starve the corridor ahead).
+  if (c !== c && spread > 0) { if (kind === 'gate' || kind === 'mine') stretch = kind === 'gate' ? GATE_LEAD : MINE_LEAD; kind = 'wave'; c = chooseLane(s, T, want, 0); }
   if (c !== c && s.waveDelay >= MAX_WAVE_DELAY - 1e-9) c = chooseVia(s, T, want, 0);
   if (c !== c) {
     if (s.waveDelay < MAX_WAVE_DELAY - 1e-9) { s.waveDelay += .1; s.nextWave = s.clock + .1; return; }
-    // No fair corridor exists: hold the current lane and count the fault (tests assert 0).
-    kind = 'wave'; c = clamp(prev.c, knotLo(s), KNOT_HI); s.planFaults++;
+    // No proven corridor for this wave: it is skipped entirely (nothing spawns, no knot
+    // is committed; extendCorridor keeps the committed corridor ahead) and the planner
+    // tries again shortly with more room to reach.
+    s.nextWave = s.clock + .2;
+    return;
   }
   const lo = kind === 'wave' ? c : c - spread, hi = kind === 'wave' ? c : c + spread;
   s.waveDelay = 0;
   pushKnot(s, T, lo, hi);
   const wave = { T, w, A, c, avoid: 0 };
-  let gap = waveInterval(s);
+  let gap = Math.max(waveInterval(s), stretch);
   if (kind === 'gate') { spawnGates(s, wave, lo, hi); gap = Math.max(gap, GATE_TRAIL); }
   else if (kind === 'mine') { spawnMine(s, wave); gap = Math.max(gap, MINE_LEAD); }
   else {
@@ -1270,7 +1337,20 @@ function checkBounties(s) {
     emit(s, { type: 'bounty', id: b.id, target: b.target, reward: b.reward });
   }
 }
+// The committed corridor always reaches at least KEEP seconds ahead, so every new knot is
+// announced before the pilot could have needed it. When waves run late (retries, gate
+// and mine leads, skipped waves), a planner-only knot (no hazards) extends it.
+function extendCorridor(s) {
+  const last = lastKnot(s), from = since(s, last);
+  for (let i = 0; i < EXTEND_STEPS.length; i++) {
+    const T = from + EXTEND_STEPS[i], c = chooseLane(s, T, last.c, 0);
+    if (c === c) { pushKnot(s, T, c, c); return; }
+  }
+  if (corridorPath(s)) return;
+  s.planFaults++; // the corridor could not be extended: tests assert this never happens
+}
 function spawnAll(s) {
+  if (lastKnot(s).t < s.clock + KEEP) extendCorridor(s);
   if (s.clock >= s.nextWave) spawnWave(s);
   if (!s.stormStarted && s.clock >= s.plan.firstCrosser) { s.stormStarted = true; emit(s, { type: 'storm-start' }); }
   // Crossers pause during the Breachstorm, which brings its own claws and spears.
