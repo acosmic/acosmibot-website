@@ -111,6 +111,20 @@ export async function createFlightRenderer(canvas,{onLost=()=>{},onRestored=()=>
     atmosphere?.setOutput(pipe.output);
     pipe.invalidateBackground();
     updatePipeline({tier:effective,scale,resolution,hdr:pipe.hdr,software:caps.software});
+    warmScene(features);
+  }
+  // Compile the programs this tier can draw before they are needed. Low tier
+  // (software renderers, weak GPUs) warms only what it shows: on SwiftShader
+  // each program costs tens of milliseconds and low never draws the rest. The
+  // full set (every hidden layer, lit and entity meshes, bloom passes) is
+  // warmed once, the first time the scene runs at a richer tier.
+  function warmScene(features){
+    const full=features.post;
+    if(scene.warmed==='full'||(scene.warmed==='visible'&&!full))return;
+    const extras=full?createWarmupSet(config.camera):null;
+    scene.warmupMs=(scene.warmupMs||0)+pipe.warmUp(scene,[bg,extras?.root].filter(Boolean),{full});
+    extras?.destroy();
+    scene.warmed=full?'full':'visible';
   }
   // Called by the frame loop's quality controller.
   function setQuality(next){
@@ -145,7 +159,8 @@ export async function createFlightRenderer(canvas,{onLost=()=>{},onRestored=()=>
     for(const n of [nebulaFar,nebulaNear])n.anchor.set(.5);
     starSprites=stars.map((star,i)=>{const s=sprite(tex.star,bg);s.anchor.set(.5);s.blendMode='add';
       const bright=!reduced&&i%17===0;s.tint=palette.stars[star.layer===3?0:i%5===0?1:2];s.width=s.height=star.size*(bright?9:4.2);s.bright=bright;return s;});
-    comet=sprite(tex.spark,bg);comet.anchor.set(1,.5);comet.blendMode='add';comet.visible=false;comet.tint=palette.comet;
+    // The comet crosses the screen in 2.6 s: too fast for the cached background, so it draws live.
+    comet=sprite(tex.spark,bgLive);comet.anchor.set(1,.5);comet.blendMode='add';comet.visible=false;comet.tint=palette.comet;
     // Seasonal drifters live behind the hole, so they never cover a hazard.
     ambient=[];
     if(palette.ambient&&!reduced){const {kind,count}=palette.ambient,variants=Array.from({length:AMBIENT_VARIANTS[kind]},(_,i)=>bake(32,32,c=>drawAmbient(c,kind,i,32)).texture);
@@ -197,7 +212,6 @@ export async function createFlightRenderer(canvas,{onLost=()=>{},onRestored=()=>
     objectFx=createObjectFx({scene,world,objects:scene.objects,ui,ship,shipTurn,rocketSprite,config,theme,palette});
     applyTier();
     if(!pipe.failed&&scene.tier!=='low')pipe.probe.arm();
-    {const extras=createWarmupSet(config.camera);scene.warmupMs=pipe.warmUp(scene,[bg,extras.root]);extras.destroy();}
   }
   // Tiers with fog do not need the two full-screen nebula bakes (about 14 MB each
   // at 1280x800); tiers without it (low) show them. Baked on first need, freed when fog returns.

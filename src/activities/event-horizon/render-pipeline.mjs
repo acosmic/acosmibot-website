@@ -191,10 +191,13 @@ export function createRenderPipeline(app, caps, { onBlack = () => {} } = {}) {
 
   // Redraw the background cache when it is due. `live` forces it (a comet
   // crossing, a tide ripple in the lens: fast motion that must not step).
+  let framesSinceBackground = 0;
   function refreshBackground(bg, t, features, live = false) {
-    if (!backgroundDirty && !live && t - backgroundAt < 1 / features.bgHz && t >= backgroundAt) return false;
+    framesSinceBackground++;
+    const due = (t - backgroundAt >= 1 / features.bgHz || t < backgroundAt) && framesSinceBackground >= (features.bgEvery ?? 1);
+    if (!backgroundDirty && !live && !due) return false;
     renderer.render({ container: bg, target: background, clear: true });
-    backgroundAt = t; backgroundDirty = false;
+    backgroundAt = t; backgroundDirty = false; framesSinceBackground = 0;
     return true;
   }
 
@@ -213,9 +216,10 @@ export function createRenderPipeline(app, caps, { onBlack = () => {} } = {}) {
   // present pass, the bloom passes and `extras`: other trees to draw once, such
   // as the background with its lens filter and pixi-warmup.mjs's throwaway set.
   // Returns the time taken in milliseconds.
-  function warmUp(root, extras = []) {
+  // With full = false only visible nodes are drawn and the bloom passes are skipped.
+  function warmUp(root, extras = [], { full = true } = {}) {
     const revealed = [];
-    (function reveal(node) {
+    if (full) (function reveal(node) {
       if (!node.visible) { node.visible = true; revealed.push(node); }
       for (const child of node.children) reveal(child);
     })(root);
@@ -226,7 +230,7 @@ export function createRenderPipeline(app, caps, { onBlack = () => {} } = {}) {
       renderer.render({ container: root, target, clear: true });
       for (const tree of extras) renderer.render({ container: tree, target, clear: true });
       if (sceneTarget) renderer.render({ container: presentRoot, target, clear: true });
-      bloom.warmUp(small);
+      if (full) bloom.warmUp(small);
     } catch { /* a failed warm-up only means compiling later */ }
     for (const node of revealed) node.visible = false;
     target.destroy(true); small.destroy(true);

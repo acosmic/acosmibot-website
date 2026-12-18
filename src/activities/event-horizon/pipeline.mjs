@@ -22,6 +22,9 @@ export const TIERS = Object.freeze(['low', 'medium', 'high', 'ultra']);
 //   hdr          half-float scene target where the GPU can render to one (needs post)
 //   lens         gravitational lensing of the cached background
 //   bgHz         redraws per second of the cached background (fog, stars, nebula)
+//   bgEvery      ...and at most once per this many rendered frames, so a slow
+//                device (software rendering at 12 fps) does not redraw the
+//                whole sky every frame
 //   bloom        bloom on the black hole only; bloomScale is the resolution of
 //                its source relative to the scene, bloomLevels the blur depth
 // Black hole and atmosphere
@@ -47,7 +50,7 @@ export const TIERS = Object.freeze(['low', 'medium', 'high', 'ultra']);
 //   particles    multiplier on the particle cap (sparks, rings, debris bits)
 //   extras       headroom for richer optional effects
 const LOW = Object.freeze({
-  post: false, hdr: false, lens: false, bgHz: 20, bloom: false, bloomScale: 0, bloomLevels: 0,
+  post: false, hdr: false, lens: false, bgHz: 10, bgEvery: 4, bloom: false, bloomScale: 0, bloomLevels: 0,
   disk: false, holeDetail: 1, fogScale: 0, fogEvery: 0, stars: 0, dust: 0,
   lit: false, pointLights: false, shadows: false, hullLight: false, foreground: 0, streaks: 0, ghosts: 6,
   trailSeconds: .32, glint: false, bakesPerFrame: 0, entityShaders: false, particles: .5, extras: false,
@@ -55,17 +58,17 @@ const LOW = Object.freeze({
 export const TIER_FEATURES = Object.freeze({
   low: LOW,
   medium: Object.freeze({ ...LOW,
-    post: true, hdr: true, lens: true, bgHz: 30,
+    post: true, hdr: true, lens: true, bgHz: 30, bgEvery: 1,
     disk: true, holeDetail: 3, fogScale: 4, fogEvery: 2, stars: 700, dust: 4000,
     lit: true, pointLights: true, shadows: true, hullLight: true, streaks: 14, ghosts: 10,
     trailSeconds: .5, glint: true, bakesPerFrame: 2, entityShaders: true, particles: .75 }),
   high: Object.freeze({ ...LOW,
-    post: true, hdr: true, lens: true, bgHz: 30, bloom: true, bloomScale: .5, bloomLevels: 3,
+    post: true, hdr: true, lens: true, bgHz: 30, bgEvery: 1, bloom: true, bloomScale: .5, bloomLevels: 3,
     disk: true, holeDetail: 4, fogScale: 3, fogEvery: 1, stars: 1500, dust: 16000,
     lit: true, pointLights: true, shadows: true, hullLight: true, foreground: 3, streaks: 26, ghosts: 10,
     trailSeconds: .5, glint: true, bakesPerFrame: 3, entityShaders: true, particles: 1 }),
   ultra: Object.freeze({ ...LOW,
-    post: true, hdr: true, lens: true, bgHz: 60, bloom: true, bloomScale: .5, bloomLevels: 4,
+    post: true, hdr: true, lens: true, bgHz: 60, bgEvery: 1, bloom: true, bloomScale: .5, bloomLevels: 4,
     disk: true, holeDetail: 4, fogScale: 2, fogEvery: 1, stars: 2600, dust: 40000,
     lit: true, pointLights: true, shadows: true, hullLight: true, foreground: 5, streaks: 36, ghosts: 12,
     trailSeconds: .62, glint: true, bakesPerFrame: 4, entityShaders: true, particles: 1.5, extras: true }),

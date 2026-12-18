@@ -122,6 +122,7 @@ let discordSdk = null;
 let discordClientId=null,profileBusy=false;
 let connecting = false;
 let live=null, presence=null, presenceMode='', flightStartedAt=null;
+let launchGraceFrames=0;
 let watching=false, watchedStatus='connecting', watchedInput=0, lastWatchFrame=0, lastBroadcast=0;
 let liveFlights=[], liveStatus='connecting';
 const playback=new SnapshotPlayback();
@@ -467,7 +468,7 @@ async function start(nextMode='standard') {
 function armFlight(){
   if(mode!=='ready'||gpu?.lost)return;
   sound.unlock();
-  mode='playing';accumulator=0;last=performance.now();
+  mode='playing';accumulator=0;last=performance.now();launchGraceFrames=2;
   flightStartedAt=Math.floor(Date.now()/1000);
   message('Release to dive. Boost to climb.',4);
 }
@@ -864,7 +865,10 @@ function frame(now) {
   setText('profile-share',profileBusy?'Connecting profile…':presence?'Profile sharing enabled':'Show on Discord profile');
   const elapsed=Math.max(0,(now-last)/1000);last=now;frameMs=elapsed*1000;
   // A long scheduling stall must not silently kill the player or advance time.
-  if(elapsed>.6&&mode==='playing')pause();
+  // The first frames of a run may wait on the GPU (a software renderer still
+  // compiling); dt is clamped below, so they cannot hurt the player.
+  if(elapsed>.6&&mode==='playing'&&!launchGraceFrames)pause();
+  if(launchGraceFrames)launchGraceFrames--;
   const dt=Math.min(elapsed,.1);
   const presenceState=casualAvailable&&['playing','ready','dead'].includes(mode)?`casual-${mode}`:mode;
   if(presence&&presenceMode!==presenceState){presenceMode=presenceState;presence.update(presenceState,flightStartedAt);}
