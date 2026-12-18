@@ -71,7 +71,7 @@ export function buildReport({ rows, loaf, profile, syncMarks, flights, selfPause
   const out = [];
   const say = (...a) => out.push(a.join(' '));
   say(`== Event Horizon hitch harness: ${meta.gpu}, ${meta.width}x${meta.height} @${meta.dpr}, CPU x${meta.throttle}, tour ${meta.tour}, seed ${meta.seed}, ${meta.minutes} min`);
-  say(`   lobby settled in ${(meta.lobbyMs / 1000).toFixed(1)} s; flights ${JSON.stringify(flights.map(f => f.time))}; self-inflicted pauses ${selfPauses}; console errors ${consoleErrors.length}`);
+  say(`   lobby settled in ${(meta.lobbyMs / 1000).toFixed(1)} s; flights ${JSON.stringify(flights.map(f => f.time))}; self-inflicted pauses ${selfPauses}; console errors ${consoleErrors.length}${meta.load ? `; load average ${meta.load}` : ''}`);
   // Stages: rows grouped by harness label (the label in force when the frame ran).
   const byLabel = new Map();
   for (const r of rows) { if (!byLabel.has(r.label)) byLabel.set(r.label, []); byLabel.get(r.label).push(r); }

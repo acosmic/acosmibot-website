@@ -32,11 +32,13 @@
 //                                  repro: seed 777, the first 8 s (the reported stall).
 //                                  tiers: --until seconds, then the tier changes only;
 //                                  none: lobby only (with --eval <js>, printed).
+//                                  shot: the first flight to --until, then --shot, nothing more.
 //   --profile                      sample the CPU (500 us) and attribute long frames.
 //   --json <file>                  write every frame record and the summary.
 //   --seed <n> --until <seconds>   override the course seed and the live flight length.
 //   --warp <seconds>               fast-forward flight 1 (dev warp, in the ready screen) first.
 //   --trace <file> [--trace-min ms] Chrome trace (events of 2 ms or more by default).
+//   --trace-cats a,b,c             trace categories (default: gpu, viz, devtools.timeline).
 //   --alloc                        allocation sampling (HeapProfiler) from 10 to 70 s of flight.
 //   --uncapped (with --launch)     no vsync: frame intervals measure the frame cost.
 //   --chrome-flags "..."           extra Chrome switches (with --launch).
@@ -127,6 +129,8 @@ if (LAUNCH) {
   const { spawn } = await import('node:child_process');
   const { mkdtempSync } = await import('node:fs');
   const { tmpdir } = await import('node:os');
+  // A Chrome still listening on this port would be driven instead of the fresh one: refuse.
+  if (await fetch(`http://localhost:${CDP}/json/version`).then(() => true, () => false)) { console.error(`!! port ${CDP} is already in use by another Chrome: stop it first`); process.exit(2); }
   profileDir = mkdtempSync(`${process.env.HH_TMP || tmpdir()}/eh13-hitch-chrome-`);
   const gpuFlags = LAUNCH === 'swiftshader' ? ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] : ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'];
   chrome = spawn(process.env.CHROME || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', ['--headless=new', '--mute-audio',
@@ -195,7 +199,7 @@ if (flag('draws')) await send('Page.addScriptToEvaluateOnNewDocument', { source:
 })()` });
 if (PROFILE) { await send('Profiler.enable'); await send('Profiler.setSamplingInterval', { interval: 500 }); }
 if (TRACE) await send('Tracing.start', { transferMode: 'ReportEvents', traceConfig: { recordMode: 'recordContinuously',
-  includedCategories: TOUR === 'repro' || TOUR === 'tiers' ? ['gpu', 'gpu.angle', 'disabled-by-default-gpu.angle', 'gpu.capture', 'viz', 'toplevel', 'v8', 'blink', 'cc', 'disabled-by-default-devtools.timeline', 'devtools.timeline'] : ['gpu', 'viz', 'disabled-by-default-devtools.timeline', 'devtools.timeline'] } });
+  includedCategories: opt('trace-cats', null) ? opt('trace-cats').split(',') : TOUR === 'repro' || TOUR === 'tiers' ? ['gpu', 'gpu.angle', 'disabled-by-default-gpu.angle', 'gpu.capture', 'viz', 'toplevel', 'v8', 'blink', 'cc', 'disabled-by-default-devtools.timeline', 'devtools.timeline'] : ['gpu', 'viz', 'disabled-by-default-devtools.timeline', 'devtools.timeline'] } });
 await send('Page.navigate', { url: `http://localhost:${VITE}/activities/event-horizon/index.html?eh=seed:${SEED};ship:${SEED & 3}` });
 if (PROFILE) await send('Profiler.start');
 const syncMarks = [];
@@ -317,6 +321,10 @@ async function gpuLoad(on) {
 }
 
 const started = Date.now();
+const { loadavg } = await import('node:os');
+const loadStart = loadavg().map(x => x.toFixed(1)).join(' ');
+const loadSamples = [loadavg()[0]];
+const loadTimer = setInterval(() => loadSamples.push(loadavg()[0]), 5000);
 const drained = [];
 const EVAL = opt('eval', null);
 if (EVAL) console.log('eval:', JSON.stringify(await ev(EVAL)));
@@ -344,7 +352,7 @@ if (TOUR === 'none') {
   }
   flights.push({ flight: 1, time: +t1.toFixed(1) });
   if (TOUR === 'tiers') await tierChanges('f1');
-  else if (TOUR !== 'repro') {
+  else if (TOUR !== 'repro' && TOUR !== 'shot') {
     await tierChanges('f1');
     await crash('f1');
     const t2 = await flight('f2', 20);
@@ -383,12 +391,13 @@ if (allocState?.profile) {
 }
 if (reloads) consoleErrors.push(`page reloaded ${reloads}x during the run: results invalid`);
 const report = buildReport({ rows, loaf, profile, syncMarks, flights, selfPauses, consoleErrors, live,
-  meta: { cdp: CDP, gpu: gpuName, dpr: DPR, width: WIDTH, height: HEIGHT, throttle: THROTTLE, tour: TOUR, seed: SEED, lobbyMs, minutes: +((Date.now() - started) / 60000).toFixed(1) } });
+  meta: { load: `${loadStart} -> ${loadavg().map(x => x.toFixed(1)).join(' ')} (1-min max ${Math.max(...loadSamples).toFixed(1)}, mean ${(loadSamples.reduce((a, b) => a + b, 0) / loadSamples.length).toFixed(1)})`, cdp: CDP, gpu: gpuName, dpr: DPR, width: WIDTH, height: HEIGHT, throttle: THROTTLE, tour: TOUR, seed: SEED, lobbyMs, minutes: +((Date.now() - started) / 60000).toFixed(1) } });
 console.log(report.text);
 if (allocText) console.log(allocText);
 { const after = bigUploads.filter(u => u.label !== 'boot');
   if (after.length) { console.log(`-- uploads of 1 MB or more after boot: ${after.length}`); for (const u of after.slice(0, 40)) console.log(`   ${u.mb} MB [${u.label}] t=${u.time.toFixed?.(1)} ${u.what} ${u.stack}`); } }
 if (JSON_OUT) writeFileSync(JSON_OUT, JSON.stringify({ meta: report.meta, summary: report.summary, selfPauses, flights, rows, loaf, bigUploads, consoleErrors }, null, 0));
+clearInterval(loadTimer);
 await send('Emulation.setCPUThrottlingRate', { rate: 1 });
 await fetch(`http://localhost:${CDP}/json/close/${target.id}`);
 ws.close();
