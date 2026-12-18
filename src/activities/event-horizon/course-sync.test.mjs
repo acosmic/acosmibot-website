@@ -74,7 +74,7 @@ test('a watcher HUD works from a relayed state without seed, rng or plan', async
 });
 
 test('spectator playback blends v13 lists by id and the flare angle', () => {
-  const a = flightAt(11, 115), b = structuredClone(a);
+  const a = flightAt(11, 55), b = structuredClone(a);
   step(b, autopilot(b));
   assert.ok(b.flare && a.flare && b.flare.id === a.flare.id, 'a flare is on screen in both frames');
   const p = new SnapshotPlayback();
@@ -90,7 +90,7 @@ test('spectator playback blends v13 lists by id and the flare angle', () => {
 });
 
 test('frame interpolation covers gates and power-ups with stable ids, never writing sim state', () => {
-  const s = flightAt(5, 43);
+  const s = flightAt(5, 24);
   assert.ok(s.gates.length > 0, 'gates on screen');
   const interp = createInterpolator(FLIGHT_FIELDS), singles = createSingleBlender();
   interp.capture(s); singles.capture(s);
