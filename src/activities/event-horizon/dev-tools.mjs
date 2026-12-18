@@ -122,11 +122,18 @@ const PILOTS = ['Nova', 'Orbit Kid', 'Pulsar Pete', 'Vega', 'Halley', 'Quasar Qu
 const entry = (i, extra) => ({ playerId: `p${i}`, name: PILOTS[i % PILOTS.length], avatar: null, rank: i + 1, ...extra });
 function json(body, status = 200) { return new Response(status === 204 ? null : JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } }); }
 
+// Ships (like the API): the Wayfarer is free, the others cost SHIP_PRICE from the bank.
+// shipFail: 'load' (GET /ships fails), 'buy' (purchase fails), 'timeout' (purchase charges,
+// then the reply is lost: a retry must report already owned). shipDelay: ms per ship call.
+export const MOCK_SHIP_PRICE = 1_000_000;
+const wait = ms => ms > 0 ? new Promise(resolve => setTimeout(resolve, ms)) : null;
+
 export function createMockServer({ weekday = utcWeekday(), dailySeed = 2813285858, course = 'auto', dailyUsed = false, dayIndex = utcWeekday(),
-  configVersion = ENGINE_VERSION, configHash = ENGINE_HASH } = {}) {
+  configVersion = ENGINE_VERSION, configHash = ENGINE_HASH, balance = 2_400_000, owned = [], shipFail = null, shipDelay = 0 } = {}) {
   const config = { enabled: true, version: configVersion, engineHash: configHash, watchEnabled: false };
   const flags = dailyFlags(weekday), state = { dailyUsed, runs: new Map(), next: 1, attempts: 12, deaths: 11, best: 61234, dailyBest: null,
-    weekly: { score: 214500, days: 3 } };
+    weekly: { score: 214500, days: 3 }, bank: balance, owned: new Set([0, ...owned]), shipFail, shipDelay, purchases: 0 };
+  const hangar = () => ({ owned: [...state.owned].sort(), purchasable: [1, 2, 3], price: MOCK_SHIP_PRICE, balance: state.bank });
   // Date.now (not new Date()) so a dev clock shift can walk the mock across 00:00 UTC:
   // a later day gets its own seed and that day's weekday.
   const dayNow = () => new Date(Date.now()).toISOString().slice(0, 10), today = dayNow();
@@ -158,11 +165,31 @@ export function createMockServer({ weekday = utcWeekday(), dailySeed = 281328585
     if (path === '/perf') return json(null, 204);
     if (path === '/live-ticket') return json({ error: 'Live watching is off in the mock.', code: 'watch_disabled' }, 403);
     if (path === '/emojis') return json({ emojis: [] });
+    if (method === 'GET' && path === '/ships') {
+      await wait(state.shipDelay);
+      if (state.shipFail === 'load') return json({ error: 'The hangar is reconnecting. Try again shortly.', code: 'unavailable' }, 503);
+      return json(hangar());
+    }
+    if (method === 'POST' && path === '/ships/purchase') {
+      await wait(state.shipDelay);
+      const ship = body?.ship;
+      if (body?.version !== ENGINE_VERSION || ![1, 2, 3].includes(ship)) return json({ error: 'Request fields are invalid.', code: 'invalid_request' }, 400);
+      if (state.shipFail === 'buy') return json({ error: 'The hangar is reconnecting. Try again shortly.', code: 'unavailable' }, 503);
+      if (state.owned.has(ship)) return json({ result: 'already_owned', ship, ...hangar() });
+      if (state.bank < MOCK_SHIP_PRICE) {
+        const shortfall = MOCK_SHIP_PRICE - state.bank;
+        return json({ error: `You need ${shortfall.toLocaleString('en-US')} more Acosmicoins in your bank.`, code: 'insufficient_funds', shortfall, depositCommand: '/bank deposit', ship, ...hangar() }, 409);
+      }
+      state.bank -= MOCK_SHIP_PRICE; state.owned.add(ship); state.purchases++;
+      if (state.shipFail === 'timeout') { state.shipFail = null; return json({ error: 'Gateway timeout', code: 'unavailable' }, 504); }
+      return json({ result: 'purchased', ship, ...hangar() });
+    }
     if (method === 'POST' && path === '/runs') {
       if (body?.version !== ENGINE_VERSION) return json({ error: 'Wrong engine version.', code: 'invalid_request' }, 400);
       const isDaily = body.mode === 'daily';
       if (isDaily && 'ship' in body) return json({ error: 'Request fields are invalid.', code: 'invalid_request' }, 400);
       if (isDaily && state.dailyUsed) return json({ error: 'Daily used.', code: 'daily_used' }, 409);
+      if (!isDaily && body.ship && !state.owned.has(body.ship)) return json({ error: 'Buy this ship before flying it.', code: 'ship_locked' }, 409);
       const seed = isDaily ? dailySeed : casualSeed(body.ship ?? 0, crypto.getRandomValues(new Uint32Array(1))[0]);
       const runId = `mock-${state.next++}`;
       state.runs.set(runId, { seed, flags: isDaily ? flags : 0, daily: isDaily });
