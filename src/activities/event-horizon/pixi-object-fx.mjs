@@ -16,7 +16,7 @@ import { hazardAura } from './seasonal.mjs';
 
 const clamp = (n, a, b) => Math.max(a, Math.min(b, n));
 
-export function createObjectFx({ scene, world, objects, ui, trail, shipTurn, rocketSprite, config, theme, palette }) {
+export function createObjectFx({ scene, world, objects, ui, ship, shipTurn, rocketSprite, config, theme, palette }) {
   const { ratio, camera: g, width, height } = config;
   const quad = createUnitQuad();
   const rig = lightRig(theme, palette.disk);
@@ -28,9 +28,8 @@ export function createObjectFx({ scene, world, objects, ui, trail, shipTurn, roc
   world.addChildAt(shadowLayer, world.getChildIndex(objects));
   world.addChildAt(streakLayer, world.getChildIndex(objects));
   const trailLayer = new Container(), ghostLayer = new Container();
-  world.addChildAt(trailLayer, world.getChildIndex(trail) + 1);
-  world.addChildAt(ghostLayer, world.getChildIndex(trailLayer) + 1);
-  trail.visible = false;
+  world.addChildAt(trailLayer, world.getChildIndex(ship));
+  world.addChildAt(ghostLayer, world.getChildIndex(ship));
   const foregroundLayer = new Container();
   scene.addChildAt(foregroundLayer, scene.getChildIndex(ui));
 
@@ -57,6 +56,15 @@ export function createObjectFx({ scene, world, objects, ui, trail, shipTurn, roc
   // first few waves almost every object reuses an existing bake instead of painting and
   // deriving a normal map on the frame it spawns.
   const SHAPES = 60, MAX_BAKES = 160;
+  // Painting a bake and deriving its normal map costs a few milliseconds on the
+  // CPU, and a new wave brings many shapes at once. Each frame may make at most
+  // settings.bakesPerFrame new bakes within BAKE_BUDGET_MS; an object whose bake
+  // is not ready yet shows its sprite art for a frame or two instead.
+  const BAKE_BUDGET_MS = 4;
+  let bakesThisFrame = 0, bakeMsThisFrame = 0;
+  function bakeAllowed() {
+    return bakesThisFrame < settings.bakesPerFrame && (bakesThisFrame === 0 || bakeMsThisFrame < BAKE_BUDGET_MS);
+  }
   function litTexture(o, rr) {
     const gem = o.type === 'shard' || o.type === 'resonance';
     const radius = gem ? rr : Math.max(1, Math.floor(rr));
@@ -64,6 +72,8 @@ export function createObjectFx({ scene, world, objects, ui, trail, shipTurn, roc
     const key = `${o.type}:${shape}:${radius.toFixed(2)}`;
     let entry = bakes.get(key);
     if (!entry) {
+      if (!bakeAllowed()) return null;
+      const started = performance.now();
       const material = materialOf(o.type);
       const size = Math.ceil(radius * (gem ? 3.4 : 2.6) + 6);
       // Seasonal art picks variants by `shape` modulo 2, 3 or 4; 60 is a multiple of all
@@ -73,6 +83,7 @@ export function createObjectFx({ scene, world, objects, ui, trail, shipTurn, roc
         ctx => drawObjectArt(ctx, art, radius, true, theme, { lit: true }), { relief: material.relief });
       entry = { texture, used: frame };
       bakes.set(key, entry);
+      bakesThisFrame++; bakeMsThisFrame += performance.now() - started;
     }
     entry.used = frame;
     return entry.texture;
@@ -98,6 +109,7 @@ export function createObjectFx({ scene, world, objects, ui, trail, shipTurn, roc
       frame++; t = time;
       settings = objectFxSettings(tier, config.reduced);
       touched = new Set();
+      bakesThisFrame = 0; bakeMsThisFrame = 0;
       depth.begin();
       // Plasma flares double as point lights for the rocks around them.
       flares = [];
@@ -110,10 +122,12 @@ export function createObjectFx({ scene, world, objects, ui, trail, shipTurn, roc
       const solid = castsShadow(o.type);
       if (settings.shadows && solid) depth.shadow(x, y, rr, g, .42 * item.node.alpha);
       if (!settings.lit || !isLitType(o.type, theme)) return false;
+      const texture = litTexture(o, rr);
+      if (!texture) return false;
       const fx = litFor(item);
       touched.add(item);
       fx.mesh.visible = true;
-      fx.setTexture(litTexture(o, rr));
+      fx.setTexture(texture);
       // Gems stay upright and only sway, so the cut always reads as a gem (the sim's spin
       // is presentation-only for pickups).
       const gem = o.type === 'shard' || o.type === 'resonance';

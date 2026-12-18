@@ -16,7 +16,6 @@ import { createDust } from './pixi-dust.mjs';
 import { createFog } from './pixi-fog.mjs';
 import { createStars } from './pixi-stars.mjs';
 
-const ZERO = Object.freeze({ x: 0, y: 0 });
 
 // nebula: the renderer's nebula sprites; the fog and stars are layered right above
 // them (the renderer shows those sprites only on tiers without fog).
@@ -41,15 +40,19 @@ export function createAtmosphere({ renderer, bg, world, hole, holeGlow, nebula =
         fog: fog.visible, fogTextureBytes: fog.textureBytes, drawCalls: (dust.count ? 1 : 0) + (stars.count ? 1 : 0) + (fog.visible ? 2 : 0) };
     },
     // t: renderer time (s). holeTime: the hole's (possibly time-warped) clock.
-    update(t, { run, tier: nextTier, offset = ZERO, starDim = 0, holeDim = 0, holeTime = t } = {}) {
+    update(t, { run, tier: nextTier, starDim = 0, holeDim = 0, holeTime = t } = {}) {
       if (nextTier && nextTier !== currentTier) {
         currentTier = nextTier;
         fog.setTier(nextTier); stars.setTier(nextTier); dust.setTier(nextTier); hole?.setTier?.(nextTier);
       }
       const dt = lastTime === null ? 0 : holeTime - lastTime;
       lastTime = holeTime;
-      fog.update(t, { offset, dim: starDim * .6 });
-      stars.update(t, { offset, dim: starDim });
+      // Fog and deep stars live in the cached background, which is redrawn only a
+      // few dozen times a second; the cached view itself follows camera shake every
+      // frame (pixi-renderer.mjs), so they get no per-frame offset of their own
+      // (it would step visibly during a shake).
+      fog.update(t, { dim: starDim * .6 });
+      stars.update(t, { dim: starDim });
       dust.update(dt, { tide: tideStrength(run, reduced), dim: holeDim });
     },
     // Switch sector or season without a rebuild (uniforms only).

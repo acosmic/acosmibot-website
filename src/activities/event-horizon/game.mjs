@@ -95,7 +95,8 @@ const juice=createJuice(), sound=createAudio();
 sound.setSeason(season);
 let death=null, revealPending=false, revealAt=0, frameMs=16.7, shownScore=0, hudTier='cool', watchAlive=true;
 let finalTarget=0, finalAnim=0, bannerTimer=0;
-const particleCap=()=>reduced?240:600;
+// The tier's particle multiplier (pipeline.mjs) scales the cap; the Canvas fallback stays at high.
+const particleCap=()=>reduced?240:Math.round(600*(usePixi?pipeline.features.particles:1));
 let heatWarning = 0;
 let comboUntil = 0, comboText = '', comboTitle = 'CLOSE CALL', shownCombo = -1, comboTier = '';
 const ENGINE_VERSION='event-horizon-v12';
