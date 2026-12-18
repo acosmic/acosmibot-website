@@ -1,6 +1,11 @@
-import test from 'node:test';
+import nodeTest from 'node:test';
+import {loadEngine,SKIP_NO_API} from './test-support/api-engines.mjs';
+// Pinned to the frozen v12 rules: these run against the immutable server copy of v12
+// (acosmibot-api/api/game_engines/event_horizon_v12.mjs). v13 rules live in sim-v13-*.test.mjs.
+const v12=await loadEngine(12);
+const test=(name,...rest)=>v12?nodeTest(name,...rest):nodeTest(name,{skip:SKIP_NO_API},()=>{});
 import assert from 'node:assert/strict';
-import {createRun,step,DT} from './sim.mjs';
+const {createRun,step,DT}=v12??{};
 import {tideStrength,tideDust,debrisOpacity,TIDE_DUST_COUNT} from './tide-fx.mjs';
 function scene(){const s=createRun(42);s.time=151;s.nextWave=s.nextCrosser=s.nextSpecial=Infinity;s.specials=[{kind:'tide',start:150,end:195}];return s;}
 function tick(s){s.radius=1.02;s.velocity=0;s.phase=1;s.heat=0;step(s,{boost:true});}

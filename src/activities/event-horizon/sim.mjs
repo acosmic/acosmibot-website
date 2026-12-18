@@ -363,12 +363,13 @@ function bandAt(s, t) {
 }
 function knotLo(s) { return Math.max(LANE_MIN + .135, s.rules.heatEdge - .06); }
 // Radial distance the corridor may move in dt field seconds (conservative, from rest).
-function reachIn(s, dt) {
-  const r = s.rules, tide = tideAt(s, s.clock) || s.pending.some(p => p.kind === 'tide') || activePhase(s, 'tide');
-  const g = .46 * r.gravity * (tide ? 1.15 : 1);
-  const v = Math.max(.05, Math.min(r.vmax, (r.thrust - g * 1.1) / 1.55, g * .9 / 1.55)) * REACH_MARGIN;
-  return Math.max(0, v * (dt - REACT));
+function corridorSpeed(s) {
+  let tide = false;
+  for (let pass = 0; pass < 2; pass++) for (const p of pass ? s.pending : s.specials) if (p.kind === 'tide') tide = true;
+  const r = s.rules, g = .46 * r.gravity * (tide ? 1.15 : 1);
+  return Math.max(.05, Math.min(r.vmax, (r.thrust - g * 1.1) / 1.55, g * .9 / 1.55)) * REACH_MARGIN;
 }
+function reachIn(s, dt) { return Math.max(0, corridorSpeed(s) * (dt - REACT)); }
 // Lowest corridor lane allowed at time t by a scheduled pulsar beam (0 when none).
 function beamFloor(s, t) {
   let floor = 0;
@@ -430,8 +431,10 @@ function corridorExists(s) {
     let spread = cur;
     for (let k = 1; k <= shift; k++) spread |= (cur << k) | (cur >>> k);
     let free = 0;
-    for (let i = 0; i < n; i++) { const lane = base + i * LANE_STEP; if (!blocked(s, t, lane, lane)) free |= 1 << i; }
-    cur = spread & full & free;
+    // A lane counts as free only if it is clear at this step and the half-step before it.
+    for (let i = 0; i < n; i++) { const lane = base + i * LANE_STEP; if (!blocked(s, t, lane, lane) && !blocked(s, t - .1, lane, lane)) free |= 1 << i; }
+    // Demand two adjacent free lanes so no hazard squeezes the corridor to a sliver.
+    cur = spread & full & free & ((free >>> 1) | (free << 1));
     if (cur === 0) return false;
   }
   return true;
@@ -544,7 +547,7 @@ function partnerAt(s, at) {
 }
 function queuePhase(s, kind, start, length) {
   s.pending.push({ id: nextId(s), kind, start, end: start + length, rung: 0, direction: rand(s) < .5 ? 1 : -1,
-    beamChecked: -1, side0: rand(s) < .5 ? 0 : 1, aligned: false });
+    beamChecked: -1, side0: rand(s) < .5 ? 0 : 1, aligned: false, base: .66, step: .04 });
   s.phaseCount++;
 }
 function planSlot(s) {
@@ -694,10 +697,14 @@ function pickFormation(s) {
   return 'classic';
 }
 // v12 Debris Field ("convoy"): three offset slices per wave form diagonal walls; the
-// shard line walks .04 per rung. Each slice is its own knot.
+// shard line walks one rung per slice. Each slice is its own knot. The rung height is
+// capped by the corridor speed (heavy gravity, dense field) and the walk starts above
+// the heat zone.
 function staircase(s, p, w, A) {
   const T0 = s.clock + A / w;
   if (!p.aligned) {
+    p.base = Math.max(.66, s.rules.heatEdge - .02);
+    p.step = Math.min(.04, .6 * corridorSpeed(s) * .34 / w);
     // Start the walk at the rung nearest the current corridor.
     let best = 0, bestGap = 9;
     for (let r = 0; r < 14; r++) { const gap = Math.abs(stairLane(p, r) - lastKnot(s).c); if (gap < bestGap) { bestGap = gap; best = r; } }
@@ -715,7 +722,7 @@ function staircase(s, p, w, A) {
   }
   s.wave++; s.nextWave = s.clock + 1.45;
 }
-function stairLane(p, rung) { const phase = rung % 14, level = phase <= 7 ? phase : 14 - phase; return .66 + (p.direction > 0 ? level : 7 - level) * .04; }
+function stairLane(p, rung) { const phase = rung % 14, level = phase <= 7 ? phase : 14 - phase; return p.base + (p.direction > 0 ? level : 7 - level) * p.step; }
 
 // Default side (0 inner, 1 outer) of the jet shot nearest time t, or -1 without jets.
 function jetDefaultAt(s, t) {
@@ -1213,7 +1220,8 @@ function checkBounties(s) {
 function spawnAll(s) {
   if (s.clock >= s.nextWave) spawnWave(s);
   if (!s.stormStarted && s.clock >= s.plan.firstCrosser) { s.stormStarted = true; emit(s, { type: 'storm-start' }); }
-  if (s.stormStarted && s.clock >= s.nextCrosser && s.crossers.length < 2) spawnCrosser(s);
+  // Crossers pause during the Breachstorm, which brings its own claws and spears.
+  if (s.stormStarted && s.darkStage !== 2 && s.clock >= s.nextCrosser && s.crossers.length < 2) spawnCrosser(s);
   if (activePhase(s, 'comets') && s.clock >= s.nextComet && s.comets.length < 2) spawnComet(s);
 }
 
