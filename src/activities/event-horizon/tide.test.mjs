@@ -18,7 +18,11 @@ test('incoming asteroids curve toward center only after their warning',()=>{
 test('tide cue follows simulation pull windows and reduced effects omit animation',()=>{
  const s=scene();assert.equal(tideStrength(s),1);assert.equal(tideStrength(s,true),.65);
  for(const age of [4,5,6.99]){s.time=150+age;assert.equal(tideStrength(s),0);}
- s.time=157.5;assert.equal(tideStrength(s),1);s.specials=[];assert.equal(tideStrength(s),0);
+ s.time=157.5;assert.equal(tideStrength(s),1);
+ // The opening act's light tide pulls for 2.5 s in every 7, as the engine's tideOn does.
+ const light={clock:152,specials:[{kind:'tide',start:150,end:161,light:true}]};
+ assert.equal(tideStrength(light),1);light.clock=152.6;assert.equal(tideStrength(light),0);light.clock=153.5;assert.equal(tideStrength(light),0);
+ s.specials=[];assert.equal(tideStrength(s),0);
 });
 test('dust stays outside dark center and spirals inward with bounded opacity',()=>{
  for(let i=0;i<TIDE_DUST_COUNT;i++)for(let t=0;t<7;t+=.1){
