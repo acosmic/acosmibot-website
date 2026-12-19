@@ -115,7 +115,8 @@ test('ship stat rows are the real numbers, in a fixed order, signed against the 
   const b = shipFacts(BASE_SHIP);
   for (const ship of SHIPS) {
     const rows = shipRows(ship.id), f = shipFacts(ship.id), row = key => rows.find(r => r.key === key);
-    assert.deepEqual(rows.map(r => r.key), ['climb', 'dive', 'heat', 'limit', 'ability', 'effect', 'recharge', 'shards', 'armor']);
+    assert.deepEqual(rows.map(r => r.key), ['climb', 'dive', 'heat', 'limit', 'ability', 'effect', ...(ship.burst > 0 ? ['burst'] : []), 'recharge', 'shards', 'armor']);
+    if (ship.burst > 0) { assert.equal(row('burst').label, 'On break'); assert.equal(row('burst').value, 'Ice burst'); assert.match(row('burst').spoken, /shatters the hazards close by/); }
     assert.equal(row('armor').value, ship.armor > 0 ? `1 hit / ${Math.round(ship.armor)} s` : 'None');
     assert.equal(row('shards').value, `+${ship.shards}%`); assert.equal(row('shards').spoken, `each shard adds ${ship.shards}% charge`); assert.equal(row('shards').tone, ship.shards > 5 ? 'good' : ship.shards < 5 ? 'bad' : 'same');
     const cap = Math.round((f.heatCap - b.heatCap) * 100);
@@ -160,10 +161,10 @@ test('ship taglines and ability lines agree with the measured stats and the engi
   assert.ok(!SHIP_COPY.some(c => /resonance/i.test(c.ability)), 'never the boss mechanic\'s name');
   // The rule sentence states only what the engine does.
   assert.match(abilityRule(0), /^Passes through hazards for 1\.25 s and vents heat\.$/);
-  assert.match(abilityRule(3), new RegExp(`for ${SHIPS[3].dash} s`));
+  assert.match(abilityRule(3), new RegExp(`for ${SHIPS[3].dash.toFixed(1)} s`));
   assert.match(abilityRule(1), /lane ahead/); assert.match(abilityRule(1), /does not protect/); assert.match(abilityRule(1), /score nothing/);
   assert.equal(/vents heat/.test(abilityRule(1)), SHIPS[1].vent > 0);
-  assert.match(abilityRule(2), /absorbs one hit/); assert.equal(/vents heat/.test(abilityRule(2)), SHIPS[2].vent > 0);
+  assert.match(abilityRule(2), /absorbs one hit/); assert.equal(/Ice burst/.test(abilityRule(2)), SHIPS[2].burst > 0); assert.equal(/vents heat/.test(abilityRule(2)), SHIPS[2].vent > 0);
   for (const ship of SHIPS) {
     const b = abilityButton(ship.id);
     assert.equal(b.label, SHIP_COPY[ship.id].ability.toUpperCase()); assert.match(b.ready, / ready$/); assert.match(b.charging, / charging$/);
@@ -217,8 +218,10 @@ test('Phase Shift lasts the ship\'s dash seconds: 1.25 s on the Wayfarer', () =>
     step(s, { boost: true, dash: true });
     let ticks = 1;
     while (s.phase > 0 && ticks < 600) { step(s, { boost: s.radius < .8 }); ticks++; }
-    // The press tick plus one tick per started 1/60 s of the shift.
-    assert.equal(ticks, 1 + Math.ceil(ship.dash * 60 - 1e-9), `ship ${ship.id}`);
+    // The press tick plus one tick per started 1/60 s of the shift (a whole-second shift
+    // can run one tick more: the 1/60 steps leave a rounding residue).
+    const want = 1 + Math.ceil(ship.dash * 60 - 1e-9);
+    assert.ok(ticks === want || ticks === want + 1, `ship ${ship.id}: ${ticks} ticks`);
   }
 });
 

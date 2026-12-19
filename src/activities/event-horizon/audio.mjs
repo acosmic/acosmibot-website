@@ -210,6 +210,7 @@ export function createAudio() {
     // Ship abilities. Breaker Shot: a hard, bright zap down the lane; each hazard it
     // shatters cracks (higher with each one). Ice Shield: a glassy rising chime when it
     // rises, a brittle crack when it takes a hit, a soft falling chime when it runs out.
+    // Ice burst: a deep thump under a glassy explosion and a falling cascade of ice bells.
     shot() {
       voice({ type: 'square', freq: 1400, end: 260, duration: .16, gain: .04, filter: { type: 'lowpass', freq: 4200 } });
       voice({ type: 'sawtooth', freq: 90, end: 55, duration: .22, gain: .07, filter: { type: 'lowpass', freq: 600 } });
@@ -228,6 +229,12 @@ export function createAudio() {
       hiss({ duration: .4, gain: .11, type: 'highpass', freq: 5000 });
       voice({ type: 'triangle', freq: 1760, end: 440, duration: .3, gain: .045 });
       bell(2349.32, { gain: .03, duration: .5, when: .04 });
+    },
+    iceBurst({ hits = 0 } = {}) {
+      voice({ type: 'sine', freq: 140, end: 45, duration: .32, gain: .09 });
+      hiss({ duration: .55, gain: .12, type: 'highpass', freq: 3800, end: 9000 });
+      voice({ type: 'triangle', freq: 2637.02, end: 660, duration: .4, gain: .04, when: .02 });
+      [2793.83, 2349.32, 1975.53, 1567.98, 1318.51].slice(0, 3 + Math.min(2, hits)).forEach((freq, i) => bell(freq, { gain: .028, duration: .6, when: .05 + i * .045 }));
     },
     wardEnd() { bell(1318.51, { gain: .022, duration: .5 }); bell(987.77, { gain: .018, duration: .5, when: .08 }); },
     crystal({ combo = 1 } = {}) { const f = 1318.5 * comboPitch(Math.min(combo, 12)) / 2; bell(f, { gain: .045, duration: .5 }); bell(f * 1.5, { gain: .022, duration: .4, when: .05 }); },

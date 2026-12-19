@@ -66,6 +66,11 @@ test('the Ice Shield raises, holds with its time draining, then breaks on a hit 
   step(s, { boost: s.radius < .8 }); trackAbilities(m, snapshot(s), t += 1 / 60, point, 100);
   w = wardView(m, s, t);
   assert.equal(w.hold, false); assert.ok(w.broke >= 0); assert.equal(w.ended, -1);
+  // The break sets off the Ice burst: its reach is the engine's, and it grows at once with
+  // reduced motion.
+  assert.ok(w.burst >= 0 && w.burst < .1); assert.equal(w.reach, s.rules.burst);
+  assert.ok(w.front < 1); assert.equal(wardView(m, s, t, true).front, 1);
+  assert.equal(wardView(m, s, t + ABILITY_FX.BURST_LIFE).burst, -1);
   // Running out instead of breaking.
   const u = quiet(WARD), n = createAbilityMemo();
   let k = 0;
@@ -73,7 +78,23 @@ test('the Ice Shield raises, holds with its time draining, then breaks on a hit 
   step(u, { dash: true, boost: true }); trackAbilities(n, snapshot(u), k += 1 / 60, point, 100);
   while (u.ward > 0) { step(u, { boost: u.radius < .8 }); trackAbilities(n, snapshot(u), k += 1 / 60, point, 100); }
   w = wardView(n, u, k);
-  assert.ok(w.ended >= 0); assert.equal(w.broke, -1);
+  assert.ok(w.ended >= 0); assert.equal(w.broke, -1); assert.equal(w.burst, -1, 'a shield that runs out does not burst');
+});
+
+test('hazards the Ice burst shatters (around the ship, behind it too) show as ice shatters', () => {
+  const s = quiet(WARD), m = createAbilityMemo();
+  let t = 0;
+  trackAbilities(m, snapshot(s), t, point, 100);
+  step(s, { dash: true, boost: true }); trackAbilities(m, snapshot(s), t += 1 / 60, point, 100);
+  const R = pilotRadius(s), reach = s.rules.burst;
+  s.objects.push(rock(s, R, .01), rock(s, R + reach * .7, .03), rock(s, R - reach * .5, -.06), rock(s, R + .4, .2));
+  trackAbilities(m, snapshot(s), t += 1 / 60, point, 100);
+  step(s, { boost: s.radius < .8 }); trackAbilities(m, snapshot(s), t += 1 / 60, point, 100);
+  const shattered = s.events.filter(e => e.type === 'shatter').length;
+  assert.equal(shattered, 2);
+  for (let i = 0; i < 3; i++) { step(s, { boost: s.radius < .8 }); trackAbilities(m, snapshot(s), t += 1 / 60, point, 100); }
+  const shown = m.shatters.filter(x => shatterAge(x, t) >= 0);
+  assert.equal(shown.length, shattered); assert.ok(shown.every(x => x.ice));
 });
 
 test('tracking allocates nothing per frame once the hazards are known', () => {

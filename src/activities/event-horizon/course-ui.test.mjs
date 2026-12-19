@@ -63,7 +63,7 @@ const sample = {
   'mine-near': { id: 1, radius: .8, angle: .2 }, 'flare-warn': { id: 1, pass: 1, from: .6, to: .9, eta: 1 },
   'jet-warn': { id: 1, shot: 0, side: 0, from: .6, to: .8, eta: 1 }, comet: { id: 1, radius: .9, eta: 1.5 },
   bounty: { id: BOUNTY_ID(), target: 3, reward: 1500 }, 'boss-defeated': { round: 2, bonus: 5000 }, finish: { score: 9e4, bonus: 6000 },
-  shot: { radius: .8, reach: .35, hits: 3 }, shatter: { kind: 'rock', id: 9, radius: .8, angle: .2 }, ward: { seconds: 4 }, 'ward-break': { radius: .8 },
+  shot: { radius: .8, reach: .35, hits: 3 }, shatter: { kind: 'rock', id: 9, radius: .8, angle: .2 }, ward: { seconds: 4 }, 'ward-break': { radius: .8 }, burst: { radius: .8, reach: .12, hits: 3 },
 };
 function BOUNTY_ID() { return createRun(1234, 0).bounties[0].id; }
 
@@ -91,9 +91,17 @@ test('ability events speak the flight ship\'s ability name and never claim point
   assert.equal(eventFeedback({ type: 'shot', ...sample.shot, hits: 0 }, kestrel).toast.text, 'BREAKER SHOT');
   assert.equal(eventFeedback({ type: 'shatter', ...sample.shatter }, kestrel).sound[0], 'shatter');
   assert.equal(eventFeedback({ type: 'ward', ...sample.ward }, glacier).toast.text, 'ICE SHIELD UP · BLOCKS ONE HIT');
-  assert.equal(eventFeedback({ type: 'ward-break', ...sample['ward-break'] }, glacier).toast.text, 'ICE SHIELD BROKEN · HIT BLOCKED');
+  // The Glacier's shield bursts when it breaks: the burst's toast speaks for both.
+  assert.equal(eventFeedback({ type: 'ward-break', ...sample['ward-break'] }, glacier).toast, undefined);
+  assert.equal(eventFeedback({ type: 'ward-break', ...sample['ward-break'] }, glacier).sound[0], 'wardBreak');
+  const burst = eventFeedback({ type: 'burst', ...sample.burst }, glacier);
+  assert.equal(burst.toast.text, 'ICE BURST · 3 SHATTERED'); assert.equal(burst.sound[0], 'iceBurst');
+  assert.equal(eventFeedback({ type: 'burst', ...sample.burst, hits: 0 }, glacier).toast.text, 'ICE BURST · HIT BLOCKED');
+  // A ward without a burst (a lab ship) still says it broke.
+  const plainWard = createRun(2, 0, { anomalies: [], ship: 2 }); plainWard.rules = { ...plainWard.rules, burst: 0 };
+  assert.equal(eventFeedback({ type: 'ward-break', ...sample['ward-break'] }, plainWard).toast.text, 'ICE SHIELD BROKEN · HIT BLOCKED');
   assert.equal(eventFeedback({ type: 'ward-end' }, glacier).toast.text, 'ICE SHIELD FADED');
-  for (const type of ['shot', 'shatter', 'ward', 'ward-break', 'ward-end']) {
+  for (const type of ['shot', 'shatter', 'ward', 'ward-break', 'burst', 'ward-end']) {
     const fb = eventFeedback({ type, ...sample[type] }, type === 'shot' || type === 'shatter' ? kestrel : glacier);
     assert.doesNotMatch(fb.toast?.text ?? '', /\+|POINTS|PTS/);
   }
