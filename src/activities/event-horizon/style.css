@@ -1098,6 +1098,10 @@ h1 span{filter:none}
 .ship-stats{display:grid;gap:2px;margin-top:5px;padding-top:6px;border-top:1px solid color-mix(in srgb,var(--ship) 22%,#ffffff10)}
 .ship-stat{display:grid;grid-template-columns:8px auto minmax(0,1fr);align-items:baseline;column-gap:4px;font-size:10.5px;line-height:1.35}
 .ship-stat-mark{font-weight:800;text-align:center}
+/* The ability's name gets its own line under its label on every card, so names of any
+   length ("Breaker Shot") never wrap one card's rows out of line with the others. */
+.ship-stat[data-key=ability]{grid-template-columns:8px minmax(0,1fr);margin-top:3px}
+.ship-stat[data-key=ability] .ship-stat-value{grid-column:2;text-align:left;font-weight:700;color:color-mix(in srgb,var(--ship) 45%,#eef6ff)}
 .ship-stat-label{color:#9fb3c4;white-space:nowrap}
 .ship-stat-value{text-align:right;color:#a9bccb}
 .ship-stat:not([data-tone=same]) .ship-stat-value{font-weight:700}

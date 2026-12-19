@@ -63,6 +63,7 @@ const sample = {
   'mine-near': { id: 1, radius: .8, angle: .2 }, 'flare-warn': { id: 1, pass: 1, from: .6, to: .9, eta: 1 },
   'jet-warn': { id: 1, shot: 0, side: 0, from: .6, to: .8, eta: 1 }, comet: { id: 1, radius: .9, eta: 1.5 },
   bounty: { id: BOUNTY_ID(), target: 3, reward: 1500 }, 'boss-defeated': { round: 2, bonus: 5000 }, finish: { score: 9e4, bonus: 6000 },
+  shot: { radius: .8, reach: .35, hits: 3 }, shatter: { kind: 'rock', id: 9, radius: .8, angle: .2 }, ward: { seconds: 4 }, 'ward-break': { radius: .8 },
 };
 function BOUNTY_ID() { return createRun(1234, 0).bounties[0].id; }
 
@@ -81,6 +82,21 @@ test('every v13 engine event has feedback; toasts are short plain text', () => {
   assert.equal(eventFeedback({ type: 'gate-offer', ...sample['gate-offer'] }, run).feed.gates.map(g => g.kind).join(), 'boon,curse,boon');
   // Only the first pass of a flare gets words.
   assert.ok(eventFeedback({ type: 'flare-warn', ...sample['flare-warn'], pass: 2 }, run).toast === undefined);
+});
+
+test('ability events speak the flight ship\'s ability name and never claim points', () => {
+  const kestrel = createRun(1, 0, { anomalies: [], ship: 1 }), glacier = createRun(2, 0, { anomalies: [], ship: 2 });
+  const shot = eventFeedback({ type: 'shot', ...sample.shot }, kestrel);
+  assert.equal(shot.toast.text, 'BREAKER SHOT · 3 SHATTERED'); assert.equal(shot.sound[0], 'shot');
+  assert.equal(eventFeedback({ type: 'shot', ...sample.shot, hits: 0 }, kestrel).toast.text, 'BREAKER SHOT');
+  assert.equal(eventFeedback({ type: 'shatter', ...sample.shatter }, kestrel).sound[0], 'shatter');
+  assert.equal(eventFeedback({ type: 'ward', ...sample.ward }, glacier).toast.text, 'ICE SHIELD UP · BLOCKS ONE HIT');
+  assert.equal(eventFeedback({ type: 'ward-break', ...sample['ward-break'] }, glacier).toast.text, 'ICE SHIELD BROKEN · HIT BLOCKED');
+  assert.equal(eventFeedback({ type: 'ward-end' }, glacier).toast.text, 'ICE SHIELD FADED');
+  for (const type of ['shot', 'shatter', 'ward', 'ward-break', 'ward-end']) {
+    const fb = eventFeedback({ type, ...sample[type] }, type === 'shot' || type === 'shatter' ? kestrel : glacier);
+    assert.doesNotMatch(fb.toast?.text ?? '', /\+|POINTS|PTS/);
+  }
 });
 
 test('jet halves and flare advice follow the white hole', () => {

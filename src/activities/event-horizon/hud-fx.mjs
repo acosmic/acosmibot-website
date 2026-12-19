@@ -41,8 +41,10 @@ export function heatState(pct) {
   return pct >= HEAT_CRITICAL ? 'critical' : pct >= HEAT_HOT ? 'hot' : pct >= HEAT_WARM ? 'warm' : 'cool';
 }
 export const scoreGain = (prev, next) => next - prev >= FLARE_MIN ? next - prev : 0;
+// 'active' while the ability is working: a Phase Shift or Cloak (phase), or a raised Ice
+// Shield (ward). A Breaker Shot is instant: the button flashes as it fires (updateDash).
 export function dashState(run, ready, pulse) {
-  return run.phase > 0 ? 'active' : pulse ? 'pulse' : ready ? 'ready' : 'charging';
+  return run.phase > 0 || (run.ward ?? 0) > 0 ? 'active' : pulse ? 'pulse' : ready ? 'ready' : 'charging';
 }
 // Indexes of the cells that should roll when the score text changes from prev to
 // next: changed digits at or above ROLL_PLACE (counted from the right, ignoring
@@ -98,7 +100,8 @@ export function showToast(node, text, { seconds = 1.6, tone = '', animate = true
 
 // Toast tones for the v13 course events (game.mjs passes its own for the rest).
 const EVENT_TONES = { bounty: 'gold', finish: 'gold', 'boss-defeated': 'gold', powerup: 'gold', 'powerup-end': 'info', crystal: 'violet', portal: 'violet',
-  'shield-break': 'warn', comet: 'warn', 'jet-warn': 'warn', 'flare-warn': 'warn', 'gate-miss': 'info' };
+  'shield-break': 'warn', comet: 'warn', 'jet-warn': 'warn', 'flare-warn': 'warn', 'gate-miss': 'info',
+  shot: 'gold', ward: 'cyan', 'ward-break': 'warn', 'ward-end': 'info' };
 export function toastTone(e) {
   if (e?.type === 'gate-pass') return gateKind(e.effect) === 'curse' ? 'warn' : 'cyan';
   return EVENT_TONES[e?.type] ?? 'info';
@@ -197,8 +200,9 @@ export function createFlightHud({ root, doc = document, reduced = () => false })
       const state = heatState(pct);
       if (gauge.dataset.state !== state) { gauge.dataset.state = state; setText(heatLabel, HEAT_WORDS[state]); telemetry.dataset.heat = state; }
     }
-    // Phase Shift vents heat: a coolant wash while phased, a plume when it starts.
-    const venting = run.phase > 0;
+    // Phase Shift vents heat: a coolant wash while phased, a plume when it starts. A
+    // venting Ice Shield washes for its first second.
+    const venting = run.phase > 0 || ((run.ward ?? 0) > (run.rules?.ward ?? 0) - 1 && (run.rules?.vent ?? 0) > 0);
     if (first || venting !== prev.venting) {
       gauge.dataset.vent = String(venting);
       if (venting && !first && allowed()) play(vent, [{ opacity: 0, transform: 'translateY(4px) scaleY(.4)' }, { opacity: 1, transform: 'translateY(-6px) scaleY(1)', offset: .25 }, { opacity: 0, transform: 'translateY(-18px) scaleY(1.4)' }], { duration: 900, easing: 'ease-out' });
@@ -263,7 +267,8 @@ export function createFlightHud({ root, doc = document, reduced = () => false })
           play(dashIgnite, [{ opacity: 1, transform: 'scale(.6)' }, { opacity: 0, transform: 'scale(1.9)' }], { duration: 650, easing: 'cubic-bezier(.15,.7,.3,1)' });
           play(dash, ...POP(1.08, 380));
         }
-        if (state === 'active') {
+        // A shot fires and the charge empties at once: the same ignition as a Phase Shift.
+        if (state === 'active' || (state === 'charging' && prev.charge >= 100 && charge < 50)) {
           play(dashIgnite, [{ opacity: 1, transform: 'scale(.9)' }, { opacity: 0, transform: 'scale(2.6)' }], { duration: 520, easing: 'ease-out' });
           play(dashSweep, [{ opacity: .9, transform: 'rotate(0deg)' }, { opacity: 0, transform: 'rotate(360deg)' }], { duration: 700, easing: 'cubic-bezier(.3,.6,.3,1)' });
         }

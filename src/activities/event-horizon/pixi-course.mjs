@@ -1,7 +1,8 @@
 // The v13 course layer of the WebGL flight renderer: course-aware lanes (white-hole and
 // hot-zone layouts), the retro mirror, the sector look, and every v13 entity and field
 // effect (gates, power-ups and their effects on the ship, crystal shatter, mines, the
-// gravity well, portals, comets and hot lanes, the flare cone, the twin jets).
+// gravity well, portals, comets and hot lanes, the flare cone, the twin jets), and the
+// ship abilities: the Breaker Shot's beam and shattered hazards, the Ice Shield.
 //
 // Mounted by pixi-renderer.mjs with a few calls:
 //   createCourseLayer(...)   in resize(), after objectFx (so the lobby warm-up compiles
@@ -30,6 +31,7 @@ import {
 import { createGravityWellMesh, createPortalMesh, createHotLaneMesh, createFlareConeMesh, createJetMesh } from './pixi-entities.mjs';
 import { bakeLitTexture, createLitMesh, createUnitQuad } from './pixi-lighting.mjs';
 import { lightRig, materialFor, keyDirection, diskFalloff } from './lit-art.mjs';
+import { createAbilityMemo, trackAbilities, shotView, shatterAge, wardView, SHOT_BAND } from './ability-fx.mjs';
 
 const TAU = Math.PI * 2;
 const clamp = (n, a, b) => Math.max(a, Math.min(b, n));
@@ -38,6 +40,8 @@ const list = value => Array.isArray(value) ? value : EMPTY;
 const rgbHex = ([r, g, b]) => (Math.round(r * 255) << 16) | (Math.round(g * 255) << 8) | Math.round(b * 255);
 // Ring tint per state: boons cyan-green, curses magenta, spent gates slate.
 const SPENT = 0x5d6a7c, HOT = 0xff8a3d, DANGER = 0xff5a3c, SAFE = 0x8bd9ff, GOLD = 0xffd77a;
+// Ability colours: the Kestrel's shot (its card colour, warm) and the Glacier's ice.
+const SHOT = 0xffb35c, SHOT_CORE = 0xfff1d6, ICE = 0xbfe3ff, ICE_CORE = 0xeef9ff;
 const TIMER_COLOR = { magnet: 0x5fffd0, slow: 0x7fc4ff, double: GOLD };
 
 // Dashed arc in a Graphics path (screen angles). One stroke call per batch by the caller.
@@ -139,6 +143,18 @@ export function createCourseLayer({ scene, world, ui, overlay, objects, holeGlow
       const a = i * TAU / 12; c.beginPath(); c.moveTo(Math.cos(a) * r * .84, Math.sin(a) * r * .84); c.lineTo(Math.cos(a) * r * .97, Math.sin(a) * r * .97); c.stroke();
     }
   });
+  // The Ice Shield: a faceted ring of ice (six panes) with a clear middle.
+  const iceTexture = baked('ice-shield', R * .42, (c, s) => {
+    const r = s * .44, hex = k => { c.beginPath(); for (let i = 0; i <= 6; i++) { const a = i * TAU / 6 + Math.PI / 6; c[i ? 'lineTo' : 'moveTo'](Math.cos(a) * r * k, Math.sin(a) * r * k); } };
+    const grad = c.createRadialGradient(0, 0, r * .55, 0, 0, r);
+    grad.addColorStop(0, 'rgba(200,236,255,0)'); grad.addColorStop(.7, 'rgba(200,236,255,.18)'); grad.addColorStop(1, 'rgba(236,250,255,.7)');
+    hex(1); c.fillStyle = grad; c.fill();
+    c.lineJoin = 'round'; c.strokeStyle = 'rgba(240,252,255,.9)'; c.lineWidth = Math.max(1.2, s * .02); hex(.98); c.stroke();
+    c.strokeStyle = 'rgba(200,236,255,.45)'; c.lineWidth = Math.max(1, s * .01); hex(.8); c.stroke();
+    for (let i = 0; i < 6; i++) { // facet seams from the inner to the outer pane
+      const a = i * TAU / 6 + Math.PI / 6; c.beginPath(); c.moveTo(Math.cos(a) * r * .8, Math.sin(a) * r * .8); c.lineTo(Math.cos(a) * r * .98, Math.sin(a) * r * .98); c.stroke();
+    }
+  });
   const fieldRingTexture = baked('magnet-ring', R * .42, (c, s) => {
     const r = s * .44; c.lineWidth = Math.max(1.2, s * .02); c.strokeStyle = '#ffffff';
     for (let i = 0; i < 12; i++) { const a = i * TAU / 12; c.beginPath(); c.arc(0, 0, r, a, a + TAU / 24); c.stroke(); }
@@ -225,6 +241,8 @@ export function createCourseLayer({ scene, world, ui, overlay, objects, holeGlow
   fieldBack.addChild(overGfx); // outlines above the field meshes, still under the objects
 
   // Ship effects.
+  const ice = new Sprite(iceTexture);
+  ice.anchor.set(.5); ice.visible = false;
   const shield = new Sprite(shieldTexture), magnetRings = [new Sprite(fieldRingTexture), new Sprite(fieldRingTexture), new Sprite(fieldRingTexture)];
   const clock = new Sprite(clockTexture), aura = new Sprite(tex.glow), orbiters = [new Sprite(tex.star), new Sprite(tex.star)];
   for (const s of [shield, ...magnetRings, clock, aura, ...orbiters]) { s.anchor.set(.5); s.visible = false; }
@@ -232,7 +250,7 @@ export function createCourseLayer({ scene, world, ui, overlay, objects, holeGlow
   for (const s of magnetRings) s.tint = TIMER_COLOR.magnet;
   clock.tint = TIMER_COLOR.slow; aura.tint = GOLD; for (const s of orbiters) s.tint = 0xfff2c0;
   shipBack.addChild(aura, ...magnetRings, clock, shipGfx);
-  shipFront.addChild(shield, ...orbiters);
+  shipFront.addChild(ice, shield, ...orbiters);
   const tint = new Sprite(vignette); tint.width = width; tint.height = height; tint.tint = 0x5aa8ff; tint.visible = false;
   overlay.addChildAt(tint, 0);
 
@@ -281,7 +299,7 @@ export function createCourseLayer({ scene, world, ui, overlay, objects, holeGlow
       // fresh: the first frame of this flight on this screen (a new run, the crash replay or
       // a watcher joining mid-flight). Whatever is already spent then is not a new event.
       memo = { key, tick: run.tick, gates: new Map(), pickup: null, crystals: new Map(), shield: run.shield ?? 0,
-        portals: new Map(), timers: {}, jetShot: null, effects: [], used: new Map(), fresh: true };
+        portals: new Map(), timers: {}, jetShot: null, effects: [], used: new Map(), fresh: true, ability: createAbilityMemo(), shotSeen: -1e9 };
     } else memo.fresh = false;
     memo.tick = run.tick;
     return memo;
@@ -456,6 +474,7 @@ export function createCourseLayer({ scene, world, ui, overlay, objects, holeGlow
     drawFlare(run, t, settings);
     drawJets(run, m, t, settings);
     drawShipEffects(run, m, t, shipX, shipY, size, settings, pulse);
+    drawAbilities(run, m, t, shipX, shipY, size, settings);
     stepSparks(dt);
   }
 
@@ -467,7 +486,7 @@ export function createCourseLayer({ scene, world, ui, overlay, objects, holeGlow
     for (const p of portalFx) p.mesh.mesh.visible = p.sprite.visible = false;
     for (const c of cometFx) { c.lane.mesh.visible = false; c.head.visible = false; }
     flareFx.mesh.visible = jetFx.mesh.visible = false;
-    for (const s of [shield, ...magnetRings, clock, aura, ...orbiters]) s.visible = false;
+    for (const s of [ice, shield, ...magnetRings, clock, aura, ...orbiters]) s.visible = false;
     tint.visible = false;
   }
 
@@ -954,6 +973,63 @@ export function createCourseLayer({ scene, world, ui, overlay, objects, holeGlow
       e.sprite.position.set(e.x + (x - e.x) * ease, e.y + (y - e.y) * ease - Math.sin(k * Math.PI) * size * .4);
       e.sprite.width = e.sprite.height = size * (.55 - .25 * k); e.sprite.alpha = 1 - k * k;
       e.sprite.scale.x = (mirror ? -1 : 1) * Math.abs(e.sprite.scale.x);
+    }
+  }
+
+  // ---- Ship abilities ------------------------------------------------------------------------
+  // Breaker Shot: a beam along the pilot's orbit, exactly as wide as the lane band it clears,
+  // growing to its reach and fading; each hazard it shattered bursts where it was. Ice
+  // Shield: panes snap in around the ship, hold with a draining time arc, and burst into
+  // ice when they absorb a hit (or melt away when the time runs out).
+  const scratch = { x: 0, y: 0 }, toScreen = (radius, angle) => polarPoint(g, radius, angle, scratch);
+  function drawAbilities(run, m, t, x, y, size, settings) {
+    const a = trackAbilities(m.ability, run, t, toScreen, R), reduced = !settings.pulse;
+    const shot = shotView(a, t, reduced);
+    if (shot) {
+      const r0 = (shot.radius - SHOT_BAND) * R, r1 = (shot.radius + SHOT_BAND) * R, mid = shot.radius * R;
+      const a0 = screenAngle(-.06), a1 = screenAngle(-.06 + (shot.reach + .06) * shot.front);
+      sector(overGfx, g.cx, g.cy, r0, r1, a0, a1);
+      overGfx.fill({ color: SHOT, alpha: .2 * shot.alpha });
+      if (settings.fieldLines) openArc(overGfx, g.cx, g.cy, mid, a0, a1).stroke({ width: Math.max(6, R * .03), color: SHOT, alpha: .3 * shot.alpha });
+      openArc(overGfx, g.cx, g.cy, mid, a0, a1).stroke({ width: 2.5, color: SHOT_CORE, alpha: .95 * shot.alpha });
+      for (const rr of [r0, r1]) openArc(overGfx, g.cx, g.cy, rr, a0, a1);
+      overGfx.stroke({ width: 1, color: SHOT, alpha: .6 * shot.alpha });
+      if (m.shotSeen !== a.shot.t0) {
+        // Once per shot: a muzzle ring and a spray of sparks down the beam.
+        m.shotSeen = a.shot.t0;
+        spark('ring', x, y, { life: .3, size: size * .5, grow: size * 1.2, color: SHOT });
+        const tip = polarPoint(g, shot.radius, shot.reach, scratch);
+        spark('glow', tip.x, tip.y, { life: .35, size: size * .5, grow: 1.2, color: SHOT_CORE });
+        if (!reduced) for (let i = 0; i < 6; i++) {
+          const p = polarPoint(g, shot.radius + (Math.random() - .5) * SHOT_BAND, shot.reach * (i + Math.random()) / 6, scratch);
+          spark('streak', p.x, p.y, { vx: (Math.random() - .5) * R * .3, vy: (Math.random() - .5) * R * .3, life: .3, size: 4, color: SHOT_CORE });
+        }
+      }
+    }
+    // Shattered hazards: started once (sparks are pooled), then they run on their own.
+    for (const s of a.shatters) {
+      if (s.spawned === s.t0 || shatterAge(s, t) < 0) continue;
+      s.spawned = s.t0;
+      const rr = Math.max(4, s.size);
+      spark('ring', s.x, s.y, { life: .4, size: rr * 2, grow: R * .1, color: s.kind === 'mine' ? DANGER : SHOT });
+      spark('glow', s.x, s.y, { life: .25, size: rr * 3, grow: 1.4, color: SHOT_CORE });
+      burst(s.x, s.y, s.kind === 'comet' ? 0xffd2a0 : 0xd8c2a8, reduced ? 3 : 7, R * .7, rr * .9, { texture: fragmentTextures, blend: 'normal' });
+    }
+    // Ice Shield.
+    const w = wardView(a, run, t);
+    ice.visible = w.hold || w.ended >= 0;
+    if (ice.visible) {
+      const grow = w.raise >= 0 ? 1.7 - .7 * (1 - (1 - w.raise) * (1 - w.raise)) : w.ended >= 0 ? 1 + .25 * w.ended : 1;
+      ice.position.set(x, y); ice.width = ice.height = size * 1.5 * grow;
+      ice.rotation = settings.pulse ? t * .2 : 0;
+      ice.alpha = w.raise >= 0 ? .3 + .65 * w.raise : w.ended >= 0 ? .8 * (1 - w.ended) : .85 + (settings.pulse ? .08 * Math.sin(t * 5) : 0);
+    }
+    if (w.hold) openArc(shipGfx, x, y, size * .9, -Math.PI / 2, -Math.PI / 2 + TAU * w.left).stroke({ width: 2.5, color: ICE, alpha: .9 });
+    if (w.broke >= 0 && m.iceBroke !== a.wardBreak) {
+      m.iceBroke = a.wardBreak;
+      spark('ring', x, y, { life: .5, size: size * 1.2, grow: R * .18, color: ICE_CORE });
+      spark('glow', x, y, { life: .3, size: size * 2, grow: 1.2, color: ICE });
+      burst(x, y, ICE, reduced ? 4 : 10, R * .9, size * .18, { texture: fragmentTextures, blend: 'normal' });
     }
   }
 

@@ -207,6 +207,29 @@ export function createAudio() {
       voice({ type: 'sine', freq: 1200, end: 300, duration: .3, gain: .045 });
       bell(1567.98, { gain: .03, duration: .4, when: .03 });
     },
+    // Ship abilities. Breaker Shot: a hard, bright zap down the lane; each hazard it
+    // shatters cracks (higher with each one). Ice Shield: a glassy rising chime when it
+    // rises, a brittle crack when it takes a hit, a soft falling chime when it runs out.
+    shot() {
+      voice({ type: 'square', freq: 1400, end: 260, duration: .16, gain: .04, filter: { type: 'lowpass', freq: 4200 } });
+      voice({ type: 'sawtooth', freq: 90, end: 55, duration: .22, gain: .07, filter: { type: 'lowpass', freq: 600 } });
+      hiss({ duration: .22, gain: .08, freq: 5200, end: 1200, q: 1.6 });
+    },
+    shatter({ index = 0 } = {}) {
+      const f = 520 * 2 ** (Math.min(index, 6) * 2 / 12);
+      hiss({ duration: .18, gain: .07, type: 'highpass', freq: 3200, when: .03 + index * .04 });
+      voice({ type: 'triangle', freq: f, end: f * .5, duration: .14, gain: .035, when: .03 + index * .04 });
+    },
+    wardUp() {
+      [987.77, 1318.51, 1975.53].forEach((freq, i) => bell(freq, { gain: .03, duration: .7, when: i * .05 }));
+      hiss({ duration: .4, gain: .04, freq: 2000, end: 7000, q: 2 });
+    },
+    wardBreak() {
+      hiss({ duration: .4, gain: .11, type: 'highpass', freq: 5000 });
+      voice({ type: 'triangle', freq: 1760, end: 440, duration: .3, gain: .045 });
+      bell(2349.32, { gain: .03, duration: .5, when: .04 });
+    },
+    wardEnd() { bell(1318.51, { gain: .022, duration: .5 }); bell(987.77, { gain: .018, duration: .5, when: .08 }); },
     crystal({ combo = 1 } = {}) { const f = 1318.5 * comboPitch(Math.min(combo, 12)) / 2; bell(f, { gain: .045, duration: .5 }); bell(f * 1.5, { gain: .022, duration: .4, when: .05 }); },
     portal() {
       voice({ type: 'sine', freq: 200, end: 1200, duration: .25, gain: .05 });

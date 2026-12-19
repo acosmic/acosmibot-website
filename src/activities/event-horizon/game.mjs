@@ -35,7 +35,7 @@ import { pipeline, updatePipeline } from './pipeline.mjs';
 // v13 course presentation (new modules; game.mjs only calls into them).
 import { ENGINE_VERSION, LOBBY_SEED, casualSeed, runArgs, runRequest, engineMismatch } from './flight-setup.mjs';
 import { FLIGHT_FIELDS, createSingleBlender } from './flight-fields.mjs';
-import { controlCopy, phaseCueLine } from './course-copy.mjs';
+import { controlCopy, phaseCueLine, abilityName, abilityRule, abilityButton } from './course-copy.mjs';
 import { eventFeedback, createFlightLog, logEvent, COLORS } from './course-events.mjs';
 import { createCourseHud } from './course-hud.mjs';
 import { createFlightHud, showToast, toastTone } from './hud-fx.mjs';
@@ -136,12 +136,12 @@ const COMBO_MILESTONES=[10,25,50,100];
 let ticket=null, replay=[], runGeneration=0, pendingSubmission=null;
 // v13 course presentation state. The flight log feeds the results screen (live events only).
 let devLab=null; // dev-tools.mjs hooks (DEV builds only; stays null in production)
-let flightLog=createFlightLog(), controlsKey='', controls=controlCopy(null), cardTimer=0, watchedCourse=false;
+let flightLog=createFlightLog(), controlsKey='', controls=controlCopy(null), cardTimer=0, watchedCourse=false, abilityShip=-1;
 const courseHud=createCourseHud({root:$('course-hud'),feed:$('course-feed'),reduced:()=>reduced});
 const flightHud=createFlightHud({root:$('game'),reduced:()=>reduced});
 // Ships other than the Wayfarer are bought from the bank on their cards (ship-shop.mjs);
 // the server also refuses a ranked ticket for a ship the pilot does not own.
-const shipPicker=createShipPicker({root:$('ship-picker'),storage:(()=>{try{return localStorage;}catch{return null;}})(),onChange:()=>sound.play('click'),
+const shipPicker=createShipPicker({root:$('ship-picker'),storage:(()=>{try{return localStorage;}catch{return null;}})(),onChange:ship=>{sound.play('click');syncAbilityCopy(ship);},
   shop:{load:()=>api('/ships'),buy:ship=>api('/ships/purchase',{ship,version:ENGINE_VERSION})}});
 let particles = [], stars = [], backdrop;
 const keys = new Set(), pointers = new Set();
@@ -232,7 +232,7 @@ function liveMessage(message){
     playback.push(state,watchedStatus,watchedInput,lastWatchFrame);
     run=playback.sample(lastWatchFrame).state;watchedCourse=true;
     $('watch-status').textContent=watchedStatus==='paused'?'Pilot paused':watchedStatus==='ready'?'Pilot preparing':watchedStatus==='dead'?`Flight ended · checking score…${live?.pilotId?' · following next run…':''}`:'Live · score awaiting verification';
-    $('watch-charge').textContent=`Phase Shift ${Math.floor(run.energy)}%`;syncHUD();return;
+    $('watch-charge').textContent=`${abilityName(run.course?.ship)} ${Math.floor(run.energy)}%`;syncHUD();return;
   }
   if(message.type==='status'&&watching){watchedStatus=message.status;$('watch-status').textContent='Pilot reconnecting…';return;}
   if(message.type==='verified'&&watching){
@@ -282,11 +282,19 @@ function updateDailyButton(){
   setProp('launch','hidden',show);
   // Ships are for standard flights; the Daily flies the ship of the day.
   shipPicker.setVisible(mode==='intro'&&!killcam&&!watching&&!show);
+  syncAbilityCopy(show&&Number.isInteger(forecast.current?.ship)?forecast.current.ship:shipPicker.ship);
   if(!show)return;
   setText('daily-title','Daily Challenge');
   setText('daily-note',`Same course for everyone in this server today · One attempt · ${dailyReset()}`);
   setText('daily-prize',dailyPrizeHeadline());setProp('daily-prize','hidden',false);
   renderDailyForecast();
+}
+// The lobby's ability line names the ability of the ship about to fly: the picked ship,
+// or on the Daily the ship of the day.
+function syncAbilityCopy(ship){
+  ship=ship|0;if(ship===abilityShip)return;abilityShip=ship;
+  const name=abilityName(ship);
+  setText('ability-key',`Shift for ${name}.`);setText('ability-rule',abilityRule(ship));setText('ability-tap',name);
 }
 // Today's forecast under the Daily button; the server may send no course (null).
 let shownForecast;
@@ -447,7 +455,8 @@ function syncHUD() {
   if(flightHud.update(run,{score:shownScore,best,watching,dashReady,pulseReady,season})==='record'&&mode==='playing'){message('NEW PERSONAL BEST',2.2,'gold');sound.play('best');}
   const mobileDash=mobileControls.matches;
   setProp('dash','disabled',!dashReady);
-  setAttr('dash','aria-label',pulseReady?'Resonance Pulse ready':dashReady?'Phase Shift ready':'Phase Shift charging');
+  const button=abilityButton(run.course?.ship);setText('dash-label',button.label);
+  setAttr('dash','aria-label',pulseReady?'Resonance Pulse ready':dashReady?button.ready:button.charging);
   setText('charge',pulseReady?'PULSE · SHIFT':mobileDash?(dashReady?'READY':`${Math.floor(run.energy)}%`):(dashReady?'READY · SHIFT':`${Math.floor(run.energy)}% · COLLECT SHARDS`));
   $('boost').classList.toggle('active',boosting());
   $('boost').classList.toggle('heat-warning',heatPct>=65);
@@ -477,11 +486,11 @@ function presentCourseEvent(e,live){
 }
 // Control words follow the white hole and any inversion (anomaly or Darkn1de).
 function syncControls(){
-  const key=`${!!run.rules?.whitehole}|${run.rules?isInverted(run):false}`;
+  const key=`${!!run.rules?.whitehole}|${run.rules?isInverted(run):false}|${run.course?.ship}`;
   if(key===controlsKey)return;
   controlsKey=key;controls=controlCopy(run);
   const boost=$('boost');boost.querySelector('strong').textContent=controls.holdTitle;boost.querySelector('small').textContent=controls.holdHint;
-  $('flight-tip').replaceChildren(controls.tip,document.createElement('br'),'SHIFT · PHASE SHIFT \u00a0 ESC · PAUSE');
+  $('flight-tip').replaceChildren(controls.tip,document.createElement('br'),`${controls.abilityTip} \u00a0 ESC · PAUSE`);
   setText('zone',controls.zone);
   if(!watching)canvas.setAttribute('aria-label',controls.canvasLabel);
 }
@@ -1026,7 +1035,7 @@ function frame(now) {
   if(presence&&presenceMode!==presenceState){presenceMode=presenceState;presence.update(presenceState,flightStartedAt);}
   if(watching){
     const view=playback.sample(now);
-    if(view){run=view.state;watchedInput=view.input;syncHUD();setText('watch-charge',resonanceReady(run)?'Resonance Pulse ready':`Phase Shift ${Math.floor(run.energy)}%`);}
+    if(view){run=view.state;watchedInput=view.input;syncHUD();setText('watch-charge',resonanceReady(run)?'Resonance Pulse ready':`${abilityName(run.course?.ship)} ${Math.floor(run.energy)}%`);}
     if(watchAlive&&!run.alive&&!completed(run)){const p=point(pilotRadius(run));burst(p.x,p.y,seasonTheme(season).fx.death,40,{speed:220,ring:150,smoke:5,bits:8});shockwave(juice,p.x,p.y,1,visualTime);addTrauma(juice,.5);}
     else if(watchAlive&&!run.alive){const p=point(pilotRadius(run));burst(p.x,p.y,COLORS.finish,60,{speed:200,sparks:.8,ring:260});shockwave(juice,p.x,p.y,1.3,visualTime);}
     watchAlive=run.alive;
@@ -1059,14 +1068,14 @@ function frame(now) {
         // Darkn1de flips the controls; on an inverted-controls day that flips them back to normal.
         if(e.type==='dark-arrival'){$('phase-status').textContent=`Darkn1de${e.round?` · round ${e.round+1}`:''} · ${isInverted(run)?'controls inverted':'controls back to normal'}`;}
         if(e.type==='breach-start'){$('phase-status').textContent='Breachstorm · collect 10 Resonance Shards';message(`${isInverted(run)?'Controls inverted again':'Controls restored'} · collect 10 Resonance Shards`,3);}
-        if(e.type==='resonance'){const p=point(e.radius,e.angle);burst(p.x,p.y,'#8afff5',20,{speed:150,ring:70});sound.play('shard',{index:run.resonance});sound.play('darkHit');haptic(18,!reduced);if(resonanceReady(run))message('RESONANCE PULSE READY · PHASE SHIFT',3,'violet');}
+        if(e.type==='resonance'){const p=point(e.radius,e.angle);burst(p.x,p.y,'#8afff5',20,{speed:150,ring:70});sound.play('shard',{index:run.resonance});sound.play('darkHit');haptic(18,!reduced);if(resonanceReady(run))message('RESONANCE PULSE READY · USE YOUR ABILITY',3,'violet');}
         if(e.type==='resonance-pulse'){
           $('phase-status').textContent='Darkn1de disrupted';message('RESONANCE PULSE · BREACH SEALED',2.5,'violet');sound.play('dash');
           const p=point(pilotRadius(run));burst(p.x,p.y,'#8afff5',55,{speed:270,ring:280});shockwave(juice,p.x,p.y,1.4,visualTime);
           punch(juice,{flash:.25,color:[.4,1,.95],chroma:.6,speedLines:1,zoom:.035});addTrauma(juice,.25);
         }
         if(e.type==='dash'&&!run.events.some(event=>event.type==='resonance-pulse')){
-          message('PHASE SHIFT · DEBRIS SHIELD',.8,'violet');sound.play('dash');const p=point(pilotRadius(run));
+          message(`${abilityName(run.course?.ship).toUpperCase()} · PASS THROUGH`,.8,'violet');sound.play('dash');const p=point(pilotRadius(run));
           burst(p.x,p.y,'#b9a6ff',30,{speed:220,ring:140});shockwave(juice,p.x,p.y,.8,visualTime);
           punch(juice,{flash:.3,color:[.66,.55,1],chroma:.9,speedLines:1,zoom:.03});addTrauma(juice,.2);haptic(25,!reduced);
         }

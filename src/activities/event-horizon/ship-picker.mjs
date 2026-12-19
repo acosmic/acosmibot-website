@@ -13,7 +13,8 @@ import { riderArt } from './rocket-art.mjs';
 import { emptyHangar, withServer, flyableShip, startBuy, afterCheck, confirmBuy, afterPurchase, cardModel, lockedLabel, coins, owns } from './ship-shop.mjs';
 
 // Each ship is a collectible card: a serial, the ship's model, a signature colour and
-// a four-row stat table in a fixed order. The colours and +/- marks are decoration;
+// a stat table in a fixed order (course-copy shipRows: lane speed, heat, the ability and
+// its numbers). The colours and +/- marks are decoration;
 // the name, the words and "EQUIPPED" carry the meaning.
 export const SHIP_COLORS = Object.freeze(['#7ff1ff', '#ffb35c', '#bfe3ff', '#c49bff']);
 
@@ -97,7 +98,7 @@ export function createShipPicker({ root, storage, onChange = () => {}, doc = doc
     head.append(el('span', 'ship-serial', `No. ${String(id + 1).padStart(2, '0')}`), tag);
     const stats = el('span', 'ship-stats');
     for (const row of shipRows(id)) {
-      const line = el('span', 'ship-stat'); line.dataset.tone = row.tone;
+      const line = el('span', 'ship-stat'); line.dataset.tone = row.tone; line.dataset.key = row.key;
       line.append(el('span', 'ship-stat-mark', row.tone === 'good' ? '+' : row.tone === 'bad' ? '−' : ''), el('span', 'ship-stat-label', row.label), el('span', 'ship-stat-value', row.value));
       stats.append(line);
     }

@@ -21,7 +21,7 @@ export const ANOMALY_COPY = Object.freeze({
   retro: { name: 'Retrograde', short: 'Retro', rule: 'The orbit is mirrored. Same rules.' },
   dense: { name: 'Dense Field', short: 'Dense', rule: 'Faster debris in tighter waves.' },
   inverted: { name: 'Inverted Thrust', short: 'Inverted', rule: 'Release to climb. Hold to dive.' },
-  starved: { name: 'Starved Core', short: 'Starved', rule: 'Phase Shift charges only from shards.' },
+  starved: { name: 'Starved Core', short: 'Starved', rule: 'Your ability charges only from shards.' },
   hotzone: { name: 'Hot Zone', short: 'Hot zone', rule: 'Heat starts further out.' },
   whitehole: { name: 'White Hole', short: 'White hole', rule: 'Gravity pushes outward. The outer edge kills.' },
 });
@@ -56,7 +56,7 @@ export const FORMATION_COPY = Object.freeze({
 export const GATE_COPY = Object.freeze({
   magnet: { name: 'Magnet', blurb: 'Shards drift toward your ship' },
   shield: { name: 'Shield', blurb: 'A shield that recharges itself' },
-  overcharge: { name: 'Overcharge', blurb: 'Phase Shift recharges much faster' },
+  overcharge: { name: 'Overcharge', blurb: 'Your ability recharges much faster' },
   coolant: { name: 'Coolant', blurb: 'Heat builds up more slowly' },
   longchain: { name: 'Long Chain', blurb: 'Combos stay alive for longer' },
   lens: { name: 'Lens', blurb: 'Close calls count from further' },
@@ -83,12 +83,14 @@ export const BOUNTY_COPY = Object.freeze({
   phase: { name: 'Phase through', goal: t => `Phase through ${t} hazards` },
 });
 
-// Taglines stay short and must agree with the measured stats below (tested).
+// Taglines stay short and must agree with the measured stats below (tested). `ability`
+// is what members call the ship's ability (the engine's SHIPS[id].ability is the
+// mechanic: the Wayfarer's Phase Shift and the Wraith's Cloak are both 'phase').
 export const SHIP_COPY = Object.freeze([
-  { name: 'Wayfarer', personality: 'The standard ship. The others are measured against it.' },
-  { name: 'Kestrel', personality: 'Quicker both ways; runs hotter and overheats sooner.' },
-  { name: 'Glacier', personality: 'Armored and cool; slower to change lane.' },
-  { name: 'Wraith', personality: 'Longer Phase Shift that recharges sooner.' },
+  { name: 'Wayfarer', personality: 'The standard ship. The others are measured against it.', ability: 'Phase Shift' },
+  { name: 'Kestrel', personality: 'Fastest lane changes; runs hot and overheats sooner.', ability: 'Breaker Shot' },
+  { name: 'Glacier', personality: 'Armored and cool; climbs a little slower.', ability: 'Ice Shield' },
+  { name: 'Wraith', personality: 'A long Cloak that recharges sooner; runs hot.', ability: 'Cloak' },
 ]);
 
 // Sector looks (course.sector 0..7). Matches the classic names in sectors.mjs (tested).
@@ -123,6 +125,7 @@ export const FINISH_COPY = Object.freeze({
   },
 });
 export const shipName = id => SHIP_COPY[id]?.name ?? 'Unknown ship';
+export const abilityName = id => (SHIP_COPY[id] ?? SHIP_COPY[0]).ability;
 export const sectorName = id => SECTOR_NAMES[id] ?? SECTOR_NAMES[0];
 export const phaseName = kind => (PHASE_COPY[kind] ?? STAGE_COPY[kind])?.name ?? 'NEW PHASE';
 
@@ -170,14 +173,13 @@ export function bountyProgress(run, b) {
 
 // ---- ships ---------------------------------------------------------------------
 // What a ship changes, measured from the engine so the lobby can never drift from it.
-// A ship changes how fast it changes lane (climb force, top speed and damping, so both
-// climb and dive), how fast heat builds and how much it holds, its Phase Shift (length
-// and recharge), an
-// armoured hull's built-in shield (re-arm time) and energy per shard. Orbit speed,
-// scoring and hazards are the same for every ship. Ship 0 is the baseline every other
-// ship is compared to.
+// A ship changes how fast it changes lane (climb force, dive force, top speed and
+// damping), how fast heat builds and how much it holds, its ability (what the ability
+// button does, how long it lasts and how fast it recharges), an armoured hull's built-in
+// shield (re-arm time) and energy per shard. Orbit speed, scoring and hazards are the
+// same for every ship. Ship 0 is the baseline every other ship is compared to.
 export const BASE_SHIP = 0;
-export const ENERGY_FULL = 100; // Phase Shift fires at 100 energy (sim handleDash; tested)
+export const ENERGY_FULL = 100; // every ability fires at 100 energy (sim handleDash; tested)
 const CLIMB_FROM = .5, CLIMB_TO = 1;
 const climbCache = new Map(), diveCache = new Map();
 // Seconds to cross between an inner lane and an outer one from rest, in a throwaway run
@@ -199,43 +201,76 @@ export function diveSeconds(id) {
   return diveCache.get(id);
 }
 // Plain facts for one ship: climb and dive seconds, heat multiplier, share of the heat the
-// hull holds before it overheats, Phase Shift seconds, recharge seconds, armour re-arm
-// seconds (0: no armour) and energy per shard.
+// hull holds before it overheats, its ability (engine mechanic and member-facing name)
+// with Phase Shift seconds (shift), Breaker Shot reach in radians (shot), shield seconds
+// (ward) and the heat each press vents, recharge seconds, armour re-arm seconds
+// (0: no armour) and energy per shard.
 export function shipFacts(id) {
   const ship = SHIPS[id] ?? SHIPS[BASE_SHIP];
-  return { climb: climbSeconds(ship.id), dive: diveSeconds(ship.id), heat: ship.heat, heatCap: ship.heatCap, shift: ship.dash,
+  return { climb: climbSeconds(ship.id), dive: diveSeconds(ship.id), heat: ship.heat, heatCap: ship.heatCap,
+    ability: ship.ability, abilityName: abilityName(ship.id), shift: ship.dash, shot: ship.shot, ward: ship.ward, vent: ship.vent,
     recharge: ENERGY_FULL / ship.recharge, armor: ship.armor, shards: ship.shards };
+}
+// What the ability button does, in one plain sentence (lobby, cards, tutorial).
+export function abilityRule(id) {
+  const f = shipFacts(id), vent = f.vent > 0 ? ' and vents heat' : '';
+  if (f.ability === 'shot') return `Shatters the debris, crystals, mines and comets in your lane ahead${vent}. It does not protect you, and shattered hazards score nothing.`;
+  if (f.ability === 'ward') return `Raises a shield that absorbs one hit within ${seconds(f.ward)}${vent}. It scores nothing.`;
+  return `Passes through hazards for ${seconds(f.shift)}${vent}.`;
+}
+// The ability button's words: its label, and its accessible name when ready or charging.
+export function abilityButton(id) {
+  const name = abilityName(id);
+  return { label: name.toUpperCase(), ready: `${name} ready`, charging: `${name} charging` };
 }
 const pct = v => `${Math.round(Math.abs(v) * 100)}%`;
 export const seconds = v => `${Math.round(v * 100) % 10 ? v.toFixed(2) : v.toFixed(1)} s`;
-// The card's stat table: six rows in a fixed order so cards compare at a glance.
+// Armor gets a row only while some ship has it (a row that reads "None" on every card
+// says nothing).
+const armored = () => SHIPS.some(ship => ship.armor > 0);
+// The card's stat table: rows in a fixed order so cards compare at a glance.
 // `value` is the short number the card shows, `spoken` the same fact as words (the
 // button's accessible name), `tone` good / bad / same against the baseline ship.
 const signed = v => `${v > 0 ? '+' : '−'}${pct(v)}`;
 export function shipRows(id) {
   const f = shipFacts(id), b = shipFacts(BASE_SHIP);
   const tone = (better, worse) => better ? 'good' : worse ? 'bad' : 'same';
-  const climb = b.climb / f.climb - 1, heat = f.heat - b.heat;
+  const climb = b.climb / f.climb - 1, dive = b.dive / f.dive - 1, heat = f.heat - b.heat;
   const same = v => Math.round(Math.abs(v) * 100) < 1;
-  const shift = Math.round(f.shift * 100) - Math.round(b.shift * 100), refill = Math.round(f.recharge) - Math.round(b.recharge);
+  const refill = Math.round(f.recharge) - Math.round(b.recharge);
   const cap = f.heatCap - b.heatCap, rearm = Math.round(f.armor);
+  const speed = (key, label, v, verb) => ({ key, label, value: same(v) ? 'Standard' : signed(v), tone: same(v) ? 'same' : tone(v > 0, v < 0),
+    spoken: same(v) ? `standard ${verb} speed` : `${verb}s ${pct(v)} ${v > 0 ? 'faster' : 'slower'}` });
+  // The ability's own number: how long a Phase Shift or Cloak lasts (against the
+  // baseline's Phase Shift), how long the shield holds, or what the shot clears.
+  const lasts = Math.round(f.shift * 100) - Math.round(b.shift * 100);
+  const effect = f.ability === 'shot'
+    ? { key: 'effect', label: 'Clears', value: 'Lane ahead', tone: 'same', spoken: `${f.abilityName} shatters the hazards in your lane ahead and gives no protection` }
+    : f.ability === 'ward'
+      ? { key: 'effect', label: 'Holds', value: `1 hit · ${seconds(f.ward)}`, tone: 'same', spoken: `${f.abilityName} absorbs one hit within ${seconds(f.ward)}` }
+      : { key: 'effect', label: 'Lasts', value: seconds(f.shift), tone: tone(lasts > 0, lasts < 0), spoken: `${f.abilityName} lasts ${seconds(f.shift)}` };
   return [
-    { key: 'climb', label: 'Climb', value: same(climb) ? 'Standard' : signed(climb), tone: same(climb) ? 'same' : tone(climb > 0, climb < 0),
-      spoken: same(climb) ? 'standard climb speed' : `climbs ${pct(climb)} ${climb > 0 ? 'faster' : 'slower'}` },
+    speed('climb', 'Climb', climb, 'climb'),
+    speed('dive', 'Dive', dive, 'dive'),
     { key: 'heat', label: 'Heat gain', value: same(heat) ? 'Standard' : signed(heat), tone: same(heat) ? 'same' : tone(heat < 0, heat > 0),
       spoken: same(heat) ? 'standard heat gain' : `heat builds ${pct(heat)} ${heat > 0 ? 'faster' : 'slower'}` },
-    { key: 'shift', label: 'Phase Shift', value: seconds(f.shift), tone: tone(shift > 0, shift < 0), spoken: `Phase Shift lasts ${seconds(f.shift)}` },
-    { key: 'recharge', label: 'Recharge', value: `${Math.round(f.recharge)} s`, tone: tone(refill < 0, refill > 0), spoken: `recharges in ${Math.round(f.recharge)} s` },
     { key: 'limit', label: 'Heat limit', value: same(cap) ? 'Standard' : signed(cap), tone: same(cap) ? 'same' : tone(cap > 0, cap < 0),
       spoken: same(cap) ? 'standard heat limit' : `overheats at ${pct(cap)} ${cap > 0 ? 'more' : 'less'} heat` },
-    { key: 'armor', label: 'Armor', value: rearm > 0 ? `1 hit / ${rearm} s` : 'None', tone: tone(f.armor > b.armor, f.armor < b.armor),
-      spoken: rearm > 0 ? `armor absorbs one hit and re-arms in ${rearm} s` : 'no armor' },
+    { key: 'ability', label: 'Ability', value: f.abilityName, tone: 'same', spoken: `ability ${f.abilityName}` },
+    effect,
+    { key: 'recharge', label: 'Recharge', value: `${Math.round(f.recharge)} s`, tone: tone(refill < 0, refill > 0), spoken: `recharges in ${Math.round(f.recharge)} s` },
+    // Shard charge, shown when any ship's differs from the baseline's.
+    ...(SHIPS.some(s => s.shards !== SHIPS[BASE_SHIP].shards) ? [{ key: 'shards', label: 'Per shard', value: `+${+f.shards.toFixed(1)}%`,
+      tone: tone(f.shards > b.shards, f.shards < b.shards), spoken: `each shard adds ${+f.shards.toFixed(1)}% charge` }] : []),
+    ...(armored() ? [{ key: 'armor', label: 'Armor', value: rearm > 0 ? `1 hit / ${rearm} s` : 'None', tone: tone(f.armor > b.armor, f.armor < b.armor),
+      spoken: rearm > 0 ? `armor absorbs one hit and re-arms in ${rearm} s` : 'no armor' }] : []),
   ];
 }
 
 // Which way is "safe" on screen. Under the white hole, gravity pushes outward and
 // thrust moves the pilot inward; inversion swaps which input thrusts.
 export function controlCopy(run) {
+  const ability = abilityName(run?.course?.ship ?? BASE_SHIP);
   const white = !!run?.rules?.whitehole, inverted = run?.rules ? isInverted(run) : false;
   const safe = white ? 'inward' : 'outward', fall = white ? 'outward' : 'inward';
   const thrust = inverted ? 'Release' : 'Hold', coast = inverted ? 'Hold' : 'Release';
@@ -249,7 +284,9 @@ export function controlCopy(run) {
     critical: inverted ? 'HEAT CRITICAL — RELEASE TO COOL' : `HEAT CRITICAL — BOOST ${white ? 'IN' : 'OUT'} TO COOL`,
     // The short tag under an overheating ship (both renderers).
     coolTag: inverted ? 'RELEASE TO COOL' : white ? 'BOOST IN TO COOL' : 'BOOST TO COOL',
-    canvasLabel: `Flight area. Hold Space, W, Arrow Up, or hold the flight area to ${inverted ? 'dive' : 'boost'} ${inverted ? fall : safe}. ${coast} to move ${inverted ? safe : fall}. Shift activates Phase Shift.`,
+    canvasLabel: `Flight area. Hold Space, W, Arrow Up, or hold the flight area to ${inverted ? 'dive' : 'boost'} ${inverted ? fall : safe}. ${coast} to move ${inverted ? safe : fall}. Shift activates ${ability}.`,
+    // The ability line of the flight tip (desktop).
+    abilityTip: `SHIFT · ${ability.toUpperCase()}`,
     // Same length as the default so the telemetry panel never wraps.
     zone: white ? 'Outer Score' : 'Orbit Score',
   };

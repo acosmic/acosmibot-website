@@ -2,7 +2,7 @@
 // with their score bonus, ship, bounties, sector). Standard flights discover their
 // course here. It stays up on the ready screen until the pilot presses to start
 // (launch-countdown.mjs then counts 3-2-1). Presentation only.
-import { ANOMALY_COPY, FORMAT_COPY, WEEKDAYS, anomalyBonus, bountyGoal, percent, points, sectorName, shipName } from './course-copy.mjs';
+import { ANOMALY_COPY, FORMAT_COPY, WEEKDAYS, anomalyBonus, bountyGoal, percent, points, sectorName, shipName, abilityName } from './course-copy.mjs';
 import { courseIcon } from './course-icons.mjs';
 
 // mode: 'daily' | 'standard' | 'casual'
@@ -16,11 +16,11 @@ export function courseCardModel(course, mode = 'standard') {
   });
   return {
     kicker, format: format.short, formatId: course.format, rule: format.rule, anomalies,
-    ship: shipName(course.ship).toUpperCase(),
+    ship: `${shipName(course.ship)} · ${abilityName(course.ship)}`.toUpperCase(),
     bounties: course.bounties.map(b => ({ id: b.id, text: `${bountyGoal(b)} · +${points(b.reward)}` })),
     footer: `${sectorName(course.sector)}${course.scoreBonus > 0 ? ` · Course bonus ${percent(course.scoreBonus)}` : ''}`,
     // One plain sentence for the status line (screen readers), said once.
-    summary: `${format.name}. ${course.anomalies.length ? course.anomalies.map(id => `${ANOMALY_COPY[id]?.name}${anomalyBonus(id) > 0 ? `, ${percent(anomalyBonus(id))} score` : ''}`).join('; ') : 'No anomalies'}. Ship ${shipName(course.ship)}.`,
+    summary: `${format.name}. ${course.anomalies.length ? course.anomalies.map(id => `${ANOMALY_COPY[id]?.name}${anomalyBonus(id) > 0 ? `, ${percent(anomalyBonus(id))} score` : ''}`).join('; ') : 'No anomalies'}. Ship ${shipName(course.ship)}, ability ${abilityName(course.ship)}.`,
   };
 }
 

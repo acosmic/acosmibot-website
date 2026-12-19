@@ -2,14 +2,16 @@
 // event and the run it came from, return a feedback description; game.mjs applies
 // it with its existing toast, burst, juice, sound and haptic helpers. Keeping the
 // mapping here keeps game.mjs small and lets tests check every event has feedback.
-import { GATE_COPY, POWERUP_COPY, BOUNTY_COPY, gateKind, curseBonus, percent, points, controlCopy, FINISH_COPY, finishKind } from './course-copy.mjs';
+import { GATE_COPY, POWERUP_COPY, BOUNTY_COPY, gateKind, curseBonus, percent, points, controlCopy, FINISH_COPY, finishKind, abilityName } from './course-copy.mjs';
 
 // Every v13 event this module answers (the v12 events stay in game.mjs).
 export const COURSE_EVENTS = Object.freeze(['course', 'gate-offer', 'gate-pass', 'gate-miss', 'powerup', 'powerup-end',
-  'shield-break', 'crystal', 'portal', 'mine-near', 'flare-warn', 'jet-warn', 'comet', 'bounty', 'boss-defeated', 'finish']);
+  'shield-break', 'crystal', 'portal', 'mine-near', 'flare-warn', 'jet-warn', 'comet', 'bounty', 'boss-defeated', 'finish',
+  'shot', 'shatter', 'ward', 'ward-break', 'ward-end']);
 
 // Haptic patterns (ms). Short for pickups, longer and patterned for rewards.
-const HAPTIC = { pickup: 18, boon: [20, 30, 20], curse: [50], shield: [40, 30, 40], portal: [15, 20, 15], bounty: [30, 30, 60], boss: [40, 30, 40, 30, 120], finish: [40, 40, 40, 40, 200] };
+const HAPTIC = { pickup: 18, boon: [20, 30, 20], curse: [50], shield: [40, 30, 40], portal: [15, 20, 15], bounty: [30, 30, 60], boss: [40, 30, 40, 30, 120], finish: [40, 40, 40, 40, 200],
+  shot: 22, ward: [15, 20, 15] };
 // Particle and flash colours (presentation only).
 export const COLORS = { boon: '#8ff7ff', curse: '#ff7a8a', powerup: '#ffe08a', shield: '#9fd8ff', crystal: '#d9b8ff', portal: '#b48cff', bounty: '#ffd76a', finish: '#ffe7a3' };
 
@@ -18,6 +20,14 @@ export function jetHalf(e, run) {
   const laneInner = e.side === 0;
   return (run?.rules?.whitehole ? !laneInner : laneInner) ? 'inner' : 'outer';
 }
+
+// Which shatter of this tick an event is (0 for the first): each cracks a little later and higher.
+function shatterIndex(e, run) {
+  let n = 0;
+  for (const other of run?.events ?? []) { if (other === e) return n; if (other.type === 'shatter') n++; }
+  return 0;
+}
+const shipAbility = run => abilityName(run?.course?.ship ?? 0);
 
 // Returns {toast, sound, haptic, juice, burst, announce, feed, pop} (all optional).
 //   toast:    {text, seconds}            short on-screen line
@@ -58,6 +68,23 @@ export function eventFeedback(e, run) {
       toast: { text: 'SHIELD BROKEN', seconds: 1.4 }, sound: ['shieldBreak'], haptic: HAPTIC.shield,
       juice: { flash: .35, color: [.6, .85, 1], chroma: .9, trauma: .35, shock: 1 }, burst: { at: 'pilot', color: COLORS.shield, count: 34, ring: 160 },
     };
+    // Ship abilities. The beam, the shattered hazards and the shield are drawn by the
+    // renderers from the run state (ability-fx.mjs), so spectators see them too; these
+    // add the words, sounds and feel for the pilot.
+    case 'shot': return {
+      toast: { text: `${shipAbility(run).toUpperCase()}${e.hits > 0 ? ` · ${e.hits} SHATTERED` : ''}`, seconds: .9 }, sound: ['shot'], haptic: HAPTIC.shot,
+      juice: { flash: .14, color: [1, .74, .42], chroma: .45, trauma: .12, speedLines: .35 },
+    };
+    case 'shatter': return { sound: ['shatter', { index: shatterIndex(e, run) }], juice: { trauma: .06 } };
+    case 'ward': return {
+      toast: { text: `${shipAbility(run).toUpperCase()} UP · BLOCKS ONE HIT`, seconds: 1.2 }, sound: ['wardUp'], haptic: HAPTIC.ward,
+      juice: { flash: .14, color: [.75, .92, 1], chroma: .3 },
+    };
+    case 'ward-break': return {
+      toast: { text: `${shipAbility(run).toUpperCase()} BROKEN · HIT BLOCKED`, seconds: 1.3 }, sound: ['wardBreak'], haptic: HAPTIC.shield,
+      juice: { flash: .3, color: [.75, .92, 1], chroma: .8, trauma: .3, shock: .9 },
+    };
+    case 'ward-end': return { toast: { text: `${shipAbility(run).toUpperCase()} FADED`, seconds: .9 }, sound: ['wardEnd'] };
     case 'crystal': return {
       toast: { text: 'CRYSTAL SHATTERED · +2 CHAIN', seconds: 1 }, sound: ['crystal', { combo: e.combo }], haptic: HAPTIC.pickup,
       juice: { chroma: .5, flash: .1, color: [.85, .7, 1] }, burst: { at: { radius: e.radius, angle: e.angle }, color: COLORS.crystal, count: 22, ring: 70 },

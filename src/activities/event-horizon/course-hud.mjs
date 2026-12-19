@@ -6,7 +6,7 @@
 // It updates every frame, so every write is guarded: text and attributes change
 // only when their value changes. Nothing here is a live region; the few events
 // worth announcing go through game.mjs's single polite status line.
-import { ANOMALY_COPY, BOUNTY_COPY, GATE_COPY, POWERUP_COPY, anomalyBonus, bountyGoal, bountyProgress,
+import { abilityName, ANOMALY_COPY, BOUNTY_COPY, GATE_COPY, POWERUP_COPY, anomalyBonus, bountyGoal, bountyProgress,
   clock, curseBonus, gateKind, percent, points } from './course-copy.mjs';
 import { courseIcon } from './course-icons.mjs';
 import { GATE_BOONS, GATE_CURSES } from './sim.mjs';
@@ -60,9 +60,15 @@ export function formatStatus(run) {
   return null;
 }
 
-// Active effects, in a stable order: timed power-ups, shield, gate boons, gate curses.
+// Active effects, in a stable order: a raised Ice Shield (the Glacier's ability, with its
+// time draining), timed power-ups, shield, gate boons, gate curses.
 export function effectList(run, maxSeen = {}) {
-  const list = [];
+  const list = [], ward = run.ward ?? 0;
+  if (ward > 0) {
+    const full = Math.max(ward, run.rules?.ward ?? ward), name = abilityName(run.course?.ship);
+    list.push({ key: 'ward', group: 'powerup', id: 'shield', kind: 'timer', left: ward, expiring: ward <= 1, fraction: Math.min(1, ward / full),
+      label: `${name} up: blocks one hit, ${Math.ceil(ward)} seconds left` });
+  }
   for (const kind of TIMED) {
     const left = run.timers?.[kind] ?? 0;
     if (left > 0) list.push({ key: `pu:${kind}`, group: 'powerup', id: kind, kind: 'timer', left, expiring: left <= EXPIRING_SECONDS, fraction: Math.min(1, left / Math.max(left, maxSeen[kind] ?? left)), label: `${POWERUP_COPY[kind].name}, ${Math.ceil(left)} seconds left` });

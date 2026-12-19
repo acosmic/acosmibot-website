@@ -13,6 +13,7 @@ import { ENGINE, courseLook, laneMarks, screenAngle, polarPoint, polarDistance, 
   hotLaneRegion, flareEta, cometEta, wellPull, bentByWell, drawRadius, magnetReach, mirrorAlign, runKey } from './course-geometry.mjs';
 import { LANE_COPY } from './course-copy.mjs';
 import { TONES, gateTone, drawGate, drawPowerUp, drawMine, drawMineHalo, drawGravityWell, drawPortal, drawCometHead } from './entity-art.mjs';
+import { createAbilityMemo, trackAbilities, shotView, shatterAge, wardView, SHOT_BAND } from './ability-fx.mjs';
 
 const TAU = Math.PI * 2;
 const clamp = (n, a, b) => Math.max(a, Math.min(b, n));
@@ -97,7 +98,7 @@ export function drawCourseLanes(ctx, g, look, { arc = true } = {}) {
 let memo = null;
 function memoFor(run) {
   const key = runKey(run);
-  if (!memo || memo.key !== key || run.tick < memo.tick) memo = { key, tick: run.tick, gates: new Map(), timers: {} };
+  if (!memo || memo.key !== key || run.tick < memo.tick) memo = { key, tick: run.tick, gates: new Map(), timers: {}, ability: createAbilityMemo() };
   memo.tick = run.tick;
   return memo;
 }
@@ -267,7 +268,67 @@ export function drawCourseCanvas(ctx, g, run, mode, t, reduced) {
     ctx.strokeStyle = color; ctx.lineWidth = 2.5; ctx.beginPath();
     ctx.arc(ship.x, ship.y, size * (.72 + ring++ * .09), -Math.PI / 2, -Math.PI / 2 + TAU * clamp(left / m.timers[kind], 0, 1)); ctx.stroke();
   }
+  drawAbilities(ctx, g, run, m, t, reduced, ship, size);
   ctx.restore();
+}
+
+// Ship abilities (see ability-fx.mjs): the Breaker Shot's beam and shattered hazards, and
+// the Ice Shield's raise, hold (with its time left) and break.
+const scratch = { x: 0, y: 0 };
+let pointCamera = null;
+const toScreen = (radius, angle) => polarPoint(pointCamera, radius, angle, scratch);
+function hexagon(ctx, x, y, radius, turn) {
+  ctx.beginPath();
+  for (let i = 0; i <= 6; i++) { const a = turn + i * TAU / 6 + Math.PI / 6; if (i) ctx.lineTo(x + Math.cos(a) * radius, y + Math.sin(a) * radius); else ctx.moveTo(x + Math.cos(a) * radius, y + Math.sin(a) * radius); }
+}
+function drawAbilities(ctx, g, run, m, t, reduced, ship, size) {
+  const { cx, cy, r } = g;
+  pointCamera = g;
+  const a = trackAbilities(m.ability, run, t, toScreen, r), shot = shotView(a, t, reduced);
+  if (shot) {
+    const a0 = screenAngle(-.06), a1 = screenAngle(-.06 + (shot.reach + .06) * shot.front);
+    annular(ctx, cx, cy, (shot.radius - SHOT_BAND) * r, (shot.radius + SHOT_BAND) * r, a0, a1);
+    ctx.fillStyle = `rgba(255,179,92,${.22 * shot.alpha})`; ctx.fill();
+    ctx.strokeStyle = `rgba(255,179,92,${.6 * shot.alpha})`; ctx.lineWidth = 1; ctx.stroke();
+    ctx.strokeStyle = `rgba(255,241,214,${.95 * shot.alpha})`; ctx.lineWidth = 2.5;
+    ctx.beginPath(); ctx.arc(cx, cy, shot.radius * r, a0, a1); ctx.stroke();
+  }
+  for (const s of a.shatters) {
+    const k = shatterAge(s, t);
+    if (k < 0) continue;
+    const rr = Math.max(4, s.size), out = rr * (1 + 2.2 * k);
+    ctx.strokeStyle = s.kind === 'mine' ? `rgba(255,90,60,${1 - k})` : `rgba(255,179,92,${1 - k})`; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(s.x, s.y, out, 0, TAU); ctx.stroke();
+    // Five fragments flying out (fixed directions: no per-frame randomness).
+    ctx.strokeStyle = `rgba(255,232,200,${1 - k})`; ctx.lineWidth = 2; ctx.beginPath();
+    for (let i = 0; i < 5; i++) {
+      const d = i * TAU / 5 + .4, from = rr * (.4 + 1.6 * k), to = from + rr * .6;
+      ctx.moveTo(s.x + Math.cos(d) * from, s.y + Math.sin(d) * from); ctx.lineTo(s.x + Math.cos(d) * to, s.y + Math.sin(d) * to);
+    }
+    ctx.stroke();
+  }
+  const w = wardView(a, run, t);
+  if (w.hold || w.ended >= 0) {
+    const grow = w.raise >= 0 ? 1.7 - .7 * (1 - (1 - w.raise) * (1 - w.raise)) : w.ended >= 0 ? 1 + .25 * w.ended : 1;
+    const alpha = w.raise >= 0 ? .3 + .65 * w.raise : w.ended >= 0 ? .8 * (1 - w.ended) : .9;
+    hexagon(ctx, ship.x, ship.y, size * .75 * grow, reduced ? 0 : t * .2);
+    ctx.fillStyle = `rgba(200,236,255,${.12 * alpha})`; ctx.fill();
+    ctx.strokeStyle = `rgba(236,250,255,${alpha})`; ctx.lineWidth = 2.2; ctx.stroke();
+  }
+  if (w.hold) {
+    ctx.strokeStyle = '#bfe3ffe6'; ctx.lineWidth = 2.5;
+    ctx.beginPath(); ctx.arc(ship.x, ship.y, size * .9, -Math.PI / 2, -Math.PI / 2 + TAU * w.left); ctx.stroke();
+  }
+  if (w.broke >= 0) {
+    // The panes fly apart.
+    const k = w.broke, d = size * (.75 + 1.2 * k);
+    ctx.strokeStyle = `rgba(236,250,255,${1 - k})`; ctx.lineWidth = 2.2; ctx.beginPath();
+    for (let i = 0; i < 6; i++) {
+      const a0 = i * TAU / 6 + Math.PI / 6 + k * .5, a1 = a0 + TAU / 6 * .6;
+      ctx.moveTo(ship.x + Math.cos(a0) * d, ship.y + Math.sin(a0) * d); ctx.lineTo(ship.x + Math.cos(a1) * d, ship.y + Math.sin(a1) * d);
+    }
+    ctx.stroke();
+  }
 }
 // Tones are re-exported for the lab's legend.
 export { TONES, gateTone };
