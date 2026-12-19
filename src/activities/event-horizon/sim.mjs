@@ -42,12 +42,12 @@
 // arrive by decreasing angle and are dropped below the lower angle bound.
 //   run {version int[13,13], seed uint32, flags int[0,15], course obj, plan obj, mods obj, rules obj,
 //     rng uint32, time s[0,600.1], tick int[0,36000], clock fs[0,600.1], fieldUnits int[0,1e9],
-//     radius lane[.458,1.065], velocity num[-.34,.34], heat num[0,100], energy num[0,100],
-//     phase s[0,2.5], guard s[0,.6], shield int[0,1], shieldClock s[0,60], score num[0,1e9],
+//     radius lane[.458,1.065], velocity num[-.46,.46], heat num[0,100], energy num[0,100],
+//     phase s[0,2.5], ward s[0,4], guard s[0,.6], shield int[0,1], shieldClock s[0,60], score num[0,1e9],
 //     multiplier num[1,5], combo int[0,1e5], comboClock s[0,9], maxCombo int[0,1e5],
 //     shards int[0,1e6], nearMisses int[0,1e6], phaseThroughs int[0,1e6], crystals int[0,1e6],
-//     deepTime s[0,600.1], objects list, crossers list, attacks list, specials list, pending list,
-//     gates list, powerups list, mines list, wells list, portals list, comets list, flare obj|null,
+//     shattered int[0,1e6], deepTime s[0,600.1], objects list, crossers list, attacks list, specials list,
+//     pending list, gates list, powerups list, mines list, wells list, portals list, comets list, flare obj|null,
 //     jets obj|null, timers obj, bounties list, knots list, reserve list, nextWave fs, waveDelay s[0,.6],
 //     wave int[0,1e6], nextCrosser fs, stormStarted bool, nextGate fs, gateIndex int[0,16], nextPowerup fs,
 //     nextWell fs, nextComet fs, slotAt fs, pairStep int[0,1e6], deckIndex int[0,1e6], phaseCount int[0,1e6],
@@ -61,6 +61,8 @@
 //     planFaults counts the times the corridor could not be extended (0 in every test sweep).
 //     combo: every stack comes from a distinct hazard (two at most: razor, crystal), and a
 //     600 s flight spawns well under 5e4 of them.
+//     phase: Phase Shift (or the Resonance Pulse) seconds left; ward: seconds left on a raised
+//     ward (the `ward` ability's shield); shattered: hazards a Breaker Shot has shattered.
 //   course {version int[13,13], daily bool, weekday int[0,6]|null, sector int[0,7], mirror bool,
 //     format FORMATS, ship int[0,3], anomalies ANOMALIES[], scoreBonus num[0,1], deck PHASE_KINDS[],
 //     patterns FORMATIONS[], bounties list, bossAt fs|null}            (= describeCourse)
@@ -71,14 +73,18 @@
 //     phaseLen s with PHASE_GAP s between them. bossPhases only times course.bossAt.
 //   mods {magnet int[0,2], shield int[0,2], overcharge int[0,2], coolant int[0,2], longchain int[0,2],
 //     lens int[0,2], glass int[0,1], overdrive int[0,1], blinddive int[0,1], ballast int[0,1]}
-//   rules {thrust num[.9,1.1], vmax num[.31,.34], drag num[1.3,1.55], dash s[.92,1.58], recharge num[0,9.75],
-//     shardEnergy num[5,12], heatGain num[.3,1.6], heatEdge lane[.66,.74], heatMax num[67.5,100],
+//   rules {ability ABILITIES, thrust num[.95,1.07], dive num[0,.07], vmax num[.31,.46], drag num[1.1,1.55], dash s[0,1.58],
+//     shot rad[0,.35], ward s[0,4], vent num[0,35], recharge num[0,8.25],
+//     shardEnergy num[2.5,12], heatGain num[.3,1.6], heatEdge lane[.66,.74], heatMax num[67.5,100],
 //     jetSplit lane[.7,.85], gravity num[.7,1.5], field num[1,1.4], waveGap num[.8,1],
 //     spawnAngle rad[1.8,2.6], inverted bool, whitehole bool, magnet num[0,.1], closeGap lane[.1,.14],
 //     chain num[6,9], scoreScale num[1,2], armor s[0,22]}
-//     (rebuilt on every gate pass; same key set always) thrust, vmax, drag, heatGain, heatMax, dash,
-//     recharge, shardEnergy and armor come from the ship (SHIPS); armor is the re-arm time of
-//     an armoured hull's built-in shield, 0 for none.
+//     (rebuilt on every gate pass; same key set always) ability, thrust, dive, vmax, drag, heatGain,
+//     heatMax, dash, shot, ward, vent, recharge, shardEnergy and armor come from the ship (SHIPS):
+//     dash is the Phase Shift length (0 unless ability is 'phase'), shot the Breaker Shot's reach
+//     (0 unless 'shot'), ward the raised ward's length (0 unless 'ward'), vent the heat an
+//     ability press removes; armor is the re-arm time of an armoured hull's built-in shield, 0 for
+//     none (only the Glacier is armoured; its Ice Shield, when raised, takes a hit first).
 //   objects <=128 {id id, type str, radius geo[.39,1.14], angle rad[-2.7,3.3], size num[.018,.05],
 //     spin rad[0,1e6], shape int[0,9999], speed num[.4,1.6], checked bool, collected bool}
 //     type 'rock'|'plasma'|'crystal'|'shard'|'resonance'; speed rad per field s; spin is a
@@ -131,6 +137,13 @@
 // EVENTS. s.events is a new array each step (<=48 events). Each event has exactly these keys:
 //   course {type, format FORMATS, ship int[0,3], anomalies ANOMALIES[]}      (tick 1)
 //   dash {type} | phase-through {type} | graze {type, combo int[0,1e5]} | storm-start {type}
+//     dash: a Phase Shift or the Resonance Pulse starts (phase > 0 from this tick)
+//   shot {type, radius geo[.4,1.1], reach rad[0,.35], hits int[0,48]}   a Breaker Shot fires from the
+//     pilot's radius along the orbit ahead; hits = hazards it shattered (one shatter event each)
+//   shatter {type, kind str, id id, radius geo[.39,1.14], angle rad[-.06,.35]}   kind 'rock'|'plasma'|
+//     'crystal'|'mine'|'comet'; the hazard is gone and pays nothing (no close call, no graze)
+//   ward {type, seconds s[0,4]} | ward-end {type}   a ward is raised | it ran out unused
+//   ward-break {type, radius geo[.4,1.1]}   the ward absorbed a hit (then .6 s of guard)
 //   near {type, combo int[0,1e5], grade str}   grade 'close'|'razor'
 //   combo-lost {type, combo int[0,1e5]} | death {type, cause str} | shield-break {type, radius geo[.4,1.1]}
 //   shard {type, radius geo[.4,1.25], angle rad[-2.7,3.3]} | resonance {type, radius geo[.4,1.25], angle rad[-2.7,3.3]}
@@ -208,22 +221,40 @@ export const BOUNTIES = ['chain', 'shards', 'close', 'survive', 'deep', 'phase']
 // Targets and lump rewards per bounty, three tiers each (by BOUNTIES index).
 const BOUNTY_TARGETS = [[15, 25, 40], [40, 60, 90], [30, 50, 80], [90, 150, 240], [8, 15, 25], [3, 5, 7]];
 const BOUNTY_REWARDS = [[6000, 10000, 16000], [6000, 10000, 16000], [6000, 10000, 16000], [5000, 10000, 18000], [7000, 12000, 18000], [6000, 10000, 16000]];
+// Abilities: what the ability button does once energy reaches 100 (the Resonance Pulse takes
+// the button over on every ship while it is ready).
+//   phase  Phase Shift: pass through every hazard for rules.dash s; each one grazed pays
+//          points and a chain stack, a crystal pays more (see touchObject).
+//   shot   Breaker Shot: instantly shatters the debris (rocks, plasma, crystals), mines and
+//          comets (once their warning is over) in the pilot's lane, from SHOT_BACK rad behind
+//          the ship to rules.shot rad ahead: those whose edge is within SHOT_HALF of the
+//          pilot's radius, i.e. that would touch the hull if it held its lane. A shattered
+//          hazard is gone and pays nothing. It cannot touch asteroids crossing the orbit,
+//          beams, jets, flares, wells or Darkn1de's attacks, and gives no protection.
+//   ward   raises a ward for rules.ward s that absorbs the first hit of any kind (like a
+//          shield, then SHIELD_GUARD s of guard); it pays nothing.
+// Every press also vents rules.vent heat. Only phase ships are offered the `phase` bounty.
+export const ABILITIES = ['phase', 'shot', 'ward'];
 // Ships: one clear strength and one clear cost each. Ship 0 (Wayfarer) is the baseline the
 // others are measured against.
-//   thrust   climb force while boosting          vmax      top radial speed, both ways
+//   ability  what the ability button does (ABILITIES)
+//   thrust   climb force while boosting          dive      inward force while not boosting
+//   vmax     top radial speed, both ways
 //   drag     velocity damping per s: less drag carries more speed (quicker both ways,
 //            slower to stop)
 //   heat     heat gain below the heat edge       heatCap   share of the heat the hull holds
 //                                                          before it overheats
-//   dash     Phase Shift seconds                 recharge  Phase Shift energy per s (fires at 100)
+//   dash     Phase Shift seconds (phase)         shot      Breaker Shot reach in rad (shot)
+//   ward     ward seconds (ward)                 vent      heat removed by each press
+//   recharge ability energy per s (fires at 100)
 //   armor    s an armoured hull takes to re-arm its built-in shield after a hit (0 none;
 //            an armoured hull launches with it up)
-//   shards   Phase Shift energy per shard
+//   shards   ability energy per shard
 export const SHIPS = [
-  { id: 0, thrust: .99, vmax: .34, drag: 1.55, heat: 1, heatCap: 1, dash: 1.25, recharge: 5, armor: 0, shards: 5 },     // Wayfarer: balanced
-  { id: 1, thrust: .97, vmax: .34, drag: 1.3, heat: 1.2, heatCap: .9, dash: .92, recharge: 6.5, armor: 0, shards: 5 }, // Kestrel: quick, overheats fast, short Shift
-  { id: 2, thrust: .96, vmax: .31, drag: 1.55, heat: .9, heatCap: 1, dash: 1.25, recharge: 5, armor: 22, shards: 5 },   // Glacier: armoured, cool, slower
-  { id: 3, thrust: .95, vmax: .32, drag: 1.55, heat: 1.25, heatCap: 1, dash: 1.58, recharge: 6, armor: 0, shards: 5 },  // Wraith: long Shift that refills sooner, hot
+  { id: 0, ability: 'phase', thrust: .99, dive: 0, vmax: .34, drag: 1.55, heat: 1, heatCap: 1, dash: 1.25, shot: 0, ward: 0, vent: 35, recharge: 5, armor: 0, shards: 5 },     // Wayfarer: balanced
+  { id: 1, ability: 'shot', thrust: 1.07, dive: .07, vmax: .46, drag: 1.1, heat: 1.2, heatCap: .9, dash: 0, shot: .35, ward: 0, vent: 0, recharge: 2.5, armor: 0, shards: 2.5 }, // Kestrel: fast, hot, Breaker Shot
+  { id: 2, ability: 'ward', thrust: .96, dive: 0, vmax: .31, drag: 1.55, heat: .9, heatCap: 1, dash: 0, shot: 0, ward: 4, vent: 35, recharge: 5, armor: 22, shards: 5 },    // Glacier: armoured, cool, slower, Ice Shield
+  { id: 3, ability: 'phase', thrust: .95, dive: 0, vmax: .32, drag: 1.55, heat: 1.25, heatCap: 1, dash: 1.58, shot: 0, ward: 0, vent: 35, recharge: 5.5, armor: 0, shards: 5 }, // Wraith: long Shift (Cloak), hot
 ];
 
 // ---------------------------------------------------------------- tuning constants
@@ -255,6 +286,8 @@ const INVERSION = 45, RUSH_INVERSION = 20, RUSH_RETURN = 30;
 const GATE_SPREAD = .17, GATE_SIZE = .05, GATE_LEAD = 1.8, GATE_TRAIL = 2;
 const PU_SPREAD = .04, PU_SIZE = .035, MAGNET_POWERUP = .06;
 const SHIELD_GUARD = .6, CRYSTAL_POINTS = 220, CRYSTAL_ENERGY = 25;
+export const SHOT_HALF = .03; // Breaker Shot: clears a hazard whose edge is within this of the pilot's lane (geo)
+const SHOT_BACK = .06; // and reaches this far behind the nose (rad)
 const PULSAR_BASE = .40, PULSAR_RATE = .07, PULSAR_SWEEP = 6.5, BEAM_HALF = .046;
 const JET_LEAD = 3, JET_PERIOD = 2.6, JET_WARN = 1.4, JET_FIRE = .6, JET_GAP = .02;
 const FLARE_SPEED = TAU / 4.4, FLARE_HALF = .14;
@@ -342,7 +375,7 @@ function deriveCourse(seed, flags, override) {
   for (const id of anomalies) bonus += ANOMALY_BONUS[ANOMALIES.indexOf(id)];
   const bounties = [];
   for (const id of bountyOrder) {
-    if (bounties.length === 2 || (format === 'sprint' && id === 'survive')) continue;
+    if (bounties.length === 2 || (format === 'sprint' && id === 'survive') || (id === 'phase' && SHIPS[ship].ability !== 'phase')) continue;
     const i = BOUNTIES.indexOf(id), tier = tiers[bounties.length];
     bounties.push({ id, target: BOUNTY_TARGETS[i][tier], reward: BOUNTY_REWARDS[i][tier] });
   }
@@ -364,10 +397,10 @@ export function describeCourse(seed = 1, flags = 0) { return deriveCourse(seed, 
 // able to hold objects.
 function asDoubles(o, keys) { for (let i = 0; i < keys.length; i++) { const k = keys[i], v = o[k]; o[k] = .5; o[k] = v; } return o; }
 function list() { const a = [null]; a.pop(); return a; }
-const RUN_DOUBLES = ['time', 'clock', 'radius', 'velocity', 'heat', 'energy', 'phase', 'guard', 'shieldClock', 'score', 'multiplier',
+const RUN_DOUBLES = ['time', 'clock', 'radius', 'velocity', 'heat', 'energy', 'phase', 'ward', 'guard', 'shieldClock', 'score', 'multiplier',
   'comboClock', 'deepTime', 'nextWave', 'waveDelay', 'nextCrosser', 'nextGate', 'nextPowerup', 'nextWell', 'nextComet', 'slotAt',
   'darkArrivedAt', 'darkDefeatedAt', 'nextBoss', 'breachAt', 'nextAttack', 'rng'];
-const RULE_DOUBLES = ['thrust', 'vmax', 'drag', 'dash', 'recharge', 'shardEnergy', 'heatGain', 'heatEdge', 'heatMax', 'jetSplit', 'gravity',
+const RULE_DOUBLES = ['thrust', 'dive', 'vmax', 'drag', 'dash', 'shot', 'ward', 'vent', 'recharge', 'shardEnergy', 'heatGain', 'heatEdge', 'heatMax', 'jetSplit', 'gravity',
   'field', 'waveGap', 'spawnAngle', 'magnet', 'closeGap', 'chain', 'scoreScale', 'armor'];
 const KNOT_DOUBLES = ['t', 'c', 'lo', 'hi'], RESERVE_DOUBLES = ['t0', 't1', 'lo', 'hi'];
 
@@ -381,9 +414,10 @@ function deriveRules(s) {
   for (let i = 0; i < GATE_CURSES.length; i++) curse += m[GATE_CURSES[i]] * CURSE_BONUS[i];
   const heatEdge = has('hotzone') ? .74 : .66;
   return asDoubles({
-    thrust: ship.thrust, vmax: ship.vmax, drag: ship.drag, dash: ship.dash,
+    ability: ship.ability, thrust: ship.thrust, dive: ship.dive, vmax: ship.vmax, drag: ship.drag, dash: ship.dash, shot: ship.shot, ward: ship.ward,
+    vent: ship.vent,
     recharge: has('starved') ? 0 : ship.recharge * (1 + .25 * m.overcharge),
-    shardEnergy: has('starved') ? 12 : ship.shards,
+    shardEnergy: has('starved') ? 2.4 * ship.shards : ship.shards,
     heatGain: ship.heat * (1 - .2 * m.coolant), heatEdge, heatMax: (m.glass ? 75 : 100) * ship.heatCap,
     jetSplit: Math.max(LANE_MID, heatEdge + .06),
     gravity: (has('heavy') ? 1.18 : has('light') ? .82 : 1) * (m.ballast ? 1.1 : 1),
@@ -403,9 +437,9 @@ export function createRun(seed = 1, flags = 0, override = null) {
   const s = {
     version: VERSION, seed: seed >>> 0 || 1, flags: canonicalFlags(flags), course, plan, mods: newMods(), rules: null,
     rng: plan.fieldSeed, time: 0, tick: 0, clock: 0, fieldUnits: 0,
-    radius: .8, velocity: 0, heat: 0, energy: 100, phase: 0, guard: 0, shield: 0, shieldClock: 0,
+    radius: .8, velocity: 0, heat: 0, energy: 100, phase: 0, ward: 0, guard: 0, shield: 0, shieldClock: 0,
     score: 0, multiplier: 1, combo: 0, comboClock: 0, maxCombo: 0, shards: 0, nearMisses: 0,
-    phaseThroughs: 0, crystals: 0, deepTime: 0,
+    phaseThroughs: 0, crystals: 0, shattered: 0, deepTime: 0,
     objects: list(), crossers: list(), attacks: list(), specials: list(), pending: list(),
     gates: list(), powerups: list(), mines: list(), wells: list(), portals: list(), comets: list(), flare: null, jets: null,
     timers: asDoubles({ magnet: 0, slow: 0, double: 0 }, TIMED),
@@ -460,11 +494,16 @@ function graze(s, points) {
 }
 // Returns true when the pilot dies. Tests build an immortal copy by making this return false.
 function die(s, cause) { s.alive = false; s.cause = cause; emit(s, { type: 'death', cause }); return true; }
-// Contact with a lethal hazard: Phase Shift grazes, a shield breaks, otherwise death.
-// Returns true when the pilot survives the contact.
+// Contact with a lethal hazard: Phase Shift grazes, a ward or else a shield breaks,
+// otherwise death. Returns true when the pilot survives the contact.
 function contact(s, cause, grazePoints) {
   if (s.phase > 0) { graze(s, grazePoints); return true; }
   if (s.guard > 0) return true;
+  if (s.ward > 0) {
+    s.ward = 0; s.guard = SHIELD_GUARD;
+    emit(s, { type: 'ward-break', radius: pilotRadius(s) });
+    return true;
+  }
   if (s.shield > 0) {
     s.shield = 0; s.shieldClock = 0; s.guard = SHIELD_GUARD;
     emit(s, { type: 'shield-break', radius: pilotRadius(s) });
@@ -1443,15 +1482,54 @@ function tickTimers(s) {
     if (s.shieldClock >= every) { s.shield = 1; s.shieldClock = 0; }
   }
 }
+// The ability button: the Resonance Pulse when it is ready, else the ship's ability.
 function handleDash(s, input) {
   if (input.dash && !s.dashHeld && (s.energy >= 100 || resonanceReady(s))) {
-    const pulse = resonanceReady(s);
+    const pulse = resonanceReady(s), r = s.rules;
     if (pulse) defeatBoss(s);
-    s.energy = 0; s.phase = pulse ? 2.5 : s.rules.dash;
-    s.heat = Math.max(0, s.heat - 35);
-    emit(s, { type: 'dash' });
+    s.energy = 0;
+    if (pulse || r.ability === 'phase') {
+      s.phase = pulse ? 2.5 : r.dash;
+      s.heat = Math.max(0, s.heat - (pulse ? 35 : r.vent));
+      emit(s, { type: 'dash' });
+    } else {
+      s.heat = clamp(s.heat - r.vent, 0, 100);
+      if (r.ability === 'shot') fireShot(s);
+      else { s.ward = r.ward; emit(s, { type: 'ward', seconds: r.ward }); }
+    }
   }
   s.dashHeld = !!input.dash;
+}
+// Breaker Shot: every hazard whose body overlaps the pilot's lane band, from SHOT_BACK rad
+// behind the nose to rules.shot rad ahead, is shattered. It never reaches crossers, beams,
+// jets, flares, wells or Darkn1de's attacks.
+function inShot(s, R, radius, angle, size) {
+  return angle > -SHOT_BACK && angle < s.rules.shot && Math.abs(radius - R) < SHOT_HALF + size;
+}
+function shatter(s, kind, id, radius, angle) {
+  s.shattered++;
+  emit(s, { type: 'shatter', kind, id, radius, angle });
+}
+function fireShot(s) {
+  const R = pilotRadius(s), shot = { type: 'shot', radius: R, reach: s.rules.shot, hits: 0 }, before = s.shattered;
+  emit(s, shot);
+  for (let i = 0, a = s.objects; i < a.length; i++) {
+    const o = a[i];
+    if (!o.checked && isHazard(o) && inShot(s, R, o.radius, o.angle, o.size)) { o.checked = o.collected = true; shatter(s, o.type, o.id, o.radius, o.angle); }
+  }
+  let n = 0;
+  for (let i = 0, a = s.mines; i < a.length; i++) {
+    const m = a[i];
+    if (!m.checked && inShot(s, R, m.radius, m.angle, m.size)) shatter(s, 'mine', m.id, m.radius, m.angle); else a[n++] = m;
+  }
+  s.mines.length = n;
+  n = 0;
+  for (let i = 0, a = s.comets; i < a.length; i++) {
+    const c = a[i];
+    if (!c.checked && c.warning <= 0 && inShot(s, R, c.radius, c.angle, c.size)) shatter(s, 'comet', c.id, c.radius, c.angle); else a[n++] = c;
+  }
+  s.comets.length = n;
+  shot.hits = s.shattered - before;
 }
 function movePilot(s, input) {
   const r = s.rules, lane = s.radius;
@@ -1463,7 +1541,7 @@ function movePilot(s, input) {
     const d = toGeo(s, w.radius) - lane;
     if (d < .35 && d > -.35) pull += d > 0 ? WELL_PULL : -WELL_PULL; // a mild pull toward its lane
   }
-  s.velocity += ((thrustActive(s, input.boost) ? r.thrust : 0) - gravity + pull - s.velocity * r.drag) * DT;
+  s.velocity += ((thrustActive(s, input.boost) ? r.thrust : -r.dive) - gravity + pull - s.velocity * r.drag) * DT;
   s.velocity = clamp(s.velocity, -r.vmax, r.vmax);
   s.radius += s.velocity * DT;
   if (s.radius > LANE_MAX) { s.radius = LANE_MAX; s.velocity = Math.min(0, s.velocity); }
@@ -1532,6 +1610,7 @@ export function step(s, input) {
   directBoss(s);
   directPhases(s);
   s.phase = Math.max(0, s.phase - DT);
+  if (s.ward > 0 && (s.ward = Math.max(0, s.ward - DT)) === 0) emit(s, { type: 'ward-end' });
   s.guard = Math.max(0, s.guard - DT);
   handleDash(s, input);
   s.energy = Math.min(100, s.energy + DT * s.rules.recharge);

@@ -137,12 +137,13 @@ test('dense moves the field about 20% faster', () => {
   assert.ok(Math.abs(dense.objects[0].speed / plain.objects[0].speed - 1.2) < 1e-9);
 });
 test('crystal rocks shatter under Phase Shift for points, charge and two stacks, and kill otherwise', () => {
-  const s = quiet(); s.energy = 100;
+  // A Phase Shift ship (seed 42 alone would fly the Glacier, whose button raises a shield).
+  const s = quiet(42, 0, { anomalies: [], ship: 0 }); s.energy = 100;
   s.objects = [obj(s, 'crystal', .8, .005, .036)];
   step(s, { dash: true });
   const e = s.events.find(x => x.type === 'crystal');
   assert.ok(e && e.combo === 2); assert.equal(s.combo, 2); assert.ok(s.energy >= 25); assert.equal(s.objects.length, 0);
-  // An unarmoured hull (the Glacier would absorb the hit with its built-in shield).
+  // Without a Phase Shift the crystal is debris.
   const t = quiet(42, 0, { anomalies: [], ship: 0 }); t.objects = [obj(t, 'crystal', .8, .005, .036)]; step(t, {});
   assert.equal(t.alive, false); assert.match(t.cause, /debris/);
 });

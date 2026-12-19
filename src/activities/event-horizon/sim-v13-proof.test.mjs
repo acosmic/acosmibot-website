@@ -26,6 +26,10 @@ test('a pilot flying the guaranteed corridor is never touched, with or without p
   assert.deepEqual(hits, []);
   // The sweep must reach the boss and take pickups, or it proves little.
   assert.ok(sum('gates') > results.length && sum('powerups') > results.length && sum('bossRounds') > results.length / 4);
+  // Kestrel and Glacier ship flights fire their Breaker Shot / Ice Shield all along.
+  const fired = ship => results.filter(r => r.override?.ship === ship).reduce((n, r) => n + r.fired, 0);
+  t.diagnostic(`abilities fired: Breaker Shot ${fired(1)}, Ice Shield ${fired(2)}`);
+  assert.ok(fired(1) > 20 && fired(2) > 20);
 });
 
 // Darkn1de coverage: real sweeps through the boss and at least 120 s beyond, for standard,

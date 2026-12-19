@@ -27,7 +27,9 @@ function fly(s, seconds, onTick) {
 test('describeCourse is unchanged from the first v13 schedule (3,000 standard and Daily courses)', () => {
   const parts = [];
   for (let seed = 1; seed <= 3000; seed++) parts.push(JSON.stringify(describeCourse(seed * 2654435761 >>> 0, seed % 8 === 7 ? 0 : seed % 2 ? 0 : DAILY(seed % 7))));
-  assert.equal(fnv(parts.join('\n')), 'e80e9a8');
+  // Re-pinned for the ship abilities: Breaker Shot and Ice Shield courses are never offered
+  // the "phase through" bounty (sim-v13-abilities.test checks that nothing else differs).
+  assert.equal(fnv(parts.join('\n')), '6c14551d');
 });
 
 test('the signature phase opens light at 8-11 s; shorter phases follow after a 4 s breather', () => {

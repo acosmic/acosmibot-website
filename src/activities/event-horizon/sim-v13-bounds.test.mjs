@@ -38,7 +38,7 @@ test(`state stays bounded for ${SEEDS} seeds x ${TICKS} ticks of random input (d
         if (n > CAPS[key]) assert.fail(`${key} = ${n} > ${CAPS[key]} (seed ${s.seed}, tick ${s.tick})`);
       }
       if (s.radius < .465 - 1e-9 || s.radius > 1.065 + 1e-9) assert.fail('radius ' + s.radius);
-      if (Math.abs(s.velocity) > .37 + 1e-9 || s.heat < 0 || s.heat > 100 || s.energy < 0 || s.energy > 100) assert.fail('pilot bounds');
+      if (Math.abs(s.velocity) > Math.max(...E.SHIPS.map(ship => ship.vmax)) + 1e-9 || s.heat < 0 || s.heat > 100 || s.energy < 0 || s.energy > 100) assert.fail('pilot bounds');
       if (!(s.score >= 0 && s.score <= 1e9) || s.multiplier < 1 || s.multiplier > 5 || s.combo > 9999 || s.resonance > 10) assert.fail('score bounds');
       if (s.phase > 2.5 || s.guard > .6 || s.shield > 1 || s.timers.magnet > 8 || s.timers.slow > 5 || s.timers.double > 8) assert.fail('timer bounds');
       if (s.flare && Object.keys(s.flare).join() !== FLARE_KEYS) assert.fail('flare shape ' + Object.keys(s.flare));

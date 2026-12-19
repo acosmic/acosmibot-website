@@ -11,6 +11,10 @@
 // (mines home by design and commit inside their corridor band); with `pickups` it takes
 // every power-up, one gate of every trio (cycling low, middle, high) and every rift portal
 // entry by aiming at that pickup's lane inside its band; fires the Resonance Pulse when ready. No Phase Shift.
+// Ship flights with `ability` also fire a Breaker Shot or Ice Shield whenever it is full: the
+// shot only removes hazards and the shield does not hide a contact from this probe (the hook
+// below records it first), so neither can mask a hole in the proof, and a ship's ability is
+// proven not to break the corridor. Phase ships never shift here (a Shift would hide hits).
 //
 // Each flight also counts "unproven spawns": lethal entities that appear while the
 // committed corridor reaches less than the reaction time ahead, or after a planner fault.
@@ -59,10 +63,11 @@ function lethalIds(s, out) {
   return out;
 }
 
-export function probeFlight(E, seed, flags, override, seconds, pickups) {
+export function probeFlight(E, seed, flags, override, seconds, pickups, ability = false) {
   E.PROBE.length = 0;
   const s = E.createRun(seed, flags, override), dodge = new Map(), seen = new Set(), ids = [];
-  let dry = 0, unproven = 0, gates = 0, powerups = 0, portals = 0, faults = 0, firstDefeat = -1;
+  let dry = 0, unproven = 0, gates = 0, powerups = 0, portals = 0, faults = 0, firstDefeat = -1, fired = 0;
+  const fires = ability && s.rules.ability !== 'phase';
   for (let i = 0; i < seconds * 60 && s.alive; i++) {
     const picks = [];
     if (pickups) {
@@ -85,8 +90,8 @@ export function probeFlight(E, seed, flags, override, seconds, pickups) {
       if (dodge.get(m.id)) target = lane + dodge.get(m.id) * .078;
     }
     const want = target - s.radius - s.velocity * .3 > 0;
-    E.step(s, { boost: E.isInverted(s) ? !want : want, dash: E.resonanceReady(s) });
-    for (const e of s.events) if (e.type === 'gate-pass') gates++; else if (e.type === 'powerup') powerups++; else if (e.type === 'portal') portals++; else if (e.type === 'boss-defeated' && firstDefeat < 0) firstDefeat = s.time;
+    E.step(s, { boost: E.isInverted(s) ? !want : want, dash: E.resonanceReady(s) || (fires && s.energy >= 100) });
+    for (const e of s.events) if (e.type === 'shot' || e.type === 'ward') fired++; else if (e.type === 'gate-pass') gates++; else if (e.type === 'powerup') powerups++; else if (e.type === 'portal') portals++; else if (e.type === 'boss-defeated' && firstDefeat < 0) firstDefeat = s.time;
     const isDry = s.alive && s.knots[s.knots.length - 1].t < s.clock + REACT;
     if (isDry) dry++;
     const broken = isDry || s.planFaults > faults;
@@ -95,7 +100,7 @@ export function probeFlight(E, seed, flags, override, seconds, pickups) {
   }
   const hits = [];
   for (const h of E.PROBE) { const last = hits[hits.length - 1]; if (!last || last.cause !== h.cause || h.tick - last.lastTick > 2) hits.push({ ...h, lastTick: h.tick }); else last.lastTick = h.tick; }
-  return { seed, flags, override, pickups, seconds: s.time, clock: s.clock, faults: s.planFaults, dry, unproven, gates, powerups, portals,
+  return { seed, flags, override, pickups, ability, fired, seconds: s.time, clock: s.clock, faults: s.planFaults, dry, unproven, gates, powerups, portals,
     bossRounds: s.bossRound, afterBoss: firstDefeat < 0 ? -1 : s.time - firstDefeat, spawned: seen.size, hits: hits.map(h => `${h.t.toFixed(1)}s ${h.cause.split('.')[0]} [${h.kinds || '-'}${h.dark ? ' dark' + h.dark : ''}]`) };
 }
 
@@ -116,17 +121,18 @@ export function probeJobs(n, seconds) {
   return jobs;
 }
 
-// Every ship on every anomaly and every Daily format (ship override; half with pickups).
+// Every ship on every anomaly and every Daily format (ship override; half with pickups),
+// firing its Breaker Shot or Ice Shield whenever full (see the header).
 // The planner reads the ship's thrust, top speed and damping, so each ship is proven on its
 // own, heavy gravity and white hole included.
 export function shipJobs(n, seconds) {
   const jobs = [], seedAt = (i, salt) => (Math.imul(i + 1, 2654435761) ^ salt) >>> 0;
   for (let ship = 0; ship < 4; ship++) {
     for (const id of ['heavy', 'light', 'retro', 'dense', 'inverted', 'starved', 'hotzone', 'whitehole'])
-      for (let i = 0; i < n; i++) jobs.push({ seed: seedAt(i, 0x5a1700 + ship), flags: i % 2 ? 1 | ((i % 6) << 1) : 0, override: { ship, anomalies: [id] }, seconds, pickups: i % 2 === 1 });
+      for (let i = 0; i < n; i++) jobs.push({ seed: seedAt(i, 0x5a1700 + ship), flags: i % 2 ? 1 | ((i % 6) << 1) : 0, override: { ship, anomalies: [id] }, seconds, pickups: i % 2 === 1, ability: true });
     for (const format of ['sprint', 'depth', 'bossrush'])
-      for (let i = 0; i < n; i++) jobs.push({ seed: seedAt(i, 0x5a1800 + ship), flags: 1 | ((i % 7) << 1), override: { ship, format }, seconds, pickups: i % 2 === 1 });
-    for (let i = 0; i < n; i++) jobs.push({ seed: seedAt(i, 0x5a1900 + ship), flags: 0, override: { ship, anomalies: ['heavy', 'hotzone'] }, seconds, pickups: i % 2 === 1 });
+      for (let i = 0; i < n; i++) jobs.push({ seed: seedAt(i, 0x5a1800 + ship), flags: 1 | ((i % 7) << 1), override: { ship, format }, seconds, pickups: i % 2 === 1, ability: true });
+    for (let i = 0; i < n; i++) jobs.push({ seed: seedAt(i, 0x5a1900 + ship), flags: 0, override: { ship, anomalies: ['heavy', 'hotzone'] }, seconds, pickups: i % 2 === 1, ability: true });
   }
   return jobs;
 }
@@ -151,7 +157,7 @@ export async function runProbe(jobs, threads = Math.max(1, availableParallelism(
 if (!isMainThread) {
   const E = await loadProbeEngine();
   parentPort.on('message', ({ i, job }) => {
-    try { parentPort.postMessage({ i, result: probeFlight(E, job.seed, job.flags, job.override, job.seconds, job.pickups) }); }
+    try { parentPort.postMessage({ i, result: probeFlight(E, job.seed, job.flags, job.override, job.seconds, job.pickups, job.ability) }); }
     catch (e) { parentPort.postMessage({ i, error: String(e && e.stack || e) }); }
   });
 } else if (process.argv[1] && process.argv[1].endsWith('eh13-probe.mjs')) {

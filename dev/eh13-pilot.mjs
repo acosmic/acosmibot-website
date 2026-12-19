@@ -3,13 +3,26 @@
 // The pilot only uses the public engine API: it clones the run state, tries a set of
 // candidate controls on the clones for a short horizon, and flies the best one. Each
 // candidate holds a target lane with a simple controller (boost when below target,
-// corrected for inverted controls); some candidates fire Phase Shift.
+// corrected for inverted controls); some candidates press the ability button.
+//
+// Abilities. The pilot treats every ship's ability (Phase Shift, Cloak, Breaker Shot,
+// Ice Shield) the same way: it keeps the charge for emergencies and, when every plain plan dies
+// inside the horizon, tries pressing the button at a few moments on every lane. The
+// rollouts run the real engine, so they see exactly what each ability does (a Phase
+// Shift passes through, a Breaker Shot clears only the hazards in the lane ahead at the
+// moment it fires, an Ice Shield absorbs one hit; while one is up, plain plans that take a
+// single hit survive too) and keep the plan that survives best.
+// Crystal hunting (spending a full Phase Shift to shatter an inbound crystal) is off by
+// default (`hunt: true` turns it on, phase ships only): it is a use only phase ships have,
+// and it cost the expert pilot both length and score (Wayfarer, 400 seeds, 300 s cap:
+// median 204 s / 514k with it, 300 s / 737k without), so with it on, ship comparisons
+// measured the hunting rather than the ships.
 //
 // With `pickups` (the default for balance runs) a plan is also worth what it collects
 // inside the horizon: gates, power-ups, Resonance Shards, crystals shattered with Phase
 // Shift, and bounties completed. Survival still outweighs everything, so the pilot takes
-// a pickup only when the search finds a safe line to it. When Phase Shift is charged and
-// a crystal is inbound it also tries dash plans aimed at it.
+// a pickup only when the search finds a safe line to it. With `hunt`, when a phase ship's
+// Phase Shift is charged and a crystal is inbound it also tries dash plans aimed at it.
 //
 // When the pilot dies, it rewinds to a checkpoint 1.5-6 s earlier and re-flies that
 // stretch with a deeper two-stage search. A death that survives every rewind is a
@@ -74,18 +87,20 @@ function bestPlan(engine, s, opts, deep) {
   if (engine.resonanceReady(s)) return { first: .85, second: .85, switchAt: -1, dashAt: 0, survived: H };
   if (!deep) for (const lane of LANES) consider({ first: lane, second: lane, switchAt: -1, dashAt: -1 });
   else for (const a of DEEP_LANES) for (const b of DEEP_LANES) consider({ first: a, second: b, switchAt: 45, dashAt: -1 });
-  if (opts.pickups && !deep && best.survived >= H && s.energy >= 100 && crystalInbound(s)) {
+  if (opts.pickups && opts.hunt === true && !deep && best.survived >= H && s.energy >= 100 && phaseShip(s) && crystalInbound(s)) {
     // Shatter an inbound crystal with Phase Shift when a line to it is safe.
     for (const at of DASH_OFFSETS) for (const lane of LANES) consider({ first: lane, second: lane, switchAt: -1, dashAt: at });
   }
   if (best.survived < H && s.energy >= 100) {
-    // Every plain plan dies inside the horizon: try Phase Shift at a few moments.
+    // Every plain plan dies inside the horizon: try the ability at a few moments.
     const lanes = deep ? DEEP_LANES : LANES;
     for (const at of DASH_OFFSETS) for (const lane of lanes) consider({ first: lane, second: lane, switchAt: -1, dashAt: at });
   }
   return best;
 }
 
+// Engines before the abilities have no rules.ability: every ship there has Phase Shift.
+const phaseShip = s => (s.rules.ability ?? 'phase') === 'phase';
 function crystalInbound(s) {
   for (let i = 0; i < s.objects.length; i++) { const o = s.objects[i]; if (o.type === 'crystal' && o.angle > .05 && o.angle < .9) return true; }
   return false;

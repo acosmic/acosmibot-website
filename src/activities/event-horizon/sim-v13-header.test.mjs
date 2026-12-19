@@ -37,7 +37,7 @@ export function parseHeader(src) {
 }
 
 const TABLES = { FORMATS: E.FORMATS, ANOMALIES: E.ANOMALIES, PHASE_KINDS: E.PHASE_KINDS, FORMATIONS: E.FORMATIONS,
-  POWERUPS: E.POWERUPS, BOUNTIES: E.BOUNTIES };
+  POWERUPS: E.POWERUPS, BOUNTIES: E.BOUNTIES, ABILITIES: E.ABILITIES };
 function checkValue(v, type, where) {
   if (Object.is(v, -0)) return `${where} is -0`;
   if (typeof v === 'number' && !Number.isFinite(v)) return `${where} is ${v}`;
