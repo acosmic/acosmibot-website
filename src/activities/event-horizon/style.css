@@ -1120,7 +1120,10 @@ h1 span{filter:none}
 .ship-option[data-locked] .ship-art img{filter:saturate(.6) brightness(.8)}
 /* A sixth subgrid row holds the buy panel, so prices and buttons line up across a row. */
 @supports (grid-template-rows:subgrid){.ship-option.glass{grid-row:span 6}}
-.ship-buy{display:grid;align-content:start;gap:6px;margin-top:7px;padding-top:8px;border-top:1px solid #ffffff1c}
+/* A column whose buttons sit at the bottom of the shared row: a price that wraps (3,000,000 on a
+   narrow card) never pushes one card's Buy button below its neighbours'. */
+.ship-buy{display:flex;flex-direction:column;gap:6px;margin-top:7px;padding-top:8px;border-top:1px solid #ffffff1c}
+.ship-buy>.ship-actions{margin-top:auto}
 .ship-price{font-family:var(--display);font-size:12px;font-weight:700;letter-spacing:.03em;color:var(--gold-ink,#ffe7a3);font-variant-numeric:tabular-nums}
 .ship-option[data-step=short] .ship-price{color:#ffc38a}
 .ship-option[data-step=error] .ship-price{color:#ffbcaa;font-family:inherit;letter-spacing:0}

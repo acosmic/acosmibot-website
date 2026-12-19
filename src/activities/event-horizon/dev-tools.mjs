@@ -122,10 +122,13 @@ const PILOTS = ['Nova', 'Orbit Kid', 'Pulsar Pete', 'Vega', 'Halley', 'Quasar Qu
 const entry = (i, extra) => ({ playerId: `p${i}`, name: PILOTS[i % PILOTS.length], avatar: null, rank: i + 1, ...extra });
 function json(body, status = 200) { return new Response(status === 204 ? null : JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } }); }
 
-// Ships (like the API): the Wayfarer is free, the others cost SHIP_PRICE from the bank.
+// Ships (like the API): the Wayfarer is free, the others cost their SHIP_PRICES entry from the
+// bank. A purchase names the price shown; a different one (or none, for a ship whose price is
+// not the legacy flat price) is refused with 409 price_changed and charges nothing.
 // shipFail: 'load' (GET /ships fails), 'buy' (purchase fails), 'timeout' (purchase charges,
 // then the reply is lost: a retry must report already owned). shipDelay: ms per ship call.
-export const MOCK_SHIP_PRICE = 1_000_000;
+export const MOCK_SHIP_PRICES = Object.freeze({ 1: 1_000_000, 2: 1_000_000, 3: 3_000_000 });
+export const MOCK_LEGACY_PRICE = 1_000_000;
 const wait = ms => ms > 0 ? new Promise(resolve => setTimeout(resolve, ms)) : null;
 
 export function createMockServer({ weekday = utcWeekday(), dailySeed = 2813285858, course = 'auto', dailyUsed = false, dayIndex = utcWeekday(),
@@ -133,7 +136,9 @@ export function createMockServer({ weekday = utcWeekday(), dailySeed = 281328585
   const config = { enabled: true, version: configVersion, engineHash: configHash, watchEnabled: false };
   const flags = dailyFlags(weekday), state = { dailyUsed, runs: new Map(), next: 1, attempts: 12, deaths: 11, best: 61234, dailyBest: null,
     weekly: { score: 214500, days: 3 }, bank: balance, owned: new Set([0, ...owned]), shipFail, shipDelay, purchases: 0 };
-  const hangar = () => ({ owned: [...state.owned].sort(), purchasable: [1, 2, 3], price: MOCK_SHIP_PRICE, balance: state.bank });
+  const hangar = () => ({ owned: [...state.owned].sort(), purchasable: [1, 2, 3],
+    prices: Object.fromEntries(Object.entries(MOCK_SHIP_PRICES).map(([id, price]) => [String(id), price])), price: MOCK_LEGACY_PRICE, balance: state.bank });
+  const shipBody = ship => ({ ship, owned: [...state.owned].sort(), price: MOCK_SHIP_PRICES[ship], balance: state.bank });
   // Date.now (not new Date()) so a dev clock shift can walk the mock across 00:00 UTC:
   // a later day gets its own seed and that day's weekday.
   const dayNow = () => new Date(Date.now()).toISOString().slice(0, 10), today = dayNow();
@@ -172,17 +177,22 @@ export function createMockServer({ weekday = utcWeekday(), dailySeed = 281328585
     }
     if (method === 'POST' && path === '/ships/purchase') {
       await wait(state.shipDelay);
-      const ship = body?.ship;
-      if (body?.version !== ENGINE_VERSION || ![1, 2, 3].includes(ship)) return json({ error: 'Request fields are invalid.', code: 'invalid_request' }, 400);
-      if (state.shipFail === 'buy') return json({ error: 'The hangar is reconnecting. Try again shortly.', code: 'unavailable' }, 503);
-      if (state.owned.has(ship)) return json({ result: 'already_owned', ship, ...hangar() });
-      if (state.bank < MOCK_SHIP_PRICE) {
-        const shortfall = MOCK_SHIP_PRICE - state.bank;
-        return json({ error: `You need ${shortfall.toLocaleString('en-US')} more Acosmicoins in your bank.`, code: 'insufficient_funds', shortfall, depositCommand: '/bank deposit', ship, ...hangar() }, 409);
+      const ship = body?.ship, keys = Object.keys(body ?? {});
+      const priceOk = !('price' in (body ?? {})) || (Number.isSafeInteger(body.price) && body.price > 0 && body.price < 2 ** 31);
+      if (body?.version !== ENGINE_VERSION || ![1, 2, 3].includes(ship) || !priceOk || keys.some(k => !['ship', 'version', 'price'].includes(k))) {
+        return json({ error: 'Request fields are invalid.', code: 'invalid_request' }, 400);
       }
-      state.bank -= MOCK_SHIP_PRICE; state.owned.add(ship); state.purchases++;
+      if (state.shipFail === 'buy') return json({ error: 'The hangar is reconnecting. Try again shortly.', code: 'unavailable' }, 503);
+      if (state.owned.has(ship)) return json({ result: 'already_owned', ...shipBody(ship) });
+      const price = MOCK_SHIP_PRICES[ship];
+      if ((body.price ?? MOCK_LEGACY_PRICE) !== price) return json({ error: 'The price changed. Check it and try again.', code: 'price_changed', ...shipBody(ship) }, 409);
+      if (state.bank < price) {
+        const shortfall = price - state.bank;
+        return json({ error: `You need ${shortfall.toLocaleString('en-US')} more Acosmicoins in your bank.`, code: 'insufficient_funds', shortfall, depositCommand: '/bank deposit', ...shipBody(ship) }, 409);
+      }
+      state.bank -= price; state.owned.add(ship); state.purchases++;
       if (state.shipFail === 'timeout') { state.shipFail = null; return json({ error: 'Gateway timeout', code: 'unavailable' }, 504); }
-      return json({ result: 'purchased', ship, ...hangar() });
+      return json({ result: 'purchased', ...shipBody(ship) });
     }
     if (method === 'POST' && path === '/runs') {
       if (body?.version !== ENGINE_VERSION) return json({ error: 'Wrong engine version.', code: 'invalid_request' }, 400);

@@ -5,12 +5,12 @@
 // never as an empty bar against a full one). The choice is
 // saved next to the other lobby preferences. A Daily always flies the ship of the day.
 // Ships other than the Wayfarer are bought from the bank (ship-shop.mjs): a locked card
-// keeps its art and stats, shows the price, and buys in two steps inside the card.
+// keeps its art and stats, shows its own price, and buys in two steps inside the card.
 import { SHIPS } from './sim.mjs';
 import { SHIP_COPY, shipRows, BASE_SHIP } from './course-copy.mjs';
 import { readShip, saveShip } from './flight-setup.mjs';
 import { riderArt } from './rocket-art.mjs';
-import { emptyHangar, withServer, flyableShip, startBuy, afterCheck, confirmBuy, afterPurchase, cardModel, lockedLabel, coins, owns } from './ship-shop.mjs';
+import { emptyHangar, withServer, flyableShip, startBuy, afterCheck, confirmBuy, afterPurchase, cardModel, lockedLabel, coins, owns, priceOf, purchaseRequest } from './ship-shop.mjs';
 
 // Each ship is a collectible card: a serial, the ship's model, a signature colour and
 // a stat table in a fixed order (course-copy shipRows: lane speed, heat, the ability and
@@ -64,7 +64,8 @@ function lockIcon(doc) {
   return svg;
 }
 
-// shop: { load(): Promise<GET /ships body>, buy(ship): Promise<purchase body> }; both
+// shop: { load(): Promise<GET /ships body>, buy({ ship, price }): Promise<purchase body> } (price:
+// the Acosmicoins the confirm step showed; the server charges nothing if it changed); both
 // throw errors.mjs flight errors ({ code, status, body }). Without a ranked session
 // (casual, or not connected yet) the picker shows locks and offers no Buy button.
 export function createShipPicker({ root, storage, onChange = () => {}, doc = document, shop = null }) {
@@ -144,7 +145,7 @@ export function createShipPicker({ root, storage, onChange = () => {}, doc = doc
     options.replaceChildren(...nodes);
     const owned = hangar.owned.size;
     status.hidden = !(hangar.canBuy && hangar.status === 'ready' && hangar.balance != null);
-    if (!status.hidden) status.textContent = `Your bank: ${coins(hangar.balance)}${owned < SHIPS.length && hangar.price != null ? ` · Wayfarer is free; each other ship costs ${coins(hangar.price)} once and flies in every server.` : ''}`;
+    if (!status.hidden) status.textContent = `Your bank: ${coins(hangar.balance)}${owned < SHIPS.length ? ' · The Wayfarer is free. Other ships are bought once, at the price on their card, and fly in every server.' : ''}`;
     // Put focus back where the pilot was (or where the flow moved them).
     // A flow step may move focus, but only while the pilot is still in the picker (a late
     // network reply never pulls focus away from, say, the Launch button).
@@ -167,7 +168,8 @@ export function createShipPicker({ root, storage, onChange = () => {}, doc = doc
   function setFlow(next, token) {
     if (token !== flowToken) return false;
     flow = next;
-    if (flow?.step === 'confirm') { moveFocus(flow.ship, 'confirm'); say(`${cardModel(flow.ship, { hangar, equipped: current(), flow }).text}. Confirm to spend ${coins(hangar.price)}.`); }
+    if (flow?.step === 'confirm') { moveFocus(flow.ship, 'confirm'); say(`${cardModel(flow.ship, { hangar, equipped: current(), flow }).text}. Confirm to spend ${coins(flow.price)}.`); }
+    else if (flow?.step === 'changed') { moveFocus(flow.ship, 'buy'); const price = priceOf(hangar, flow.ship); say(`${flow.message}${price != null ? ` ${SHIP_COPY[flow.ship].name}: ${coins(price)}.` : ''}`); }
     else if (flow?.step === 'short') { const m = cardModel(flow.ship, { hangar, equipped: current(), flow }); moveFocus(flow.ship, 'recheck'); say(`${m.text}. ${m.detail}`); }
     else if (flow?.step === 'error') { moveFocus(flow.ship, flow.retry === 'check' ? 'recheck' : 'retry'); say(flow.message); }
     render();
@@ -189,7 +191,7 @@ export function createShipPicker({ root, storage, onChange = () => {}, doc = doc
     const token = ++flowToken;
     flow = confirmBuy(flow); moveFocus(id, 'confirm'); say('Buying.'); render();
     let outcome;
-    try { outcome = { ok: true, body: await shop.buy(id) }; }
+    try { outcome = { ok: true, body: await shop.buy(purchaseRequest(flow)) }; }
     catch (error) { outcome = { ok: false, error }; }
     if (token !== flowToken) return;
     const result = afterPurchase(flow, hangar, outcome);
@@ -199,18 +201,20 @@ export function createShipPicker({ root, storage, onChange = () => {}, doc = doc
       return;
     }
     setFlow(result.flow, token);
+    // A refused price: re-read owned ships, prices and bank so the first step is current.
+    if (result.reload) refresh();
   }
 
   function act(id, action) {
     if (!shop || !hangar.canBuy) return;
     if (action === 'buy' || action === 'recheck') return void check(id);
     if (action === 'confirm' && flow?.ship === id && flow.step === 'confirm') return void purchase(id);
-    if (action === 'retry') { flow = { ship: id, step: 'confirm' }; return void purchase(id); }
+    if (action === 'retry' && flow?.ship === id && flow.step === 'error' && flow.price != null) { flow = { ship: id, step: 'confirm', price: flow.price }; return void purchase(id); }
     if (action === 'reload') return void refresh();
     if (action === 'cancel' && flow?.ship === id && flow.step !== 'buying') { flowToken++; flow = null; moveFocus(id, 'buy'); say('Purchase cancelled.'); render(); }
   }
 
-  // Reload the hangar (owned ships, price, bank). Ignored when this session cannot buy.
+  // Reload the hangar (owned ships, prices, bank). Ignored when this session cannot buy.
   async function refresh() {
     if (!shop || !hangar.canBuy) { render(); return hangar; }
     const token = ++loadToken;

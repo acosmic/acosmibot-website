@@ -142,7 +142,7 @@ const flightHud=createFlightHud({root:$('game'),reduced:()=>reduced});
 // Ships other than the Wayfarer are bought from the bank on their cards (ship-shop.mjs);
 // the server also refuses a ranked ticket for a ship the pilot does not own.
 const shipPicker=createShipPicker({root:$('ship-picker'),storage:(()=>{try{return localStorage;}catch{return null;}})(),onChange:ship=>{sound.play('click');syncAbilityCopy(ship);},
-  shop:{load:()=>api('/ships'),buy:ship=>api('/ships/purchase',{ship,version:ENGINE_VERSION})}});
+  shop:{load:()=>api('/ships'),buy:({ship,price})=>api('/ships/purchase',{ship,price,version:ENGINE_VERSION})}});
 let particles = [], stars = [], backdrop;
 const keys = new Set(), pointers = new Set();
 const boostKeys = new Set(['Space', 'KeyW', 'ArrowUp']);
