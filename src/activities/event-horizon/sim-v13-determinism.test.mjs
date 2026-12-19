@@ -75,7 +75,7 @@ for (var i = 0; i < ${seeds}; i++) {
       else if (ev.type === 'powerup') reached['powerup=' + ev.kind] = 1;
       else if (ev.type === 'gate-pass') reached['gate=' + ev.effect] = 1;
       else if (ev.type === 'portal' || ev.type === 'boss-defeated' || ev.type === 'shield-break' || ev.type === 'bounty' || ev.type === 'finish'
-        || ev.type === 'shot' || ev.type === 'shatter' || ev.type === 'ward' || ev.type === 'ward-end' || ev.type === 'ward-break') reached[ev.type] = 1;
+        || ev.type === 'shot' || ev.type === 'shatter' || ev.type === 'ward' || ev.type === 'ward-end' || ev.type === 'ward-break' || ev.type === 'burst') reached[ev.type] = 1;
     }
     if (s.tick % 600 === 0) hashes.push(fnv(JSON.stringify(s)));
   }
@@ -105,7 +105,11 @@ const skip = !existsSync(JSC) && 'JavaScriptCore jsc not present on this machine
 test(`V8 and JavaScriptCore agree on ${SEEDS} seeds x ${TICKS} ticks (deaths disabled)`, { skip, timeout: 900000 }, () => {
   const immortal = strip(source).replace('function die(s, cause) {', 'function die(s, cause) { return false;');
   assert.notEqual(immortal, strip(source));
-  compare('immortal', runBoth(immortal + driver(SEEDS, TICKS, true, false)));
+  const out = runBoth(immortal + driver(SEEDS, TICKS, true, false));
+  compare('immortal', out);
+  // Random input runs into hazards: Ice Shields break and burst on both engines.
+  const reached = new Set(out[0].split('\n').slice(0, -1).flatMap(line => line.split(':')[8].split(' ')));
+  for (const k of ['ward-break', 'burst']) assert.ok(reached.has(k), k + ' not reached');
 });
 test(`V8 and JavaScriptCore agree on ${SEEDS} real flights through every phase, Darkn1de, power-up and gate effect`, { skip, timeout: 900000 }, () => {
   const [a, b] = runBoth(strip(source) + driver(SEEDS, TICKS, false, true));
