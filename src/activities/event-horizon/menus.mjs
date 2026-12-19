@@ -12,6 +12,7 @@ export function createTabs({ list, attr, onSelect = () => {}, doc = document }) 
   function select(name, { focus = false } = {}) {
     const next = shownTab(shown(), name);
     if (!next) return;
+    const previous = current;
     current = next;
     for (const button of buttons()) {
       const on = button.getAttribute(attr) === next;
@@ -21,7 +22,7 @@ export function createTabs({ list, attr, onSelect = () => {}, doc = document }) 
       if (panel) panel.hidden = !on;
       if (on && focus) button.focus({ preventScroll: true });
     }
-    onSelect(next);
+    onSelect(next, previous);
   }
   list.addEventListener('click', event => {
     const button = event.target.closest('[role=tab]');

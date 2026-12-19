@@ -167,7 +167,7 @@ let watching=false, watchedStatus='connecting', watchedInput=0, lastWatchFrame=0
 let liveFlights=[], liveStatus='connecting';
 const playback=new SnapshotPlayback();
 // ---- Menus: lobby tabs, the Settings dialog and the small standings cards --------------------------
-const lobbyTabs=createTabs({list:$('lobby-tabs'),attr:'data-tab',onSelect:tab=>{if(tab==='boards')syncRecords();}});
+const lobbyTabs=createTabs({list:$('lobby-tabs'),attr:'data-tab',onSelect:(tab,previous)=>{if(tab!==previous)$('lobby-panels').scrollTop=0;if(tab==='boards')syncRecords();}});
 const settingsTabs=createTabs({list:$('settings-tabs'),attr:'data-stab'});
 const settings=createDialog({layer:$('settings'),dialog:$('settings-dialog'),inert:[$('overlay')],initial:()=>settingsTabs.button});
 $('open-settings').addEventListener('click',()=>settings.open($('open-settings')));

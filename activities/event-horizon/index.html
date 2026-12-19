@@ -35,7 +35,7 @@
             <div id="lobby-tabs" class="tabs main" role="tablist" aria-label="Lobby"><button type="button" role="tab" id="tab-play" data-tab="play" aria-controls="panel-play" aria-selected="true" tabindex="0">Play</button><button type="button" role="tab" id="tab-hangar" data-tab="hangar" aria-controls="panel-hangar" aria-selected="false" tabindex="-1">Hangar</button><button type="button" role="tab" id="tab-boards" data-tab="boards" aria-controls="panel-boards" aria-selected="false" tabindex="-1">Leaderboards</button><button type="button" role="tab" id="tab-howto" data-tab="howto" aria-controls="panel-howto" aria-selected="false" tabindex="-1">How to play</button></div>
             <div class="top-right"><p id="bank-chip" class="chip gold" role="img" hidden><span class="chip-label">Bank</span> <span class="coin" aria-hidden="true">◆</span> <span id="bank-value"></span></p><button id="open-settings" type="button" class="icon-btn" aria-label="Settings" aria-haspopup="dialog"><svg class="cog" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.9.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.9.3 1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.9-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.9 1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button></div>
           </header>
-          <div class="panels">
+          <div id="lobby-panels" class="panels">
             <section id="panel-play" class="panel" role="tabpanel" aria-labelledby="tab-play" tabindex="-1">
               <div class="play">
                 <div class="col">
@@ -110,7 +110,7 @@
               <p id="record"></p>
               <p id="weekly-result" hidden></p>
               <div class="actions"><button id="fly-again" type="button" class="btn primary">Fly again</button><button id="crash-replay" type="button" class="btn" hidden>Watch crash replay</button><button id="resubmit" type="button" class="btn" hidden>Retry score check</button><button id="results-lobby" type="button" class="btn ghost">Lobby</button></div>
-              <dl id="course-summary" class="course-summary" aria-label="Course summary" hidden></dl>
+              <details class="results-more"><summary>Course summary</summary><dl id="course-summary" class="course-summary" aria-label="Course summary" hidden></dl></details>
               <p id="result-counts" class="dim"></p>
             </div>
             <section id="results-board" class="card mini" aria-labelledby="results-board-title" hidden><div class="head"><h3 id="results-board-title">All time · Top score</h3></div><ol id="results-standings" class="standings"></ol></section>

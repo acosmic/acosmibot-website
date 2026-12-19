@@ -34,7 +34,7 @@
 #viewer-count{position:absolute;left:24px;bottom:115px;color:#bdcedf;font-size:12px;pointer-events:none}
 #watch-controls button:hover{background:#183148}
 #watch-controls button:focus-visible{outline:2px solid #a2f1ff;outline-offset:4px}
-@media(max-width:600px){#watch-controls{left:12px;right:12px;bottom:calc(max(18px,env(safe-area-inset-bottom)) + 28px);flex-wrap:wrap;padding:12px}#watch-controls>div{flex-basis:100%}#watch-controls button{flex:1}#viewer-count{left:16px;bottom:150px}.live-heading{flex-wrap:wrap;gap:4px}}
+@media(max-width:600px){#watch-controls{left:12px;right:12px;bottom:calc(max(18px,env(safe-area-inset-bottom)) + 28px);flex-wrap:wrap;padding:12px}#watch-controls>div{flex-basis:100%}#watch-controls button{flex:1}#viewer-count{left:16px;bottom:150px}}
 
 #viewer-count,#watch-viewers{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 #viewer-count{max-width:calc(100% - 48px)}
@@ -367,7 +367,6 @@ button:active:not(:disabled){transform:scale(.97)}
 .course-summary dt{font-family:var(--display);font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:#a5c3d9;padding-top:2px}
 .course-summary dd{margin:0;color:#e6eef5}
 .course-summary dd[data-kind=good]{color:#ffe7a3}
-#weekly-result{font-size:13px;color:#c9d9e8;margin:4px 0 12px}
 
 
 /* Phase banner accents for the v13 phases. */
@@ -886,7 +885,7 @@ button:active:not(:disabled){transform:scale(.97)}
 #results>*:nth-child(n+6){animation-delay:.5s}
 #overlay[data-screen=results] #final-score{animation:rise-in .5s .1s var(--ease-out) both,score-land .55s 1s var(--ease-pop) both}
 @keyframes score-land{0%{transform:scale(1)}35%{transform:scale(1.07)}100%{transform:scale(1)}}
-.course-summary{margin:16px 0 8px;padding-top:12px;border-top:1px solid var(--line)}
+.course-summary{margin:4px 0 8px}
 .course-summary dt,.course-summary dd{animation:rise-in .42s calc(.45s + var(--i,0) * .09s) var(--ease-out) both}
 .course-summary dt{color:var(--hud-accent);padding-top:5px}
 .course-summary dd{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;min-height:26px}
@@ -1000,7 +999,7 @@ button:active:not(:disabled){transform:scale(.97)}
    panel never pushes a button off the frame. Every target is at least 44 px.
    ===================================================================================== */
 .overlay,.settings-layer{--line:#1f3348;--line-2:#34546c;--panel:#0a1422;--panel-2:#0e1a2a;--dim:#9fb3c4;--menu-gold:#ffd27a}
-.overlay{position:absolute;inset:0;z-index:8;display:flex;flex-direction:column;overflow:hidden;isolation:isolate;background:#05080d9c;animation:overlay-in .5s ease both}
+.overlay{position:absolute;inset:0;z-index:8;display:flex;flex-direction:column;overflow:clip;isolation:isolate;background:#05080d9c;animation:overlay-in .5s ease both}
 .overlay>#key-art,.overlay>.scrim{position:absolute;inset:0;width:100%;height:100%;z-index:-2;object-fit:cover;object-position:62% center}
 .overlay>.scrim{z-index:-1;background:linear-gradient(180deg,#05080d99 0%,#05080dd9 45%,#05080df7 70%),linear-gradient(90deg,#05080dd9 0%,#05080d80 100%)}
 .overlay #key-art{transition:opacity 1.8s ease}
@@ -1008,11 +1007,11 @@ button:active:not(:disabled){transform:scale(.97)}
 .overlay.live>.scrim{background:linear-gradient(180deg,#05080d80 0%,#05080dcc 45%,#05080def 75%),linear-gradient(90deg,#05080dcc 0%,#05080d66 100%)}
 .overlay:not([data-screen=lobby]){background:#04070cc4}
 .overlay:not([data-screen=lobby])>:is(#key-art,.scrim){display:none}
-.lobby,.pause-screen,.results-screen{display:none;flex:1;min-height:0}
+.lobby,.pause-screen,.results-screen{position:relative;display:none;flex:1;min-height:0}
 .overlay[data-screen=lobby] .lobby{display:flex;flex-direction:column}
 .overlay[data-screen=pause] .pause-screen{display:grid}
 .overlay[data-screen=results] .results-screen{display:flex}
-.overlay :is(h1,h2,h3,p),.settings-layer :is(h2,p){margin:0}
+:where(.overlay,.settings-layer) :where(h1,h2,h3,p){margin:0}
 .overlay .eyebrow,.settings-layer .eyebrow{display:block;margin:0;font:600 11px/1.3 var(--display);letter-spacing:.16em;text-transform:uppercase;color:var(--cyan)}
 .dim{color:var(--dim)}
 .card{min-width:0;padding:20px;border:1px solid var(--line);border-radius:14px;background:#0a1422e6}
@@ -1049,7 +1048,7 @@ button:active:not(:disabled){transform:scale(.97)}
 .chip-label{color:var(--dim);font-size:12px;font-weight:600;letter-spacing:.06em;text-transform:uppercase}
 .chip .coin{font-size:12px}
 #bank-value{font-weight:700;font-variant-numeric:tabular-nums}
-.panels{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;padding:22px calc(22px + var(--activity-safe-right)) calc(22px + var(--activity-safe-bottom)) calc(22px + var(--activity-safe-left))}
+.panels{position:relative;flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;padding:22px calc(22px + var(--activity-safe-right)) calc(22px + var(--activity-safe-bottom)) calc(22px + var(--activity-safe-left))}
 .panel:not([hidden]){animation:overlay-in .25s ease both}
 .panel:focus-visible{outline:none}
 .section-head{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:4px 12px;margin:0 0 12px}
@@ -1083,11 +1082,11 @@ button:active:not(:disabled){transform:scale(.97)}
 .forecast-chips{display:flex;flex-wrap:wrap;gap:6px;margin:0;padding:0;list-style:none}
 .forecast-ship{--hud-glow:#b48cff;--edge:#b48cff66;color:#e3d6ff}
 .forecast-more{margin-top:6px;font-size:13px}
-.forecast-more summary{display:inline-flex;align-items:center;gap:6px;min-height:44px;color:var(--cyan);font-weight:600;cursor:pointer;list-style:none}
-.forecast-more summary::-webkit-details-marker{display:none}
-.forecast-more summary::before{content:"";width:0;height:0;border-block:5px solid transparent;border-left:7px solid currentColor;transition:transform .15s}
-.forecast-more[open] summary::before{transform:rotate(90deg)}
-.forecast-more summary:focus-visible{outline:2px solid #fff;outline-offset:2px;border-radius:4px}
+.forecast-more summary,.results-more summary{display:inline-flex;align-items:center;gap:6px;min-height:44px;color:var(--cyan);font-weight:600;cursor:pointer;list-style:none}
+.forecast-more summary::-webkit-details-marker,.results-more summary::-webkit-details-marker{display:none}
+.forecast-more summary::before,.results-more summary::before{content:"";width:0;height:0;border-block:5px solid transparent;border-left:7px solid currentColor;transition:transform .15s}
+.forecast-more[open] summary::before,.results-more[open] summary::before{transform:rotate(90deg)}
+.forecast-more summary:focus-visible,.results-more summary:focus-visible{outline:2px solid #fff;outline-offset:2px;border-radius:4px}
 .forecast-facts{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 12px;margin:0 0 4px;line-height:1.45}
 .forecast-facts dt{padding-top:2px;font-family:var(--display);font-size:11px;letter-spacing:.12em;text-transform:uppercase}
 .forecast-facts dd{margin:0;color:#e6eef5}
@@ -1154,7 +1153,7 @@ button:active:not(:disabled){transform:scale(.97)}
 @container ship-picker (max-width:719px){.ship-options{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .ship-of-day{margin:0 0 12px;font-size:14px;color:#e3d6ff}
 .ship-note{margin:12px 0 0;font-size:13px;line-height:1.5;color:var(--dim);max-width:80ch}
-.ship-equip{display:grid;place-items:center;min-height:44px;margin-top:10px;border:1px solid var(--line-2);border-radius:10px;background:var(--panel-2);font-size:15px;font-weight:600;color:#f4f8fb}
+.ship-equip{display:grid;place-items:center;align-self:end;min-height:44px;margin-top:10px;border:1px solid var(--line-2);border-radius:10px;background:var(--panel-2);font-size:15px;font-weight:600;color:#f4f8fb}
 .ship-option[aria-pressed=true] .ship-equip{border-color:var(--ship);background:color-mix(in srgb,var(--ship) 16%,#0b1724);color:var(--ship)}
 .ship-option:hover:not([aria-pressed=true]) .ship-equip{border-color:#5f8ba6}
 .season-picker{container:season-picker/inline-size}
@@ -1172,12 +1171,13 @@ button:active:not(:disabled){transform:scale(.97)}
 
 /* Pause: one small card over the dimmed flight. */
 .pause-screen{place-items:center;overflow:auto;padding:calc(16px + var(--activity-safe-top)) calc(16px + var(--activity-safe-right)) calc(16px + var(--activity-safe-bottom)) calc(16px + var(--activity-safe-left))}
-.pause-card{width:min(360px,100%);padding:26px;text-align:center}
+.pause-card{width:min(380px,100%);padding:26px 24px;text-align:center}
 #pause-title{margin:10px 0 6px;font:700 38px/1 var(--display);letter-spacing:.04em}
 #pause-warning{margin-top:14px;padding:10px 12px;border:1px solid #6b5730;border-radius:10px;background:#2a200840;color:var(--menu-gold);font-size:13px;line-height:1.45;text-align:left}
 .stack{display:grid;gap:10px;margin-top:20px}
 .stack .btn{width:100%}
-.hint{margin-top:18px;font-size:13px;line-height:2;color:var(--dim)}
+.hint{margin-top:16px;font-size:12px;line-height:2;color:var(--dim)}
+.hint kbd{min-width:0;padding:2px 6px;font-size:11px}
 @media (max-width:600px),(pointer:coarse){.hint{display:none}}
 
 /* Results: the score card and a compact standings card. */
@@ -1197,6 +1197,8 @@ button:active:not(:disabled){transform:scale(.97)}
 #record:empty{display:none}
 #weekly-result{margin-top:4px;font-size:13px;color:#c9d9e8}
 .results-card .actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:18px}
+.results-more{margin-top:12px;padding-top:4px;font-size:13px;border-top:1px solid var(--line)}
+.results-more:has(#course-summary[hidden]){display:none}
 #result-counts{margin-top:8px;font-size:12px}
 
 /* Settings: a modal dialog with Audio, Graphics and Social tabs. */
@@ -1247,7 +1249,10 @@ button:active:not(:disabled){transform:scale(.97)}
   .free #launch{width:100%}
   .results-grid{align-items:start;padding:14px}
   .tiles{grid-template-columns:repeat(2,minmax(0,1fr))}
-  .row{grid-template-columns:minmax(0,1fr)}
+  .row:not(:has(>.switch)){grid-template-columns:minmax(0,1fr)}
+  .card{padding:16px}
+  .seg button{padding:6px 10px}
+  .records dl{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 16px}
   .slider{min-width:0}
   .row .seg{display:flex;width:100%}
   .row .seg button{flex:1;padding:6px 4px}
