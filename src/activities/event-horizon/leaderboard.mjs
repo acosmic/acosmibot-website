@@ -1,28 +1,25 @@
 import { avatarSource } from './avatar.mjs';
 import { flightError } from './errors.mjs';
 import { weeklyReset } from './flight-results.mjs';
+import { boardKindFor, boardScopeOf } from './menu-state.mjs';
 const $ = id => document.getElementById(id);
 const number = value => Math.floor(Number(value) || 0).toLocaleString();
 const duration = value => `${Math.floor((Number(value) || 0) / 60)}:${String(Math.floor((Number(value) || 0) % 60)).padStart(2, '0')}`;
 let board;
 const boards = {};
 const boardTypes = {
-  scores: { button: 'board-scores', path: '/leaderboard', label: 'Top score standings' },
-  failures: { button: 'board-failures', path: '/failures', label: 'Most Deaths standings' },
-  averages: { button: 'board-averages', path: '/averages', label: 'Highest Average Score standings' },
-  combos: { button: 'board-combos', path: '/combos', label: 'Longest combo chain standings' },
-  daily: { button: 'board-daily', path: '/daily', label: 'Daily Challenge standings for today' },
-  weekly: { button: 'board-weekly', path: '/weekly', label: 'Weekly league standings: Daily scores summed this week' },
+  scores: { path: '/leaderboard', label: 'Top score standings' },
+  failures: { path: '/failures', label: 'Most Deaths standings' },
+  averages: { path: '/averages', label: 'Highest Average Score standings' },
+  combos: { path: '/combos', label: 'Longest combo chain standings' },
+  daily: { path: '/daily', label: 'Daily Challenge standings for today' },
+  weekly: { path: '/weekly', label: 'Weekly league standings: Daily scores summed this week' },
 };
 const averageNumber = value => (Number(value) || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 let boardKind='scores';
 let requestNumber = 0;
 let sessionToken = null;
 let rankedAvailable = false;
-const compactBoard = matchMedia('(max-width:900px)');
-
-function placeBoard() { if (compactBoard.matches) $('instructions').before($('leaderboard')); else $('overlay').append($('leaderboard')); }
-compactBoard.addEventListener('change', placeBoard); placeBoard();
 
 export function setSession(token) { sessionToken = token || null; rankedAvailable = Boolean(sessionToken); }
 export function setRankedAvailable(available) { rankedAvailable = Boolean(available); }
@@ -40,7 +37,13 @@ const plural = (n, word) => `${number(n)} ${word}${Math.floor(Number(n) || 0) ==
 // The Daily forecast listens for the course in GET /daily (the server may send null).
 let dailyCourseListener = null;
 export function onDailyCourse(fn) { dailyCourseListener = fn; }
+// Every board that arrives (any kind, shown or not), for the lobby's and results' small cards.
+let boardListener = null;
+export function onBoard(fn) { boardListener = fn; }
+export const boardData = kind => boards[kind] ?? null;
 
+// One standings row (shared by the Leaderboards tab and the smaller standings cards).
+export function standingRow(entry, selfId, kind) { return row(entry, selfId, kind); }
 function row(entry, selfId, kind) {
   const failures = kind === 'failures', averages = kind === 'averages', combos = kind === 'combos', daily = kind === 'daily', weekly = kind === 'weekly';
   const li = document.createElement('li'); const you = Boolean(selfId && (entry.playerId === selfId || entry.userId === selfId)); if (you) li.className = 'is-you';
@@ -60,6 +63,7 @@ export function renderBoard(data) {
   boards[kind] = data;
   if (daily && Object.hasOwn(data, 'course')) dailyCourseListener?.(data.course ?? null);
   if (kind === 'scores') board = data;
+  boardListener?.(kind, data);
   if (kind !== boardKind) { if (kind === 'scores') void refreshBoard(); return; }
   const entries = Array.isArray(data.entries) ? data.entries : [];
   $('board-scope').textContent = data.scope || 'Discord server standings'; $('board-status').textContent = data.verification || 'Verified Discord flights'; $('standings').replaceChildren(...entries.map(entry => row(entry, data.self?.playerId || data.self?.userId, kind))); $('board-empty').hidden = entries.length > 0;
@@ -99,14 +103,30 @@ export const dailyPrizeRules = () => dailyPrizes ? `At 00:00 UTC the top ${daily
 export const currentBoard = () => board;
 export const verifiedBest = () => Number(board?.self?.score) || 0;
 
-for (const [kind, type] of Object.entries(boardTypes)) $(type.button).addEventListener('click', () => {
-  if (boardKind === kind) return;
+// The Leaderboards tab: a scope (Daily, Weekly league, All time) and, for All time, a Rank by
+// choice. Together they pick one of the six server boards.
+export const shownBoard = () => boardKind;
+function syncBoardControls() {
+  const scope = boardScopeOf(boardKind);
+  for (const button of $('board-scopes').querySelectorAll('[data-scope]')) button.setAttribute('aria-pressed', String(button.dataset.scope === scope));
+  $('board-rank-by').hidden = scope !== 'all';
+  if (scope === 'all') $('board-rank-by').value = boardKind;
+}
+export function selectBoard(kind) {
+  if (!boardTypes[kind] || boardKind === kind) return;
   boardKind = kind; ++requestNumber;
   $('board-refresh').disabled = false;
-  for (const [key, item] of Object.entries(boardTypes)) $(item.button).setAttribute('aria-pressed', String(key === kind));
-  $('standings').setAttribute('aria-label', type.label);
+  syncBoardControls();
+  $('standings').setAttribute('aria-label', boardTypes[kind].label);
   const cached = boards[kind];
   if (cached) renderBoard(cached);
   else { $('standings').replaceChildren(); $('board-empty').hidden = true; $('board-status').textContent = 'Loading standings…'; $('your-standing').textContent = ''; $('nearest-rival').textContent = ''; $('board-expand').hidden = true; }
   void refreshBoard();
+}
+let lastAllTime = 'scores';
+$('board-scopes').addEventListener('click', event => {
+  const scope = event.target.closest('[data-scope]')?.dataset.scope;
+  if (scope) selectBoard(boardKindFor(scope, lastAllTime));
 });
+$('board-rank-by').addEventListener('change', () => { lastAllTime = boardKindFor('all', $('board-rank-by').value); selectBoard(lastAllTime); });
+syncBoardControls();

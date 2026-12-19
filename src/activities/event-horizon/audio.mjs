@@ -18,8 +18,12 @@ export const SCORES = {
 // stacks up to 36 (two octaves), so long chains keep sounding higher.
 export const comboPitch = combo => 2 ** ((Math.min(combo, 12) + Math.max(0, Math.min(combo, 36) - 12) / 2) / 12);
 
+// The music bus sits below the effects at full level; the Music setting scales it from here.
+// Every music source (the synthesised bed today, recorded tracks later) connects to musicBus,
+// so the Music level is the one control point for all of it.
+export const MUSIC_GAIN = .55;
 export function createAudio() {
-  let ctx = null, master, musicBus, sfxBus, noise, music = null, boost = null, timer = 0, muted = false, volume = .8;
+  let ctx = null, master, musicBus, sfxBus, noise, music = null, boost = null, timer = 0, muted = false, volume = .8, musicLevel = 1, effectsLevel = 1;
   let step = 0, nextNote = 0, state = { intensity: 0, boost: false, active: false };
   let season = 'classic', score = SCORES.classic;
 
@@ -34,8 +38,8 @@ export function createAudio() {
         const limiter = ctx.createDynamicsCompressor();
         limiter.threshold.value = -14; limiter.ratio.value = 6; limiter.attack.value = .004; limiter.release.value = .2;
         master = ctx.createGain(); master.gain.value = volume; master.connect(limiter); limiter.connect(ctx.destination);
-        musicBus = ctx.createGain(); musicBus.gain.value = .55; musicBus.connect(master);
-        sfxBus = ctx.createGain(); sfxBus.gain.value = 1; sfxBus.connect(master);
+        musicBus = ctx.createGain(); musicBus.gain.value = MUSIC_GAIN * musicLevel; musicBus.connect(master);
+        sfxBus = ctx.createGain(); sfxBus.gain.value = effectsLevel; sfxBus.connect(master);
         noise = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
         const data = noise.getChannelData(0); for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
       }
@@ -304,6 +308,16 @@ export function createAudio() {
       volume = Math.max(0, Math.min(1, value));
       if (master) glide(master.gain, volume, .04);
     },
+    // Music and sound-effect levels 0..1, each scaling its own bus under the master volume.
+    setMusicLevel(value) {
+      musicLevel = Math.max(0, Math.min(1, value));
+      if (musicBus) glide(musicBus.gain, MUSIC_GAIN * musicLevel, .04);
+    },
+    setEffectsLevel(value) {
+      effectsLevel = Math.max(0, Math.min(1, value));
+      if (sfxBus) glide(sfxBus.gain, effectsLevel, .04);
+    },
+    get levels() { return { volume, music: musicLevel, effects: effectsLevel }; },
     setMuted(value) {
       muted = value;
       if (muted) { stopMusic(); if (boost) glide(boost.g.gain, 0, .05); }

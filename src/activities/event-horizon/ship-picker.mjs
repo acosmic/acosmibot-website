@@ -68,14 +68,15 @@ function lockIcon(doc) {
 // the Acosmicoins the confirm step showed; the server charges nothing if it changed); both
 // throw errors.mjs flight errors ({ code, status, body }). Without a ranked session
 // (casual, or not connected yet) the picker shows locks and offers no Buy button.
-export function createShipPicker({ root, storage, onChange = () => {}, doc = document, shop = null }) {
+// onHangar(hangar) runs after every render (the lobby's bank chip reads the balance from it).
+export function createShipPicker({ root, storage, onChange = () => {}, onHangar = () => {}, doc = document, shop = null }) {
   const options = root.querySelector('.ship-options');
   let preferred = readShip(storage), hangar = emptyHangar(), flow = null, flowToken = 0, loadToken = 0, focusAfter = null;
   const el = (tag, className, text) => { const node = doc.createElement(tag); if (className) node.className = className; if (text != null) node.textContent = text; return node; };
-  // The hangar line above the cards and a polite live region for the Buy flow.
+  // The hangar line under the cards and a polite live region for the Buy flow.
   const status = el('p', 'ship-hangar'); status.hidden = true;
   const live = el('p', 'visually-hidden'); live.setAttribute('aria-live', 'polite');
-  options.before(status); root.append(live);
+  options.after(status); root.append(live);
   const say = text => { live.textContent = ''; if (text) setTimeout(() => { live.textContent = text; }, 30); };
   // Each ship's art node is built once and moved between renders (no reload flicker).
   const arts = SHIPS.map((_, id) => {
@@ -107,6 +108,10 @@ export function createShipPicker({ root, storage, onChange = () => {}, doc = doc
     for (const part of [head, foil, arts[id], stats, name, line]) part.setAttribute('aria-hidden', 'true');
     node.append(foil, head, arts[id], name, line, stats);
     if (model.owned) {
+      // The card itself is the button; its foot only shows the state.
+      const foot = el('span', 'ship-equip', model.equipped ? 'Equipped' : 'Equip');
+      foot.setAttribute('aria-hidden', 'true');
+      node.append(foot);
       node.type = 'button';
       node.setAttribute('aria-pressed', String(model.equipped));
       node.setAttribute('aria-label', shipSummary(id));
@@ -146,6 +151,7 @@ export function createShipPicker({ root, storage, onChange = () => {}, doc = doc
     const owned = hangar.owned.size;
     status.hidden = !(hangar.canBuy && hangar.status === 'ready' && hangar.balance != null);
     if (!status.hidden) status.textContent = `Your bank: ${coins(hangar.balance)}${owned < SHIPS.length ? ' · The Wayfarer is free. Other ships are bought once, at the price on their card, and fly in every server.' : ''}`;
+    onHangar(hangar);
     // Put focus back where the pilot was (or where the flow moved them).
     // A flow step may move focus, but only while the pilot is still in the picker (a late
     // network reply never pulls focus away from, say, the Launch button).

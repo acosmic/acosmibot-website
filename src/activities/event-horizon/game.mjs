@@ -1,6 +1,6 @@
 import { SEASONS, readSeason, saveSeason, seasonalCopy, normalizeAvailability, seasonTheme, paintBackdrop, hazardRotation } from './seasonal.mjs';
 import { seasonBitCount } from './seasonal-art.mjs';
-import { seasonButtonModels, createSeasonButton } from './season-buttons.mjs';
+import { seasonButtonModels, createSeasonButton, SEASON_ART, SEASON_ART_DIR } from './season-buttons.mjs';
 import {drawDarkn1de,createDarkCues,POSE_NAMES,holeTextFor} from './darkn1de-fx.mjs';
 import { createRun, step, DT, clamp, specialState, thrustActive, isInverted, resonanceReady, comboBonus, comboWindow, pilotRadius } from './sim.mjs';
 import { createPhaseBackdrop, drawSpecial, phaseNames, phaseBlock } from './phases-fx.mjs';
@@ -9,7 +9,8 @@ import { drawNoseHeat, drawPhaseReady, visualHeat, rocketTremble } from './heat-
 import { riderArt, pickRider, RIDERS } from './rocket-art.mjs';
 import { flightError, needsReconnect, errorText } from './errors.mjs';
 import { DiscordSDK, patchUrlMappings } from '@discord/embedded-app-sdk';
-import { api, refreshBoard, renderBoard, boardReady, currentBoard, setRankedAvailable, setSession, verifiedBest, dailyReset, setDailyPrizes, dailyPrizeHeadline, fetchWeekly, fetchDaily, onDailyCourse } from './leaderboard.mjs';
+import { api, refreshBoard, renderBoard, boardReady, currentBoard, setRankedAvailable, setSession, verifiedBest, dailyReset, setDailyPrizes, dailyPrizeHeadline, fetchWeekly, fetchDaily, onDailyCourse,
+  onBoard, boardData, standingRow, selectBoard } from './leaderboard.mjs';
 import { dailyOffered, attemptedFromAuth, utcDay } from './daily-lobby.mjs';
 import { createReactionUI } from './reaction-ui.mjs';
 import { predictPlacement, verifiedPlacement, placementCopy } from './placement.mjs';
@@ -35,7 +36,7 @@ import { pipeline, updatePipeline } from './pipeline.mjs';
 // v13 course presentation (new modules; game.mjs only calls into them).
 import { ENGINE_VERSION, LOBBY_SEED, casualSeed, runArgs, runRequest, engineMismatch } from './flight-setup.mjs';
 import { FLIGHT_FIELDS, createSingleBlender } from './flight-fields.mjs';
-import { controlCopy, phaseCueLine, abilityName, abilityRule, abilityButton } from './course-copy.mjs';
+import { controlCopy, phaseCueLine, abilityName, abilityRule, abilityButton, shipName, points } from './course-copy.mjs';
 import { eventFeedback, createFlightLog, logEvent, COLORS } from './course-events.mjs';
 import { createCourseHud } from './course-hud.mjs';
 import { createFlightHud, showToast, toastTone } from './hud-fx.mjs';
@@ -44,8 +45,11 @@ import { applyHudTheme } from './hud-theme.mjs';
 import { courseCardModel, showCourseCard, hideCourseCard } from './course-card.mjs';
 import { createCountdown, belowShip } from './launch-countdown.mjs';
 import { resultHeading, resultLines, renderResultLines, weeklyStanding, completeDescription, completed } from './flight-results.mjs';
-import { renderForecast, createForecastStore } from './daily-card.mjs';
-import { createShipPicker } from './ship-picker.mjs';
+import { renderForecast, createForecastStore, forecastModel } from './daily-card.mjs';
+import { createShipPicker, shipArtSrc, ART_DIR } from './ship-picker.mjs';
+import { readLevel, saveLevel, clampLevel, readFlag, saveFlag, recordsModel, topRows, standingsWindow, dailyCardState, DAILY_NOTES, bankChip,
+  pauseModel, resultTiles, tilesText, modeName } from './menu-state.mjs';
+import { createTabs, createDialog } from './menus.mjs';
 import chakra600 from '@fontsource/chakra-petch/files/chakra-petch-latin-600-normal.woff2';
 import chakra700 from '@fontsource/chakra-petch/files/chakra-petch-latin-700-normal.woff2';
 
@@ -108,12 +112,14 @@ function updateSeason(){
   for(const button of document.querySelectorAll('[data-season]'))button.setAttribute('aria-pressed',String(button.dataset.season===season));
   $('season-description').textContent=SEASONS.find(s=>s.id===season).description;
   $('season-rule').textContent=seasonTheme(season).rule;$('game').dataset.season=season;
+  const art=SEASON_ART[season];$('daily-card').style.setProperty('--daily-art',art?`url("${SEASON_ART_DIR}${art.src}")`:'none');
   applyHudTheme($('game'),null,season);
 }
 updateSeason();
 let mode = 'intro', run = createRun(LOBBY_SEED, 0), width = 0, height = 0, ratio = 1;
 let last = performance.now(), accumulator = 0, visualTime = 0, dashQueued = false;
-let reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+// Reduced effects: the device's saved choice, else the system's reduced-motion setting.
+let reduced = readFlag(seasonalStorage,'reduced') ?? matchMedia('(prefers-reduced-motion: reduce)').matches;
 let muted = false, best = 0, savedBest = 0, shake = 0, toastUntil = 0;
 // Presentation-only feel and sound. Neither ever feeds back into the simulation.
 const juice=createJuice(), sound=createAudio();
@@ -141,7 +147,7 @@ const courseHud=createCourseHud({root:$('course-hud'),feed:$('course-feed'),redu
 const flightHud=createFlightHud({root:$('game'),reduced:()=>reduced});
 // Ships other than the Wayfarer are bought from the bank on their cards (ship-shop.mjs);
 // the server also refuses a ranked ticket for a ship the pilot does not own.
-const shipPicker=createShipPicker({root:$('ship-picker'),storage:(()=>{try{return localStorage;}catch{return null;}})(),onChange:ship=>{sound.play('click');syncAbilityCopy(ship);},
+const shipPicker=createShipPicker({root:$('ship-picker'),storage:(()=>{try{return localStorage;}catch{return null;}})(),onChange:ship=>{sound.play('click');syncAbilityCopy(ship);syncFreeCard(ship);},onHangar:syncBankChip,
   shop:{load:()=>api('/ships'),buy:({ship,price})=>api('/ships/purchase',{ship,price,version:ENGINE_VERSION})}});
 let particles = [], stars = [], backdrop;
 const keys = new Set(), pointers = new Set();
@@ -149,7 +155,7 @@ const boostKeys = new Set(['Space', 'KeyW', 'ArrowUp']);
 let rankedConnected = false;
 let placement = null;
 let casualAvailable = false;
-const launchLabel=()=>'Launch flight ↗';
+const launchLabel=()=>'Launch flight';
 const dailyAvailable=()=>dailyOffered({ranked:rankedConnected,casual:casualAvailable,watching,attemptedDay:dailyAttemptedDay});
 let discordSdk = null;
 let discordClientId=null,profileBusy=false;
@@ -160,6 +166,41 @@ const STALL_PAUSE_S=2.5;
 let watching=false, watchedStatus='connecting', watchedInput=0, lastWatchFrame=0, lastBroadcast=0;
 let liveFlights=[], liveStatus='connecting';
 const playback=new SnapshotPlayback();
+// ---- Menus: lobby tabs, the Settings dialog and the small standings cards --------------------------
+const lobbyTabs=createTabs({list:$('lobby-tabs'),attr:'data-tab',onSelect:tab=>{if(tab==='boards')syncRecords();}});
+const settingsTabs=createTabs({list:$('settings-tabs'),attr:'data-stab'});
+const settings=createDialog({layer:$('settings'),dialog:$('settings-dialog'),inert:[$('overlay')],initial:()=>settingsTabs.button});
+$('open-settings').addEventListener('click',()=>settings.open($('open-settings')));
+$('pause-settings').addEventListener('click',()=>settings.open($('pause-settings')));
+for(const id of ['settings-close','settings-done'])$(id).addEventListener('click',()=>settings.close());
+$('change-ship').addEventListener('click',()=>lobbyTabs.select('hangar',{focus:true}));
+$('daily-top-link').addEventListener('click',()=>{selectBoard('daily');lobbyTabs.select('boards',{focus:true});});
+// The Leaderboards tab exists only with a server board (not in casual play).
+function setBoardsAvailable(on){setProp('leaderboard','hidden',!on);lobbyTabs.setHidden('boards',!on);}
+// Every start button is disabled while a flight is being prepared.
+function setStartBusy(busy){for(const id of ['launch','daily-launch','fly-again','retry'])$(id).disabled=busy;}
+// The Play tab's "Today's Daily" card: the top three from the Daily board (hidden without one).
+function renderDailyTop(){
+  const data=rankedConnected?boardData('daily'):null,model=topRows(data,3);
+  setProp('daily-top','hidden',!model);
+  if(!model)return;
+  const rows=model.rows.map(entry=>standingRow(entry,model.selfId,'daily'));
+  if(model.self)rows.push(standingRow(model.self,model.selfId,'daily'));
+  $('daily-top-rows').replaceChildren(...rows);
+  setText('daily-top-note',!model.rows.length?'Nobody has flown today’s Daily Challenge yet.':data.self?'':'You have not flown today’s Daily Challenge yet.');
+}
+function refreshDailyTop(){return rankedConnected?fetchDaily().catch(()=>{}):Promise.resolve();}
+// "Your records" on the Leaderboards tab: only numbers the client already has.
+function syncRecords(){
+  const rows=rankedConnected?recordsModel({scores:boardData('scores'),combos:boardData('combos'),stats:ticket?.casual?null:pilotStats}):[];
+  setProp('records','hidden',!rows.length);
+  $('records-list').replaceChildren(...rows.map(row=>{const box=document.createElement('div'),term=document.createElement('dt'),value=document.createElement('dd');box.dataset.record=row.id;term.textContent=row.term;value.textContent=row.value;box.append(term,value);return box;}));
+}
+onBoard(kind=>{
+  if(kind==='daily'){renderDailyTop();if(mode==='intro')syncPlay();}
+  if(mode==='dead')renderResultsBoard();
+  if(kind==='scores'||kind==='combos')syncRecords();
+});
 // ---- Frame pacing, interpolation and adaptive quality (presentation only) ----
 // The sim stays at a fixed 60 Hz; frames draw a blend of the last two ticks.
 const interp=createInterpolator(FLIGHT_FIELDS), singles=createSingleBlender();
@@ -192,6 +233,7 @@ function renderPilots(){
     button.dataset.watchRun=f.runId;button.setAttribute('aria-label',`Watch ${f.name}`);button.addEventListener('click',()=>beginWatching(f.runId));row.append(info,button);return row;
   }));
   if(focused)for(const button of $('live-pilots').querySelectorAll('button'))if(button.dataset.watchRun===focused)button.focus({preventScroll:true});
+  setText('live-count',liveFlights.length?`${liveFlights.length} ${liveFlights.length===1?'pilot':'pilots'}`:'');
   $('live-status').textContent=liveStatus==='connected'?(liveFlights.length?'Live scores are provisional until the flight is verified.':'No one is flying yet. Launch a flight for others to watch.'):
     liveStatus==='replaced'?'This Activity was opened elsewhere. Reconnect to Discord to watch here.':liveStatus==='unavailable'?'Live watching is unavailable. Ranked flights are still available.':'Connecting to live flights…';
 }
@@ -221,7 +263,7 @@ function liveMessage(message){
     particles=[];death=null;revealPending=false;gpu?.resetTransient(visualTime);
     run=createRun(LOBBY_SEED,0);playback.reset();interp.reset();courseHud.reset();flightHud.reset();watchedCourse=false;watching=true;watchAlive=true;mode='watching';watchedStatus='connecting';lastWatchFrame=performance.now();accumulator=0;
     $('watch-name').textContent=`Watching ${message.name}`;$('watch-status').textContent='Joining flight…';
-    $('overlay').hidden=true;$('hud').hidden=false;$('pause').hidden=true;$('flight-controls').hidden=true;$('watch-controls').hidden=false;
+    setScreen(null);$('hud').hidden=false;$('pause').hidden=true;$('flight-controls').hidden=true;$('watch-controls').hidden=false;
     $('best').hidden=true;canvas.setAttribute('aria-label',`Live view of ${message.name}'s flight. Use Switch pilot or Leave view to return to the lobby.`);
     if(!continuing)$('watch-leave').focus({preventScroll:true});
     $('viewer-count').hidden=true;$('watch-viewers').hidden=true;syncReactionBar();void reactions.refresh();return;
@@ -243,7 +285,7 @@ function liveMessage(message){
   if(['ended','waiting'].includes(message.type)&&watching){watchedStatus='ended';$('watch-viewers').hidden=true;$('watch-status').textContent=message.type==='waiting'&&message.reason?message.reason:live?.pilotId?'Waiting for this pilot’s next flight…':message.reason||'Flight ended';syncReactionBar();return;}
   if(message.type==='error'){
     const text=message.message||'This flight is unavailable. Choose another pilot.';
-    if(['unavailable','full'].includes(message.code)&&watching)$('back-title').click();
+    if(['unavailable','full'].includes(message.code)&&watching)backToLobby();
     if(watching)$('watch-status').textContent=text;else $('live-status').textContent=text;
   }
 }
@@ -257,8 +299,8 @@ function setLiveStatus(status){
   liveStatus=status;renderPilots();syncReactionBar();
   if(watching&&status!=='connected'){watchedStatus='reconnecting';$('watch-viewers').hidden=true;$('watch-status').textContent='Live view reconnecting…';}
 }
-$('watch-leave').addEventListener('click',()=>{$('back-title').click();});
-$('watch-switch').addEventListener('click',()=>{$('back-title').click();$('live-title').scrollIntoView({block:'center'});});
+$('watch-leave').addEventListener('click',()=>backToLobby());
+$('watch-switch').addEventListener('click',()=>{backToLobby();$('live-title').scrollIntoView({block:'center'});});
 const format = n => Math.floor(n).toLocaleString();
 const boosting = () => keys.size > 0 || pointers.size > 0;
 // A press and release that both land between two frames (a tap during a slow frame or a
@@ -273,37 +315,54 @@ function abandonTicket(){
   if(old?.runId)void api(`/runs/${encodeURIComponent(old.runId)}/abandon`,{}).catch(()=>{});
 }
 
-// Until today's one Daily attempt is used, the lobby and results offer only the Daily
-// button; afterwards only Launch flight. Casual and watching modes never offer it.
-function updateDailyButton(){
-  const lobby=['intro','dead'].includes(mode)&&!killcam;
-  const show=lobby&&dailyAvailable();
-  setProp('daily-setting','hidden',!show);
-  setProp('launch','hidden',show);
-  // Ships are for standard flights; the Daily flies the ship of the day.
-  shipPicker.setVisible(mode==='intro'&&!killcam&&!watching&&!show);
-  syncAbilityCopy(show&&Number.isInteger(forecast.current?.ship)?forecast.current.ship:shipPicker.ship);
-  if(!show)return;
-  setText('daily-title','Daily Challenge');
-  setText('daily-note',`Same course for everyone in this server today · One attempt · ${dailyReset()}`);
-  setText('daily-prize',dailyPrizeHeadline());setProp('daily-prize','hidden',false);
-  renderDailyForecast();
+// ---- Lobby: Play tab ----------------------------------------------------------------------------
+// The Daily card (available, used, locked or unavailable) sits above the Free flight card; both
+// can be flown while the Daily is open. Only the Daily button starts a Daily flight; Launch flight,
+// Fly again, Restart run and R always start an ordinary flight.
+function syncPlay(){
+  const state=dailyCardState({ranked:rankedConnected,casual:casualAvailable,offered:dailyAvailable()}),open=state==='available'||state==='used';
+  $('daily-card').dataset.state=state;
+  setProp('daily-launch','hidden',state!=='available');
+  setText('daily-note',DAILY_NOTES[state]);
+  setText('daily-prize',dailyPrizeHeadline());setProp('daily-prize','hidden',!open);
+  setText('daily-reset',open?dailyReset():'');
+  const board=boardData('daily'),self=state==='used'&&rankedConnected?board?.self:null;
+  const standing=self?`Your best today ${points(self.score)} · #${self.rank} of ${points(board.pilots)}`:'';
+  setText('daily-standing',standing);setProp('daily-standing','hidden',!standing);
+  const course=state==='available'?forecast.current:null,model=forecastModel(course);
+  renderDailyForecast(course);
+  setText('daily-eyebrow',`Today’s Daily${model?.weekday?` · ${model.weekday}`:''}`);
+  // Once the Daily is not on offer, Launch flight is the lobby's main action.
+  $('launch').classList.toggle('primary',state!=='available');
+  setProp('ship-of-day','hidden',!model?.ship);
+  if(model?.ship)setText('ship-of-day',`Ship of the day: ${model.ship.name}. Everyone flies it on today’s Daily, owned or not.`);
+  syncAbilityCopy(shipPicker.ship);syncFreeCard(shipPicker.ship);
 }
-// The lobby's ability line names the ability of the ship about to fly: the picked ship,
-// or on the Daily the ship of the day.
+// The Free flight card shows the equipped ship (the one Launch flight flies).
+let freeShip=-1;
+function syncFreeCard(ship){
+  ship=ship|0;if(ship===freeShip)return;freeShip=ship;
+  setText('free-title',`Flying the ${shipName(ship)}`);setText('free-line',abilityName(ship));
+  $('free-art').querySelector('img').src=ART_DIR+shipArtSrc(ship);
+}
+function syncBankChip(hangar){
+  const chip=bankChip(hangar);setProp('bank-chip','hidden',!chip);
+  if(chip){setText('bank-value',chip.text);setAttr('bank-chip','aria-label',chip.label);setAttr('bank-chip','title',chip.label);}
+}
+// The How to play tab's ability card names the equipped ship's ability.
 function syncAbilityCopy(ship){
   ship=ship|0;if(ship===abilityShip)return;abilityShip=ship;
   const name=abilityName(ship);
-  setText('ability-key',`Shift for ${name}.`);setText('ability-rule',abilityRule(ship));setText('ability-tap',name);
+  setText('ability-name',name);setText('ability-key',`Shift for ${name}.`);setText('ability-rule',abilityRule(ship));setText('ability-tap',name);
 }
 // Today's forecast under the Daily button; the server may send no course (null).
 let shownForecast;
-function renderDailyForecast(){const course=forecast.current;if(shownForecast===course)return;shownForecast=course;renderForecast($('daily-forecast'),course);}
+function renderDailyForecast(course){if(shownForecast===course)return;shownForecast=course;renderForecast($('daily-forecast'),course);}
 // The forecast is kept with its UTC day; after 00:00 UTC it is dropped and today's is fetched.
 const forecast=createForecastStore({refresh:()=>{if(rankedConnected)fetchDaily().catch(()=>{});}});
-onDailyCourse(course=>{forecast.set(course);updateDailyButton();});
+onDailyCourse(course=>{forecast.set(course);syncPlay();});
 // The Daily button returns at 00:00 UTC without reopening the Activity.
-setInterval(()=>{forecast.tick();if(['intro','dead'].includes(mode))updateDailyButton();},30_000);
+setInterval(()=>{forecast.tick();if(['intro','dead'].includes(mode))syncPlay();},30_000);
 // The API verifies with its own engine copy: a different version or engine hash
 // means ranked flights could not be verified, so only casual play is offered and
 // no ranked or Daily ticket is ever requested.
@@ -313,21 +372,21 @@ function applyEngineCheck(config){
   setConnectionState('outdated',errorText('invalid_version'));
   return true;
 }
-function setConnectionState(state, detail = '') {
+function setConnectionState(state, detail = ''){applyConnectionState(state,detail);syncPlay();renderDailyTop();syncRecords();}
+function applyConnectionState(state, detail = '') {
   $('install-bot').hidden=!['install','casual'].includes(state);
-  if(state!=='ready'){$('daily-setting').hidden=true;$('launch').hidden=false;}
   $('connection-retry').textContent=['install','casual'].includes(state)?'Check again':'Retry Discord connection';
   if(state==='casual'){
     $('connection-note').textContent='Play for fun here. For server leaderboards, record posts, and live spectating, ask an admin to add Acosmibot. After installation, choose Check again.';
-    $('launch').disabled=false;$('launch').textContent=launchLabel();$('connection-retry').hidden=false;$('leaderboard').hidden=true;updateDailyButton();return;
+    $('launch').disabled=false;$('launch').textContent=launchLabel();$('connection-retry').hidden=false;setBoardsAvailable(false);return;
   }
   if(state==='install'){
     $('connection-note').textContent=detail;$('launch').disabled=true;$('launch').textContent='Add Acosmibot to play';
-    $('connection-retry').hidden=false;$('leaderboard').hidden=true;return;
+    $('connection-retry').hidden=false;setBoardsAvailable(false);return;
   }
-  if (state === 'ready') { $('leaderboard').hidden=false;$('connection-note').textContent=''; $('launch').disabled=false; $('launch').textContent=launchLabel(); $('connection-retry').hidden=true; updateDailyButton(); return; }
+  if (state === 'ready') { setBoardsAvailable(true);$('connection-note').textContent=''; $('launch').disabled=false; $('launch').textContent=launchLabel(); $('connection-retry').hidden=true; return; }
   if (state === 'external') { $('connection-note').textContent='Launch Event Horizon from Discord to start a flight.'; $('launch').disabled=true; $('launch').textContent='Launch from Discord'; $('connection-retry').hidden=true; return; }
-  if (state === 'outdated') { $('connection-note').textContent=detail; $('launch').disabled=false; $('launch').textContent='Fly for fun'; $('connection-retry').hidden=true; $('install-bot').hidden=true; $('leaderboard').hidden=true; return; }
+  if (state === 'outdated') { $('connection-note').textContent=detail; $('launch').disabled=false; $('launch').textContent='Fly for fun'; $('connection-retry').hidden=true; $('install-bot').hidden=true; setBoardsAvailable(false); return; }
   if (state === 'error') { $('connection-note').textContent=detail || 'Could not verify your Discord session. Retry the connection to rank flights.'; $('launch').disabled=true; $('launch').textContent='Ranked flight unavailable'; $('connection-retry').hidden=false; return; }
   $('connection-note').textContent='Verifying your Discord session and server standings…'; $('launch').disabled=true; $('launch').textContent='Connecting to Discord…';
 }
@@ -364,7 +423,7 @@ async function connectDiscord(approvedAuthorization=null) {
     const discordAuth=await discordSdk.commands.authenticate({access_token:auth.accessToken});
     casualAvailable=auth.playMode==='casual';setSession(auth.sessionToken);setRankedAvailable(!casualAvailable);rankedConnected=!casualAvailable;
     dailyAttemptedDay=attemptedFromAuth(auth.daily);forecast.set(auth.daily?.course??null,auth.daily?.challengeDate);
-    if(!applyEngineCheck(config)){setConnectionState(casualAvailable?'casual':'ready');$('load-error').hidden=true;void shipPicker.setSession({canBuy:rankedConnected});if(!casualAvailable)await refreshBoard();}
+    if(!applyEngineCheck(config)){setConnectionState(casualAvailable?'casual':'ready');$('load-error').hidden=true;void shipPicker.setSession({canBuy:rankedConnected});if(!casualAvailable){void refreshDailyTop();await refreshBoard();}}
     else void shipPicker.setSession({canBuy:false});
     if(discordAuth?.scopes?.includes('rpc.activities.write'))presence=new Presence(discordSdk);
     $('live-lobby').hidden=!config.watchEnabled||casualAvailable;
@@ -538,7 +597,7 @@ async function start(nextMode='standard') {
   // Completed submissions keep their receipt; only abandon unfinished flights.
   if(mode==='paused'||mode==='ready'||mode==='playing')abandonTicket();
   mode='preparing';ticket=null;replay=[];pendingSubmission=null;
-  $('launch').disabled=true;$('retry').disabled=true;
+  setStartBusy(true);
   $('launch').textContent='Preparing flight…';
   if(!rankedConnected&&!casualAvailable){mode='intro';setConnectionState('error','Reconnect to Discord before starting a flight.');return;}
   try{
@@ -557,13 +616,16 @@ async function start(nextMode='standard') {
     // The server refused the ship (the lobby's hangar was stale): re-read it, which
     // falls back to the Wayfarer unless the ship is owned after all.
     if(error?.code==='ship_locked')void shipPicker.refresh();
-    abandonTicket();mode='intro';$('load-error').hidden=false;$('load-error').textContent=error.message||'Could not start a ranked flight.';
+    abandonTicket();mode='intro';setStartBusy(false);
+    // A flight started from the results or the pause card reports its error on the Play tab.
+    if($('overlay').hidden||$('overlay').dataset.screen!=='lobby')backToLobby();
+    $('load-error').hidden=false;$('load-error').textContent=error.message||'Could not start a ranked flight.';
     if(needsReconnect(error)){rankedConnected=false;setConnectionState('error',$('load-error').textContent);}
-    else{setConnectionState('ready');$('retry').disabled=false;$('connection-retry').hidden=error.code!=='active_run_limit';}
+    else{setConnectionState('ready');$('connection-retry').hidden=error.code!=='active_run_limit';}
     return;
   }
   if(generation!==runGeneration)return;
-  $('launch').disabled=false;$('retry').disabled=false;
+  $('launch').disabled=false;setStartBusy(false);
   if(ticket.casual){casualStats.attempts++;pilotStats={...casualStats};}else pilotStats=ticket.stats||null;
   localDeathPending=false;
   run=createRun(...runArgs(ticket));runMaxCombo=0;interp.reset();singles.reset();resetPerfSampler(perf);
@@ -572,9 +634,9 @@ async function start(nextMode='standard') {
   if(flightMode==='daily')setText('mode-badge',`DAILY CHALLENGE · ${ticket.challengeDate||new Date().toISOString().slice(0,10)}`);
   $('phase-status').textContent='';
   mode='ready'; accumulator=0; last=performance.now(); particles=[]; best=Math.max(best,ticket.casual?0:verifiedBest()); savedBest=best; shake=0; heatWarning=0; shownScore=0;
-  $('viewer-count').hidden=true;live?.setRun(ticket.runId);renderPilots();flightStartedAt=null;updateDailyButton();
+  $('viewer-count').hidden=true;live?.setRun(ticket.runId);renderPilots();flightStartedAt=null;syncPlay();
   $('resubmit').hidden=true;
-  $('overlay').hidden=true; $('hud').hidden=false; $('flight-controls').hidden=false;
+  setScreen(null); $('hud').hidden=false; $('flight-controls').hidden=false;
   $('pause').disabled=false; syncHUD();
   message(readyPrompt(),3600);
   sound.play('launch');
@@ -589,25 +651,33 @@ function armFlight(){
   leaveReady();
   message(controls.armed,4);
 }
-function showOverlay(title,description,action) {
-  clearInput(); $('overlay').hidden=false; $('overlay').classList.add('compact'); $('overlay').classList.remove('placed','champion');
-  $('screen-title').textContent=title; $('screen-description').textContent=description;
-  $('launch').textContent=action; $('flight-controls').hidden=true; $('hud').hidden=true;
+// ---- Overlay screens: the lobby, the pause card and the results -----------------------------------
+// null hides the overlay (flight, spectating, crash replay). The Settings dialog belongs to the
+// lobby and the pause card, so it closes with them.
+function setScreen(name){
+  const overlay=$('overlay');
+  if(!name||(name!=='lobby'&&name!=='pause'))settings.close({restore:false});
+  overlay.hidden=!name;if(name)overlay.dataset.screen=name;
+}
+function showOverlay(screen) {
+  clearInput(); setScreen(screen); $('overlay').classList.remove('placed','champion');
+  $('flight-controls').hidden=true; $('hud').hidden=true;
   $('pause').disabled=true; $('toast').textContent=''; hideBanner(); courseHud.hide(); leaveReady();
-  $('launch').focus({preventScroll:true});
 }
 function pause() {
   if(mode!=='playing'&&mode!=='ready')return;
-  const daily=flightMode==='daily'&&!ticket?.casual;
-  leaveReady();mode='paused'; showOverlay('FLIGHT PAUSED',daily?'Your Daily attempt is still in the air. Leaving this flight forfeits today’s Daily Challenge.':'Take a breath. Your orbit is waiting.','Resume flight');
-  // Restarting a Daily would forfeit it, so a paused Daily offers only Resume or Back to lobby.
-  $('results').hidden=true; $('instructions').hidden=false; $('retry').hidden=daily; $('daily-setting').hidden=true; $('launch').hidden=false;
-  $('leaderboard').hidden=!!ticket?.casual;$('back-title').hidden=false;
+  const daily=flightMode==='daily'&&!ticket?.casual,ship=run.course?.ship|0;
+  leaveReady();mode='paused'; showOverlay('pause');
+  // Restarting a Daily would forfeit it, so a paused Daily offers only Resume, Settings or Quit, with the warning.
+  const model=pauseModel({daily,ship,time:run.time,score:run.score});
+  setText('pause-mode',model.eyebrow);setText('pause-stats',model.stats);setText('pause-ability',abilityName(ship));
+  setProp('retry','hidden',!model.restart);setText('pause-warning',model.warning);setProp('pause-warning','hidden',!model.warning);
+  $('resume').focus({preventScroll:true});
 }
 function resume() {
   if(gpu?.lost)return;
   clearInput(); mode=run.time===0?'ready':'playing'; accumulator=0; last=performance.now();
-  $('overlay').hidden=true; $('hud').hidden=false; $('flight-controls').hidden=false; $('pause').disabled=false;
+  setScreen(null); $('hud').hidden=false; $('flight-controls').hidden=false; $('pause').disabled=false;
   message(mode==='ready'?readyPrompt():'Flight resumed',mode==='ready'?3600:1);
   if(mode==='ready')showLaunchCard(false);
 }
@@ -622,7 +692,7 @@ function finish(immediate=false) {
   best=Math.max(best,Math.floor(run.score));
   clearInput();$('flight-controls').hidden=true;$('pause').disabled=true;
   $('final-score').textContent='0';finalTarget=run.score;
-  $('run-stats').textContent=`${run.time.toFixed(1)}s survived · ${run.nearMisses} near-misses · longest chain ${runMaxCombo}× · ${run.shards} shards`;
+  renderTiles(resultTiles({survival:run.time,nearMisses:run.nearMisses,chain:runMaxCombo,shards:run.shards}));
   $('crash-replay').hidden=done||replay.length<2;
   renderResultLines($('course-summary'),resultLines(run,flightLog));$('weekly-result').hidden=true;
   $('record').textContent=Math.floor(run.score)>savedBest?'New personal best pending verification.':'Press R to fly again.';
@@ -634,7 +704,7 @@ function finish(immediate=false) {
     pendingSubmission=null;
   } else { pendingSubmission={ticket,inputs:replay.slice(),generation:runGeneration};void submitResult(pendingSubmission); }
   revealPending=true;revealAt=performance.now()+(reduced?200:1150);
-  updateDailyButton();
+  syncPlay();
   sendFlightPerf();
   if(immediate)revealResults();
 }
@@ -687,8 +757,8 @@ function beginKillcam(){
   for(let i=0;i<start&&state.alive;i++){const bits=inputs[i];step(state,{boost:!!(bits&1),dash:!!(bits&2)});}
   killcam={inputs,index:start,state,saved:run,savedDeath:death,acc:0,input:0,hold:0,ended:false};
   run=state;death=null;particles=[];comboUntil=0;flightHud.reset();interp.reset();
-  clearInput();$('overlay').hidden=true;$('hud').hidden=false;$('killcam-bar').hidden=false;$('toast').textContent='';
-  updateDailyButton();syncHUD();$('killcam-skip').focus({preventScroll:true});
+  clearInput();setScreen(null);$('hud').hidden=false;$('killcam-bar').hidden=false;$('toast').textContent='';
+  syncHUD();$('killcam-skip').focus({preventScroll:true});
 }
 function advanceKillcam(dt){
   const k=killcam;
@@ -727,11 +797,30 @@ function showPlacement(){
   if(placement===1&&was!==1){sound.play('champion');haptic([40,30,40,30,160],!reduced);}
 }
 function presentResults(){
-  showOverlay(resultHeading(run,seasonTheme(season).lost),completed(run)?completeDescription(run,flightLog):seasonalCopy(run.cause,season),flightMode==='daily'?launchLabel():'Fly again');
+  showOverlay('results');
   showPlacement();
-  $('results').hidden=false; $('instructions').hidden=true; $('retry').hidden=true;
-  $('leaderboard').hidden=!!ticket?.casual;$('back-title').hidden=false;
-  updateDailyButton();
+  setText('results-mode',modeName(flightMode==='daily'&&!ticket?.casual));
+  renderResultsBoard();syncPlay();
+  $('fly-again').focus({preventScroll:true});
+}
+// The four stat tiles (local numbers first, then the verified result's).
+function renderTiles(tiles){
+  $('run-stats').replaceChildren(...tiles.map(tile=>{const box=document.createElement('div'),term=document.createElement('dt'),value=document.createElement('dd');
+    box.className='tile';box.dataset.tile=tile.id;term.textContent=tile.label;value.textContent=tile.value;box.append(term,value);return box;}));
+  $('run-stats').setAttribute('aria-label',`Flight stats: ${tilesText(tiles)}`);
+}
+// The results card's standings: today's Daily after a Daily, else the all-time top scores,
+// a few rows around the pilot. Casual flights have no board.
+function renderResultsBoard(){
+  const daily=flightMode==='daily'&&!ticket?.casual,kind=daily?'daily':'scores';
+  const data=ticket&&!ticket.casual&&rankedConnected?boardData(kind):null,entries=Array.isArray(data?.entries)?data.entries:[];
+  setProp('results-board','hidden',!entries.length);
+  if(!entries.length)return;
+  const id=data.self?.playerId||data.self?.userId,mine=e=>Boolean(id&&(e.playerId===id||e.userId===id));
+  let rows=standingsWindow(entries,id,4);
+  if(data.self&&!rows.some(mine))rows=[...rows.slice(0,3),data.self];
+  setText('results-board-title',daily?'Today’s Daily':'All time · Top score');
+  $('results-standings').replaceChildren(...rows.map(entry=>standingRow(entry,id,kind)));
 }
 function revealResults(){
   revealPending=false;
@@ -757,11 +846,11 @@ async function submitResult(submission){
       $('best-badge').hidden=!result.personalBest;$('results').classList.toggle('new-best',result.personalBest);
       if(!result.personalBest)$('record').textContent='Press R to fly again.';
     }
-    if(result.rankChange>0&&!reduced){const you=$('standings').querySelector('li.is-you');if(you){you.style.setProperty('--climb',String(Math.min(result.rankChange,6)));you.classList.add('climbed');}}
+    if(result.rankChange>0&&!reduced)for(const list of ['standings','results-standings']){const you=$(list).querySelector('li.is-you');if(you){you.style.setProperty('--climb',String(Math.min(result.rankChange,6)));you.classList.add('climbed');}}
     const movement=result.previousRank==null?'First placement':result.rankChange>0?`Up ${result.rankChange} place${result.rankChange===1?'':'s'}`:result.rankChange<0?`Down ${-result.rankChange} place${result.rankChange===-1?'':'s'}`:'Rank unchanged';
     finalTarget=result.score;if(!revealPending&&finalAnim%2===0)$('final-score').textContent=format(result.score);
     const chain=Number.isInteger(result.maxCombo)?result.maxCombo:runMaxCombo;
-    $('run-stats').textContent=`${result.survival.toFixed(1)}s survived · ${result.nearMisses} near-misses · longest chain ${chain}× · ${result.shards} shards`;
+    renderTiles(resultTiles({survival:result.survival,nearMisses:result.nearMisses,chain,shards:result.shards}));
     const notes=[result.personalBest?'New server personal best!':'',result.comboRecord?`New server combo record: ${chain}×!`:result.comboPersonalBest&&chain>0?`Your longest chain yet: ${chain}×.`:''];
     if(result.daily){
       renderBoard(result.daily.leaderboard);
@@ -783,49 +872,57 @@ async function showWeeklyStanding(generation){
   catch{/* the Daily result stands on its own */}
 }
 $('resubmit').addEventListener('click',()=>{if(pendingSubmission)void submitResult(pendingSubmission);});
-$('launch').addEventListener('click',()=>mode==='paused'?resume():void start('standard'));
+$('launch').addEventListener('click',()=>void start('standard'));
+$('fly-again').addEventListener('click',()=>void start('standard'));
 $('retry').addEventListener('click',()=>void start('standard'));
+$('resume').addEventListener('click',resume);
 $('daily-launch').addEventListener('click',()=>void start('daily'));
 $('crash-replay').addEventListener('click',beginKillcam);
 $('killcam-skip').addEventListener('click',()=>endKillcam(true));
-$('back-title').addEventListener('click',()=>{
+// Leave a pause, the results or a spectator view for the lobby's Play tab.
+function backToLobby(){
   if(mode==='preparing')return;
   if(watching)stopWatching();
   endKillcam(false);
   revealPending=false;death=null;leaveReady();courseHud.reset();flightHud.reset();
   live?.setRun(null);$('pause').hidden=false;$('viewer-count').hidden=true;
   ++runGeneration;clearInput();if(mode==='paused')abandonTicket();mode='intro';ticket=null;replay=[];pendingSubmission=null;
-  $('overlay').hidden=false;$('overlay').classList.remove('compact');
-  $('screen-title').replaceChildren(document.createTextNode('EVENT'),document.createElement('br'),Object.assign(document.createElement('span'),{textContent:'HORIZON'}));
-  $('screen-description').textContent='Ride the edge. Get close. Get greedy. Get out.';
+  setScreen('lobby');$('overlay').classList.remove('placed','champion');lobbyTabs.select('play');
   $('launch').textContent=launchLabel();$('hud').hidden=true;$('flight-controls').hidden=true;
-  $('results').hidden=true;$('instructions').hidden=false;$('retry').hidden=true;
-  $('back-title').hidden=true;$('leaderboard').hidden=casualAvailable;
-  $('toast').textContent='';$('launch').focus({preventScroll:true});void refreshBoard();
+  setBoardsAvailable(!casualAvailable);
+  $('toast').textContent='';$('launch').focus({preventScroll:true});void refreshBoard();void refreshDailyTop();
   setProp('mode-badge','hidden',true);controlsKey='';canvas.setAttribute('aria-label',controlCopy(null).canvasLabel);
-  renderPilots();updateDailyButton();
-});
-$('pause').addEventListener('click',pause);
-// Master volume is remembered per device; storage can be unavailable in webviews.
-function readVolume(){try{const v=Number(localStorage.getItem('eh-volume'));return Number.isFinite(v)&&localStorage.getItem('eh-volume')!==null?Math.max(0,Math.min(100,v)):80;}catch{return 80;}}
-function applyVolume(value,save=false){
-  setProp('volume','value',String(value));setText('volume-value',`${value}%`);setAttr('volume','aria-valuetext',`${value}%`);
-  $('volume').style.setProperty('--fill',`${value}%`);sound.setVolume(value/100);
-  if(save){try{localStorage.setItem('eh-volume',String(value));}catch{/* per-session only */}}
+  renderPilots();syncPlay();
 }
-applyVolume(readVolume());
-$('volume').addEventListener('input',()=>applyVolume(Number($('volume').value),true));
-$('volume').addEventListener('change',()=>{if(!muted){sound.unlock();sound.play('click');}});
-$('sound').addEventListener('click',()=>{muted=!muted;sound.setMuted(muted);$('sound').textContent=muted?'Sound off':'Sound on';$('sound').setAttribute('aria-pressed',String(!muted));if(!muted){sound.unlock();sound.play('click');}});
-function updateEffects(){ $('effects').textContent=`Reduced effects ${reduced?'on':'off'}`; $('effects').setAttribute('aria-pressed',String(reduced)); $('game').classList.toggle('reduced-fx',reduced); resize(); configureGraphics(); }
-$('effects').addEventListener('click',()=>{reduced=!reduced;updateEffects();});
+$('back-title').addEventListener('click',backToLobby);
+$('results-lobby').addEventListener('click',backToLobby);
+$('pause').addEventListener('click',pause);
+// ---- Settings: audio, graphics, social ----------------------------------------------------------
+// Volumes, mute and reduced effects are remembered per device (storage may be missing in webviews).
+const LEVEL_INPUTS={master:'volume',music:'music-volume',effects:'sfx-volume'};
+function applyLevel(name,value,save=false){
+  const id=LEVEL_INPUTS[name];value=save?saveLevel(seasonalStorage,name,value):clampLevel(value);
+  setProp(id,'value',String(value));setText(`${id}-value`,`${value}%`);setAttr(id,'aria-valuetext',`${value}%`);
+  $(id).style.setProperty('--fill',`${value}%`);
+  if(name==='master')sound.setVolume(value/100);else if(name==='music')sound.setMusicLevel(value/100);else sound.setEffectsLevel(value/100);
+}
+for(const [name,id] of Object.entries(LEVEL_INPUTS)){
+  applyLevel(name,readLevel(seasonalStorage,name));
+  $(id).addEventListener('input',()=>applyLevel(name,Number($(id).value),true));
+  $(id).addEventListener('change',()=>{if(!muted){sound.unlock();sound.play('click');}});
+}
+function applyMuted(value,save=false){muted=!!value;sound.setMuted(muted);setAttr('sound','aria-checked',String(muted));if(save)saveFlag(seasonalStorage,'muted',muted);}
+applyMuted(readFlag(seasonalStorage,'muted')??false);
+$('sound').addEventListener('click',()=>{applyMuted(!muted,true);if(!muted){sound.unlock();sound.play('click');}});
+function updateEffects(){ setAttr('effects','aria-checked',String(reduced)); $('game').classList.toggle('reduced-fx',reduced); resize(); configureGraphics(); }
+$('effects').addEventListener('click',()=>{reduced=saveFlag(seasonalStorage,'reduced',!reduced);updateEffects();});
 updateEffects();
 function dash(){if(mode==='playing'&&(run.energy>=100||resonanceReady(run)))dashQueued=true;}
 $('dash').addEventListener('pointerdown',e=>{e.preventDefault();dash();});
 $('dash').addEventListener('click',e=>{if(e.detail===0)dash();});
 const game=$('game');
 const isFlightControlTarget=target=>target===canvas||target.closest('#boost');
-const blocksFlightHold=target=>target.closest('#overlay, #dash, #pause, #viewer-count, #emoji-picker, a, input, select, textarea, [contenteditable="true"]');
+const blocksFlightHold=target=>target.closest('#overlay, #settings, #dash, #pause, #viewer-count, #emoji-picker, a, input, select, textarea, [contenteditable="true"]');
 game.addEventListener('pointerdown',e=>{
   if(!['ready','playing'].includes(mode)||(e.pointerType==='mouse'&&e.button!==0)||blocksFlightHold(e.target))return;
   // The root lets touch players hold any unoccupied flight area, while real controls
@@ -836,11 +933,13 @@ game.addEventListener('pointerdown',e=>{
 for(const event of ['pointerup','pointercancel','lostpointercapture']) game.addEventListener(event,e=>{if(pointers.delete(e.pointerId))releaseBoost(e);});
 canvas.addEventListener('contextmenu',e=>e.preventDefault());
 window.addEventListener('keydown',e=>{
+  // Over an open Settings dialog Escape closes only the dialog; nothing else reaches the game.
+  if(settings.isOpen){if(e.code==='Escape'){e.preventDefault();if(!e.repeat)settings.close();}return;}
   if(e.target?.closest?.('input, textarea, select'))return;
   if(e.code==='Escape'||e.code==='KeyP') {e.preventDefault();if(!e.repeat){if(mode==='playing'||mode==='ready')pause();else if(mode==='paused')resume();}return;}
   if(killcam&&['Escape','Space','Enter'].includes(e.code)){e.preventDefault();if(!e.repeat)endKillcam(true);return;}
-  // R never spends the Daily attempt: it flies an ordinary flight once the Daily is used.
-  if(e.code==='KeyR'&&(mode==='dead'||killcam)&&!e.repeat){e.preventDefault();if(!dailyAvailable())start('standard');return;}
+  // R flies again: always an ordinary flight, never the Daily.
+  if(e.code==='KeyR'&&(mode==='dead'||killcam)&&!e.repeat){e.preventDefault();start('standard');return;}
   if(e.code==='KeyC'&&mode==='dead'&&!revealPending&&!e.repeat&&!$('crash-replay').hidden){e.preventDefault();beginKillcam();return;}
   if(mode!=='playing'&&mode!=='ready')return;
   if(boostKeys.has(e.code)){e.preventDefault();pressBoost(e);keys.add(e.code);beginCountdown();}
@@ -1145,9 +1244,13 @@ function sendFlightPerf(){
   resetPerfSampler(perf);lastPerfBody=body;
   void sendPerfSample(api,body);
 }
-setProp('quality','value',qualityMode);setProp('fps-target','value',fpsTarget);
-$('quality').addEventListener('change',()=>{qualityMode=QUALITY_MODES.includes($('quality').value)?$('quality').value:'auto';saveChoice(QUALITY_KEY,qualityMode);configureGraphics();});
-$('fps-target').addEventListener('change',()=>{fpsTarget=FPS_TARGETS.includes($('fps-target').value)?$('fps-target').value:'120';saveChoice(FPS_KEY,fpsTarget);configureGraphics();});
+// Quality and frame-rate target: segmented controls (one pressed button each).
+function syncSegments(){
+  for(const [id,value] of [['quality',qualityMode],['fps-target',fpsTarget]])for(const button of $(id).querySelectorAll('[data-value]'))button.setAttribute('aria-pressed',String(button.dataset.value===value));
+}
+syncSegments();
+$('quality').addEventListener('click',e=>{const value=e.target.closest('[data-value]')?.dataset.value;if(!value)return;qualityMode=QUALITY_MODES.includes(value)?value:'auto';saveChoice(QUALITY_KEY,qualityMode);syncSegments();configureGraphics();});
+$('fps-target').addEventListener('click',e=>{const value=e.target.closest('[data-value]')?.dataset.value;if(!value)return;fpsTarget=FPS_TARGETS.includes(value)?value:'120';saveChoice(FPS_KEY,fpsTarget);syncSegments();configureGraphics();});
 rocket.addEventListener('error',()=>{$('load-error').hidden=false;$('load-error').textContent='Character artwork could not load. The flight prototype still works with a simple marker.';});
 window.addEventListener('error',()=>{if(mode==='playing')pause();$('load-error').hidden=false;$('load-error').textContent='The activity encountered an error. Reload the page to try again.';});
 if(import.meta.env.PROD)patchUrlMappings([{prefix:'/api',target:'api.acosmibot.com/api'},{prefix:'/discord-cdn',target:'cdn.discordapp.com'}]);
@@ -1188,7 +1291,10 @@ async function bootRenderer(){
 }
 // Local visual QA only; stripped from production builds.
 if(import.meta.env.DEV)window.__eventHorizonDev={connectLive(options){live?.stop();live=new LiveClient({...options,onMessage:liveMessage,onStatus:setLiveStatus});$('live-lobby').hidden=false;live.start();},fly(){casualAvailable=true;setConnectionState('casual');void start();},casual(){casualAvailable=true;void shipPicker.setSession({canBuy:false});setConnectionState('casual');},seasons(value={halloween:'playable',thanksgiving:'playable',christmas:'coming_soon'}){applySeasonAvailability(value);return seasonAvailability;},lobby(used=false){rankedConnected=true;casualAvailable=false;dailyAttemptedDay=used?utcDay():null;setConnectionState('ready');},banner(){showBanner('NEW PHASE','GRAVITY TIDE','The hole surges · hold altitude','tide');},state:()=>({mode,score:run.score,heat:run.heat,frameMs,stats:gpu?.stats(),pipeline:{tier:pipeline.tier,scale:pipeline.scale,resolution:pipeline.resolution,hdr:pipeline.hdr,refresh:refreshMeter.hz,divisor:frameDivisorNow,budget:quality?.budgetMs,changes:quality?.changes,software:pipeline.software,gpu:gpu?.caps.gpu}}),run:()=>run,
-  alphas:()=>devAlphas.slice(),hooks:devHooks,mode:()=>mode,pipeline,hitstop,lockQuality(tier,scale=1){quality=null;gpu?.setQuality({tier,scale});},gpu:()=>gpu,lastPerf:()=>lastPerfBody,perf:(seconds=run.time)=>perfBody(perf,{flightSeconds:seconds,gpu:gpu?.caps.gpu,target:fpsTarget,auto:qualityMode==='auto',mobile:mobileControls.matches})};
+  alphas:()=>devAlphas.slice(),hooks:devHooks,mode:()=>mode,pipeline,hitstop,lockQuality(tier,scale=1){quality=null;gpu?.setQuality({tier,scale});},
+  // Menus: open a lobby tab or a Settings tab, and read where the menus are.
+  menu:{tab:name=>lobbyTabs.select(name),settings(tab){settings.open($('open-settings'));if(tab)settingsTabs.select(tab);},close:()=>settings.close(),board:kind=>selectBoard(kind),pilots(flights){liveFlights=flights;liveStatus='connected';$('live-lobby').hidden=false;renderPilots();},
+    state:()=>({screen:$('overlay').hidden?null:$('overlay').dataset.screen,tab:lobbyTabs.current,settings:settings.isOpen?settingsTabs.current:null,focus:document.activeElement?.id||document.activeElement?.tagName})},gpu:()=>gpu,lastPerf:()=>lastPerfBody,perf:(seconds=run.time)=>perfBody(perf,{flightSeconds:seconds,gpu:gpu?.caps.gpu,target:fpsTarget,auto:qualityMode==='auto',mobile:mobileControls.matches})};
 window.addEventListener('pagehide',event=>{if(event.persisted)return;disposed=true;cancelAnimationFrame(animationFrame);resizeObserver.disconnect();gpu?.destroy();});
 // DEV labs: forced courses (?eh=), warp (?warp=), a mock ranked server and course hooks.
 // dev-tools.mjs is only imported here, so production builds never contain it.
@@ -1216,14 +1322,14 @@ if(import.meta.env.DEV)void import('./dev-tools.mjs').then(labs=>{
       labs.installMockFetch(server);setSession('dev-mock-session');void shipPicker.setSession({canBuy:true});
       rankedConnected=true;casualAvailable=false;dailyAttemptedDay=daily==='used'?utcDay():null;forecast.set(server.dailyCourse);
       // The same order as connectDiscord: the engine check runs before any board or ticket request.
-      if(!applyEngineCheck(server.config)){setConnectionState('ready');void refreshBoard();updateDailyButton();}
+      if(!applyEngineCheck(server.config)){setConnectionState('ready');void refreshBoard();void refreshDailyTop();}
       return server;
     },
     ships:()=>shipPicker,
-    dailyCard(course,day){forecast.set(course,day);updateDailyButton();return forecast.current;},
+    dailyCard(course,day){forecast.set(course,day);syncPlay();return forecast.current;},
     // Run the 30 s lobby timer's Daily check now (with Date.now shifted to cross 00:00 UTC).
-    dailyTick(){const changed=forecast.tick();updateDailyButton();return changed;},
-    weekly(){$('board-weekly').click();},
+    dailyTick(){const changed=forecast.tick();syncPlay();return changed;},
+    weekly(){lobbyTabs.select('boards');selectBoard('weekly');},
     courseCard(){showLaunchCard();},
     emit(event){presentCourseEvent(event,true);},
     warp:devWarp,

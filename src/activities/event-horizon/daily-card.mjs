@@ -64,34 +64,40 @@ function el(doc, tag, className, text) {
   return node;
 }
 
-// Renders the forecast into `node` (or hides it when there is no course).
+// Renders the forecast into `node` (or hides it when there is no course): the format, the ship
+// of the day and the anomalies as chips, then every fact in a "Course details" disclosure so
+// the Daily card stays short enough to keep the launch buttons on screen.
 export function renderForecast(node, course, doc = document) {
   const model = forecastModel(course);
   node.hidden = !model;
   if (!model) { node.replaceChildren(); return null; }
-  const title = el(doc, 'h3', 'forecast-title', `Today’s course${model.weekday ? ` · ${model.weekday}` : ''}`);
-  title.id = 'forecast-title';
-  const format = el(doc, 'p', 'forecast-format'), formatIcon = el(doc, 'span', 'forecast-icon');
-  formatIcon.append(courseIcon('format', model.format.id, doc));
-  format.append(formatIcon, el(doc, 'strong', '', model.format.name), el(doc, 'span', 'forecast-rule', model.format.rule));
-  const chips = el(doc, 'ul', 'forecast-anomalies');
-  chips.setAttribute('aria-label', 'Anomalies');
+  const chips = el(doc, 'ul', 'forecast-chips');
+  chips.setAttribute('aria-label', 'Today’s course');
+  const format = el(doc, 'li', 'course-chip glass forecast-format');
+  format.append(courseIcon('format', model.format.id, doc), el(doc, 'span', 'chip-name', model.format.name));
+  format.title = model.format.rule;
+  chips.append(format);
+  if (model.ship) chips.append(el(doc, 'li', 'course-chip glass forecast-ship', `Ship of the day · ${model.ship.name}`));
   for (const a of model.anomalies) {
-    const chip = el(doc, 'li', 'course-chip glass'), icon = courseIcon('anomaly', a.id, doc);
+    const chip = el(doc, 'li', 'course-chip glass forecast-anomaly'), icon = courseIcon('anomaly', a.id, doc);
     chip.append(icon, el(doc, 'span', 'chip-name', a.name));
     if (a.bonus > 0) chip.append(el(doc, 'span', 'chip-bonus', percent(a.bonus)));
     chip.title = a.rule;
     chips.append(chip);
   }
+  const more = el(doc, 'details', 'forecast-more');
+  more.append(el(doc, 'summary', '', 'Course details'));
   const facts = el(doc, 'dl', 'forecast-facts');
   const fact = (term, text) => { facts.append(el(doc, 'dt', '', term), el(doc, 'dd', '', text)); };
+  fact(model.format.name, model.format.rule);
+  for (const a of model.anomalies) fact(a.name, a.rule);
   if (model.scoreBonus > 0) fact('Score bonus', `${percent(model.scoreBonus)} on running score`);
   // Everyone flies the ship of the day on the Daily, bought or not (ship-shop.mjs).
   if (model.ship) fact('Ship of the day', `${model.ship.name} · ${model.ship.personality}${model.ship.id ? ' Everyone flies it today, owned or not.' : ''}`);
   if (model.bounties.length) fact('Bounties', model.bounties.map(b => `${b.text} (${b.reward})`).join(' · '));
   if (model.boss) fact('Boss', model.boss);
   if (model.sector) fact('Sector', model.sector);
-  node.replaceChildren(title, format, ...(model.anomalies.length ? [chips] : []), facts);
-  node.setAttribute('aria-labelledby', 'forecast-title');
+  more.append(facts);
+  node.replaceChildren(chips, more);
   return model;
 }

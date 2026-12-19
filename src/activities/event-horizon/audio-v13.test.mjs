@@ -3,7 +3,7 @@
 // (an exponential ramp to 0 throws in browsers, and play() would swallow it).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createAudio } from './audio.mjs';
+import { createAudio, MUSIC_GAIN } from './audio.mjs';
 import { COURSE_EVENTS, eventFeedback } from './course-events.mjs';
 import { createRun, POWERUPS } from './sim.mjs';
 
@@ -54,5 +54,31 @@ test('every v13 sound exists, makes noise and schedules only valid ramps', () =>
       assert.ok(sources > before, `${name} made no sound (missing effect?)`);
     }
     assert.deepEqual(problems, []);
+  } finally { delete globalThis.window; }
+});
+
+test('music and effects levels scale their own buses; the defaults keep the old loudness', () => {
+  const gains = [];
+  class Tracking extends FakeContext { createGain() { const node = new Node(); gains.push(node); return node; } }
+  globalThis.window = { AudioContext: Tracking };
+  try {
+    const audio = createAudio();
+    audio.prepare();
+    const [master, music, sfx] = gains;
+    assert.equal(master.gain.value, .8);
+    assert.equal(music.gain.value, MUSIC_GAIN);
+    assert.equal(MUSIC_GAIN, .55, 'the bed plays as loud as before the Music setting existed');
+    assert.equal(sfx.gain.value, 1);
+    const targets = [];
+    for (const node of [music, sfx]) node.gain.setTargetAtTime = (v) => targets.push([node === music ? 'music' : 'sfx', v]);
+    audio.setMusicLevel(.5); audio.setEffectsLevel(.25); audio.setMusicLevel(2); audio.setEffectsLevel(-1);
+    assert.deepEqual(targets, [['music', MUSIC_GAIN * .5], ['sfx', .25], ['music', MUSIC_GAIN], ['sfx', 0]]);
+    assert.deepEqual(audio.levels, { volume: .8, music: 1, effects: 0 });
+    // Levels chosen before the context exists are applied when it is built.
+    gains.length = 0;
+    const early = createAudio();
+    early.setMusicLevel(.4); early.setEffectsLevel(.6); early.prepare();
+    assert.ok(Math.abs(gains[1].gain.value - MUSIC_GAIN * .4) < 1e-12);
+    assert.equal(gains[2].gain.value, .6);
   } finally { delete globalThis.window; }
 });
