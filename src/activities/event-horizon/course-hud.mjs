@@ -61,13 +61,13 @@ export function formatStatus(run) {
 }
 
 // Active effects, in a stable order: a raised Ice Shield (the Glacier's ability, with its
-// time draining), timed power-ups, shield, gate boons, gate curses.
+// time draining; it bursts when a hit breaks it), timed power-ups, shield, gate boons, gate curses.
 export function effectList(run, maxSeen = {}) {
   const list = [], ward = run.ward ?? 0;
   if (ward > 0) {
     const full = Math.max(ward, run.rules?.ward ?? ward), name = abilityName(run.course?.ship);
     list.push({ key: 'ward', group: 'powerup', id: 'shield', kind: 'timer', left: ward, expiring: ward <= 1, fraction: Math.min(1, ward / full),
-      label: `${name} up: blocks one hit, ${Math.ceil(ward)} seconds left` });
+      label: `${name} up: blocks one hit${(run.rules?.burst ?? 0) > 0 ? ', then bursts' : ''}, ${Math.ceil(ward)} seconds left` });
   }
   for (const kind of TIMED) {
     const left = run.timers?.[kind] ?? 0;

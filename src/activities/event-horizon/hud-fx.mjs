@@ -101,7 +101,7 @@ export function showToast(node, text, { seconds = 1.6, tone = '', animate = true
 // Toast tones for the v13 course events (game.mjs passes its own for the rest).
 const EVENT_TONES = { bounty: 'gold', finish: 'gold', 'boss-defeated': 'gold', powerup: 'gold', 'powerup-end': 'info', crystal: 'violet', portal: 'violet',
   'shield-break': 'warn', comet: 'warn', 'jet-warn': 'warn', 'flare-warn': 'warn', 'gate-miss': 'info',
-  shot: 'gold', ward: 'cyan', 'ward-break': 'warn', 'ward-end': 'info' };
+  shot: 'gold', ward: 'cyan', 'ward-break': 'warn', burst: 'cyan', 'ward-end': 'info' };
 export function toastTone(e) {
   if (e?.type === 'gate-pass') return gateKind(e.effect) === 'curse' ? 'warn' : 'cyan';
   return EVENT_TONES[e?.type] ?? 'info';

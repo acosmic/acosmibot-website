@@ -273,7 +273,7 @@ export function drawCourseCanvas(ctx, g, run, mode, t, reduced) {
 }
 
 // Ship abilities (see ability-fx.mjs): the Breaker Shot's beam and shattered hazards, and
-// the Ice Shield's raise, hold (with its time left) and break.
+// the Ice Shield's raise, hold (with its time left) and break, with its Ice burst.
 const scratch = { x: 0, y: 0 };
 let pointCamera = null;
 const toScreen = (radius, angle) => polarPoint(pointCamera, radius, angle, scratch);
@@ -297,17 +297,17 @@ function drawAbilities(ctx, g, run, m, t, reduced, ship, size) {
     const k = shatterAge(s, t);
     if (k < 0) continue;
     const rr = Math.max(4, s.size), out = rr * (1 + 2.2 * k);
-    ctx.strokeStyle = s.kind === 'mine' ? `rgba(255,90,60,${1 - k})` : `rgba(255,179,92,${1 - k})`; ctx.lineWidth = 2;
+    ctx.strokeStyle = s.kind === 'mine' ? `rgba(255,90,60,${1 - k})` : s.ice ? `rgba(191,227,255,${1 - k})` : `rgba(255,179,92,${1 - k})`; ctx.lineWidth = 2;
     ctx.beginPath(); ctx.arc(s.x, s.y, out, 0, TAU); ctx.stroke();
     // Five fragments flying out (fixed directions: no per-frame randomness).
-    ctx.strokeStyle = `rgba(255,232,200,${1 - k})`; ctx.lineWidth = 2; ctx.beginPath();
+    ctx.strokeStyle = s.ice ? `rgba(238,249,255,${1 - k})` : `rgba(255,232,200,${1 - k})`; ctx.lineWidth = 2; ctx.beginPath();
     for (let i = 0; i < 5; i++) {
       const d = i * TAU / 5 + .4, from = rr * (.4 + 1.6 * k), to = from + rr * .6;
       ctx.moveTo(s.x + Math.cos(d) * from, s.y + Math.sin(d) * from); ctx.lineTo(s.x + Math.cos(d) * to, s.y + Math.sin(d) * to);
     }
     ctx.stroke();
   }
-  const w = wardView(a, run, t);
+  const w = wardView(a, run, t, reduced);
   if (w.hold || w.ended >= 0) {
     const grow = w.raise >= 0 ? 1.7 - .7 * (1 - (1 - w.raise) * (1 - w.raise)) : w.ended >= 0 ? 1 + .25 * w.ended : 1;
     const alpha = w.raise >= 0 ? .3 + .65 * w.raise : w.ended >= 0 ? .8 * (1 - w.ended) : .9;
@@ -326,6 +326,22 @@ function drawAbilities(ctx, g, run, m, t, reduced, ship, size) {
     for (let i = 0; i < 6; i++) {
       const a0 = i * TAU / 6 + Math.PI / 6 + k * .5, a1 = a0 + TAU / 6 * .6;
       ctx.moveTo(ship.x + Math.cos(a0) * d, ship.y + Math.sin(a0) * d); ctx.lineTo(ship.x + Math.cos(a1) * d, ship.y + Math.sin(a1) * d);
+    }
+    ctx.stroke();
+  }
+  if (w.burst >= 0) {
+    // Ice burst: a flash, then a shock ring out to the burst's reach (everything it touches
+    // is shattered) with eight icicles thrown to its edge.
+    const p = toScreen(a.burst.radius, 0), x = p.x, y = p.y, k = w.burst, fade = (1 - k) * (1 - k), rad = w.reach * r * w.front;
+    if (k < .3) { ctx.fillStyle = `rgba(238,249,255,${.5 * (1 - k / .3)})`; ctx.beginPath(); ctx.arc(x, y, Math.max(size, rad * .6), 0, TAU); ctx.fill(); }
+    ctx.beginPath(); ctx.arc(x, y, rad, 0, TAU);
+    ctx.fillStyle = `rgba(191,227,255,${.3 * fade})`; ctx.fill();
+    ctx.strokeStyle = `rgba(238,249,255,${fade})`; ctx.lineWidth = 4; ctx.stroke();
+    const turn = reduced ? 0 : k * .6;
+    ctx.strokeStyle = `rgba(238,249,255,${fade})`; ctx.lineWidth = 3; ctx.beginPath();
+    for (let i = 0; i < 8; i++) {
+      const d = turn + i * TAU / 8, c = Math.cos(d), s = Math.sin(d), r0 = rad * (.35 + .3 * k), r1 = rad * (.75 + .25 * k);
+      ctx.moveTo(x + c * r0, y + s * r0); ctx.lineTo(x + c * r1, y + s * r1);
     }
     ctx.stroke();
   }

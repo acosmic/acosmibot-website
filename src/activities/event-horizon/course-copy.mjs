@@ -203,19 +203,19 @@ export function diveSeconds(id) {
 // Plain facts for one ship: climb and dive seconds, heat multiplier, share of the heat the
 // hull holds before it overheats, its ability (engine mechanic and member-facing name)
 // with Phase Shift seconds (shift), Breaker Shot reach in radians (shot), shield seconds
-// (ward) and the heat each press vents, recharge seconds, armour re-arm seconds
+// (ward), Ice burst reach (burst; 0: none) and the heat each press vents, recharge seconds, armour re-arm seconds
 // (0: no armour) and energy per shard.
 export function shipFacts(id) {
   const ship = SHIPS[id] ?? SHIPS[BASE_SHIP];
   return { climb: climbSeconds(ship.id), dive: diveSeconds(ship.id), heat: ship.heat, heatCap: ship.heatCap,
-    ability: ship.ability, abilityName: abilityName(ship.id), shift: ship.dash, shot: ship.shot, ward: ship.ward, vent: ship.vent,
+    ability: ship.ability, abilityName: abilityName(ship.id), shift: ship.dash, shot: ship.shot, ward: ship.ward, burst: ship.burst ?? 0, vent: ship.vent,
     recharge: ENERGY_FULL / ship.recharge, armor: ship.armor, shards: ship.shards };
 }
 // What the ability button does, in one plain sentence (lobby, cards, tutorial).
 export function abilityRule(id) {
   const f = shipFacts(id), vent = f.vent > 0 ? ' and vents heat' : '';
   if (f.ability === 'shot') return `Shatters the debris, crystals, mines and comets in your lane ahead${vent}. It does not protect you, and shattered hazards score nothing.`;
-  if (f.ability === 'ward') return `Raises a shield that absorbs one hit within ${seconds(f.ward)}${vent}. It scores nothing.`;
+  if (f.ability === 'ward') return `Raises a shield that absorbs one hit within ${seconds(f.ward)}${vent}.${f.burst > 0 ? ' The hit that breaks it sets off an Ice burst that shatters the hazards close by.' : ''} It scores nothing.`;
   return `Passes through hazards for ${seconds(f.shift)}${vent}.`;
 }
 // The ability button's words: its label, and its accessible name when ready or charging.
@@ -249,6 +249,9 @@ export function shipRows(id) {
     : f.ability === 'ward'
       ? { key: 'effect', label: 'Holds', value: `1 hit · ${seconds(f.ward)}`, tone: 'same', spoken: `${f.abilityName} absorbs one hit within ${seconds(f.ward)}` }
       : { key: 'effect', label: 'Lasts', value: seconds(f.shift), tone: tone(lasts > 0, lasts < 0), spoken: `${f.abilityName} lasts ${seconds(f.shift)}` };
+  // A shield that bursts when it breaks says so on its own row.
+  const burst = f.ability === 'ward' && f.burst > 0
+    ? [{ key: 'burst', label: 'On break', value: 'Ice burst', tone: 'good', spoken: 'the hit that breaks it sets off an Ice burst that shatters the hazards close by' }] : [];
   return [
     speed('climb', 'Climb', climb, 'climb'),
     speed('dive', 'Dive', dive, 'dive'),
@@ -258,6 +261,7 @@ export function shipRows(id) {
       spoken: same(cap) ? 'standard heat limit' : `overheats at ${pct(cap)} ${cap > 0 ? 'more' : 'less'} heat` },
     { key: 'ability', label: 'Ability', value: f.abilityName, tone: 'same', spoken: `ability ${f.abilityName}` },
     effect,
+    ...burst,
     { key: 'recharge', label: 'Recharge', value: `${Math.round(f.recharge)} s`, tone: tone(refill < 0, refill > 0), spoken: `recharges in ${Math.round(f.recharge)} s` },
     // Shard charge, shown when any ship's differs from the baseline's.
     ...(SHIPS.some(s => s.shards !== SHIPS[BASE_SHIP].shards) ? [{ key: 'shards', label: 'Per shard', value: `+${+f.shards.toFixed(1)}%`,

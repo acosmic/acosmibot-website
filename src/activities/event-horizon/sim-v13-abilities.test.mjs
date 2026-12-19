@@ -31,8 +31,10 @@ test('every ship has one ability from ABILITIES; only phase ships have a Phase S
     assert.equal(r.shot > 0, ship.ability === 'shot', `ship ${ship.id} shot`);
     assert.equal(r.ward > 0, ship.ability === 'ward', `ship ${ship.id} ward`);
   }
-  // Phase Shift base 1.25 s; the Wraith's Cloak keeps its old 1.267 ratio to it.
-  assert.equal(SHIPS[0].dash, 1.25); assert.equal(SHIPS[3].dash, 1.58); assert.equal(Math.round(1.25 * 1.267 * 100) / 100, 1.58);
+  // Phase Shift base 1.25 s; the Wraith's Cloak lasts 3 s (the owner's call).
+  assert.equal(SHIPS[0].dash, 1.25); assert.equal(SHIPS[3].dash, 3);
+  // Only the Ice Shield bursts.
+  for (const ship of SHIPS) assert.equal(ship.burst > 0, ship.ability === 'ward', `ship ${ship.id} burst`);
 });
 
 test('each press fires the ship\'s own ability at full energy only, and vents its heat', () => {
@@ -119,6 +121,46 @@ test('Ice Shield absorbs exactly one hit within its time, then guard; it pays no
   for (let i = 0; i < 40; i++) keep(s, .8);
   s.objects.push(rock(s, 'plasma', pilotRadius(s), .01, .046)); keep(s, .8);
   assert.equal(s.alive, false);
+});
+
+test('the hit that breaks the Ice Shield sets off an Ice burst: it shatters hazards close by, pays nothing', () => {
+  const s = quiet(WARD); s.radius = .8; keep(s, .8); s.shield = 0; s.shieldClock = 0;
+  s.energy = 100; keep(s, .8, { dash: true });
+  const R = pilotRadius(s), reach = s.rules.burst, score = s.score, combo = s.combo;
+  assert.ok(reach > .05 && reach <= .2);
+  // The rock that breaks the shield, hazards within reach (a lane out, ahead and just
+  // behind), and hazards beyond it, a comet still in its warning and a crosser.
+  const hit = rock(s, 'rock', R, .01), near = rock(s, 'plasma', R + reach * .8, .03), behind = rock(s, 'rock', R - reach * .5, -.05);
+  const far = rock(s, 'rock', R + reach + .08, 0), ahead = rock(s, 'rock', R, .5);
+  const m = mine(s, R + reach * .5, .04), c = comet(s, R - reach * .6, .02), warned = comet(s, R, .06); warned.warning = 1;
+  s.objects.push(hit, near, behind, far, ahead); s.mines.push(m); s.comets.push(c, warned);
+  s.crossers.push({ id: s.nextId++, type: 'crosser', x: 1.2, y: -R, vx: -.1, vy: 0, targetY: -R, warning: 0, age: 0, size: .04, spin: 0, shape: 0, checked: false, minDistance: 10, tideCaptured: false });
+  keep(s, .8);
+  assert.ok(s.alive); assert.equal(s.ward, 0);
+  const ev = s.events, burst = ev.find(e => e.type === 'burst'), broke = ev.findIndex(e => e.type === 'ward-break');
+  assert.ok(broke >= 0 && ev.indexOf(burst) > broke, 'the burst follows the break in the same tick');
+  assert.ok(Math.abs(burst.reach - reach) < 1e-12); assert.ok(Math.abs(burst.radius - pilotRadius(s)) < 1e-12);
+  const shattered = ev.filter(e => e.type === 'shatter').map(e => e.id).sort((a, b) => a - b);
+  assert.deepEqual(shattered, [near.id, behind.id, m.id, c.id].sort((a, b) => a - b));
+  assert.equal(burst.hits, 4); assert.equal(s.shattered, 4);
+  assert.equal(near.collected && behind.collected, true); assert.equal(far.checked || ahead.checked, false);
+  assert.ok(!s.mines.includes(m)); assert.ok(s.comets.includes(warned) && !s.comets.includes(c)); assert.equal(s.crossers.length, 1);
+  assert.equal(s.nearMisses, 0); assert.equal(s.combo, combo); assert.ok(s.score - score < 2, 'a burst pays nothing');
+});
+
+test('an Ice Shield that runs out unhit does not burst; other ships never burst', () => {
+  const s = quiet(WARD); s.radius = .8; keep(s, .8);
+  s.energy = 100; keep(s, .8, { dash: true });
+  const R = pilotRadius(s); s.objects.push(rock(s, 'rock', R + .1, .02)); // passes within reach, never touches
+  let bursts = 0;
+  while (s.ward > 0) { keep(s, .8); bursts += types(s).filter(t => t === 'burst').length; }
+  for (let i = 0; i < 5; i++) { keep(s, .8); bursts += types(s).filter(t => t === 'burst').length; }
+  assert.equal(bursts, 0); assert.equal(s.shattered, 0);
+  for (const ship of SHIPS.filter(x => x.ability !== 'ward')) {
+    const t = quiet(ship.id); t.radius = .8; keep(t, .8); t.shield = 1;
+    t.objects.push(rock(t, 'rock', pilotRadius(t), .01), rock(t, 'rock', pilotRadius(t) + .1, .02)); keep(t, .8);
+    assert.ok(types(t).includes('shield-break')); assert.ok(!types(t).includes('burst')); assert.equal(t.shattered, 0);
+  }
 });
 
 test('Ice Shield runs out after its seconds with ward-end, and is used before a gate or power-up shield', () => {

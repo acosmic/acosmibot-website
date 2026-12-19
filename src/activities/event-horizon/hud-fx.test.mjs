@@ -30,6 +30,8 @@ test('Phase Shift button state comes from run state alone', () => {
   assert.equal(dashState({ phase: 0, ward: 2 }, false, false), 'active');
   const ward = effectList({ ward: 3, rules: { ward: 4 }, course: { ship: 2 }, timers: {}, shield: 0, mods: {} })[0];
   assert.equal(ward.key, 'ward'); assert.equal(ward.fraction, .75); assert.match(ward.label, /^Ice Shield up: blocks one hit, 3 seconds left$/);
+  const bursting = effectList({ ward: 3, rules: { ward: 4, burst: .12 }, course: { ship: 2 }, timers: {}, shield: 0, mods: {} })[0];
+  assert.equal(bursting.label, 'Ice Shield up: blocks one hit, then bursts, 3 seconds left');
 });
 
 test('only digits at the thousands place and above roll', () => {

@@ -1011,12 +1011,12 @@ export function createCourseLayer({ scene, world, ui, overlay, objects, holeGlow
       if (s.spawned === s.t0 || shatterAge(s, t) < 0) continue;
       s.spawned = s.t0;
       const rr = Math.max(4, s.size);
-      spark('ring', s.x, s.y, { life: .4, size: rr * 2, grow: R * .1, color: s.kind === 'mine' ? DANGER : SHOT });
-      spark('glow', s.x, s.y, { life: .25, size: rr * 3, grow: 1.4, color: SHOT_CORE });
-      burst(s.x, s.y, s.kind === 'comet' ? 0xffd2a0 : 0xd8c2a8, reduced ? 3 : 7, R * .7, rr * .9, { texture: fragmentTextures, blend: 'normal' });
+      spark('ring', s.x, s.y, { life: .4, size: rr * 2, grow: R * .1, color: s.kind === 'mine' ? DANGER : s.ice ? ICE : SHOT });
+      spark('glow', s.x, s.y, { life: .25, size: rr * 3, grow: 1.4, color: s.ice ? ICE_CORE : SHOT_CORE });
+      burst(s.x, s.y, s.ice ? ICE : s.kind === 'comet' ? 0xffd2a0 : 0xd8c2a8, reduced ? 3 : 7, R * .7, rr * .9, { texture: fragmentTextures, blend: 'normal' });
     }
     // Ice Shield.
-    const w = wardView(a, run, t);
+    const w = wardView(a, run, t, reduced);
     ice.visible = w.hold || w.ended >= 0;
     if (ice.visible) {
       const grow = w.raise >= 0 ? 1.7 - .7 * (1 - (1 - w.raise) * (1 - w.raise)) : w.ended >= 0 ? 1 + .25 * w.ended : 1;
@@ -1030,6 +1030,29 @@ export function createCourseLayer({ scene, world, ui, overlay, objects, holeGlow
       spark('ring', x, y, { life: .5, size: size * 1.2, grow: R * .18, color: ICE_CORE });
       spark('glow', x, y, { life: .3, size: size * 2, grow: 1.2, color: ICE });
       burst(x, y, ICE, reduced ? 4 : 10, R * .9, size * .18, { texture: fragmentTextures, blend: 'normal' });
+      if (w.burst >= 0) {
+        // Ice burst, once: a white flash, a shock ring out to the burst's reach and a
+        // spray of ice (fewer pieces with reduced motion).
+        const reach = w.reach * R;
+        spark('glow', x, y, { life: .28, size: reach * 1.2, grow: .5, color: ICE_CORE });
+        spark('ring', x, y, { life: .45, size: reach * .6, grow: reach * 1.8, color: ICE });
+        burst(x, y, ICE_CORE, reduced ? 6 : 16, reach * 4, size * .22, { texture: fragmentTextures, blend: 'normal' });
+      }
+    }
+    if (w.burst >= 0) {
+      // The burst's reach, honest to the engine: everything this ring touches is shattered.
+      const p = polarPoint(g, a.burst.radius, 0, scratch), k = w.burst, fade = (1 - k) * (1 - k);
+      const r = w.reach * R * w.front;
+      overGfx.circle(p.x, p.y, r).fill({ color: ICE, alpha: .3 * fade });
+      if (settings.fieldLines) overGfx.circle(p.x, p.y, r).stroke({ width: Math.max(10, R * .03), color: ICE, alpha: .35 * fade });
+      overGfx.circle(p.x, p.y, r).stroke({ width: 4, color: ICE_CORE, alpha: fade });
+      // Eight icicles thrown out to the edge.
+      const turn = reduced ? 0 : k * .6;
+      for (let i = 0; i < 8; i++) {
+        const d = turn + i * TAU / 8, c = Math.cos(d), s = Math.sin(d), r0 = r * (.35 + .3 * k), r1 = r * (.75 + .25 * k);
+        overGfx.moveTo(p.x + c * r0, p.y + s * r0).lineTo(p.x + c * r1, p.y + s * r1);
+      }
+      overGfx.stroke({ width: 3, color: ICE_CORE, alpha: fade });
     }
   }
 

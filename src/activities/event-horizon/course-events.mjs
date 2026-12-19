@@ -7,11 +7,11 @@ import { GATE_COPY, POWERUP_COPY, BOUNTY_COPY, gateKind, curseBonus, percent, po
 // Every v13 event this module answers (the v12 events stay in game.mjs).
 export const COURSE_EVENTS = Object.freeze(['course', 'gate-offer', 'gate-pass', 'gate-miss', 'powerup', 'powerup-end',
   'shield-break', 'crystal', 'portal', 'mine-near', 'flare-warn', 'jet-warn', 'comet', 'bounty', 'boss-defeated', 'finish',
-  'shot', 'shatter', 'ward', 'ward-break', 'ward-end']);
+  'shot', 'shatter', 'ward', 'ward-break', 'burst', 'ward-end']);
 
 // Haptic patterns (ms). Short for pickups, longer and patterned for rewards.
 const HAPTIC = { pickup: 18, boon: [20, 30, 20], curse: [50], shield: [40, 30, 40], portal: [15, 20, 15], bounty: [30, 30, 60], boss: [40, 30, 40, 30, 120], finish: [40, 40, 40, 40, 200],
-  shot: 22, ward: [15, 20, 15] };
+  shot: 22, ward: [15, 20, 15], burst: [30, 20, 60] };
 // Particle and flash colours (presentation only).
 export const COLORS = { boon: '#8ff7ff', curse: '#ff7a8a', powerup: '#ffe08a', shield: '#9fd8ff', crystal: '#d9b8ff', portal: '#b48cff', bounty: '#ffd76a', finish: '#ffe7a3' };
 
@@ -80,9 +80,14 @@ export function eventFeedback(e, run) {
       toast: { text: `${shipAbility(run).toUpperCase()} UP · BLOCKS ONE HIT`, seconds: 1.2 }, sound: ['wardUp'], haptic: HAPTIC.ward,
       juice: { flash: .14, color: [.75, .92, 1], chroma: .3 },
     };
-    case 'ward-break': return {
+    // A ward that bursts says so in the burst's own toast (same tick), so the break is silent.
+    case 'ward-break': return (run?.rules?.burst ?? 0) > 0 ? { sound: ['wardBreak'], haptic: HAPTIC.shield } : {
       toast: { text: `${shipAbility(run).toUpperCase()} BROKEN · HIT BLOCKED`, seconds: 1.3 }, sound: ['wardBreak'], haptic: HAPTIC.shield,
       juice: { flash: .3, color: [.75, .92, 1], chroma: .8, trauma: .3, shock: .9 },
+    };
+    case 'burst': return {
+      toast: { text: `ICE BURST · ${e.hits > 0 ? `${e.hits} SHATTERED` : 'HIT BLOCKED'}`, seconds: 1.3 }, sound: ['iceBurst', { hits: e.hits }], haptic: HAPTIC.burst,
+      juice: { flash: .4, color: [.8, .94, 1], chroma: .9, trauma: .38, shock: 1 },
     };
     case 'ward-end': return { toast: { text: `${shipAbility(run).toUpperCase()} FADED`, seconds: .9 }, sound: ['wardEnd'] };
     case 'crystal': return {
