@@ -85,8 +85,9 @@ export function keyDirection(dx, dy, elevation = .55) {
 const MATERIALS = {
   rock: { gloss: 18, spec: .16, emitAt: 2, emit: 0, light: 1, relief: 1 },
   crosser: { gloss: 18, spec: .16, emitAt: 2, emit: 0, light: 1, relief: 1 },
-  shard: { gloss: 40, spec: .9, emitAt: .55, emit: .75, light: .6, relief: .7 },
-  resonance: { gloss: 40, spec: .8, emitAt: .55, emit: .75, light: .6, relief: .7 },
+  // Pickups are fully self-lit: the light rig never darkens a gem, so it can never read as debris.
+  shard: { gloss: 40, spec: 0, emitAt: -1, emit: 1, light: 0, relief: .7 },
+  resonance: { gloss: 40, spec: 0, emitAt: -1, emit: 1, light: 0, relief: .7 },
   plasma: { gloss: 10, spec: .1, emitAt: .5, emit: .9, light: .35, relief: .6 },
   crystal: { gloss: 48, spec: .8, emitAt: .62, emit: .7, light: 1, relief: 1 },
   mine: { gloss: 30, spec: .55, emitAt: .7, emit: 1, light: 1, relief: 1 },

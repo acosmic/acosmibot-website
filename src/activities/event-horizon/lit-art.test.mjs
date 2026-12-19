@@ -86,3 +86,10 @@ test('ribbon tapers to a point and widens under boost; streaks only at depth', (
   assert.ok(streakStrength(4.5, 0) > .8);
   assert.ok(streakStrength(2, 1) > 0);
 });
+
+test('pickups are fully self-lit in every season, so lighting can never darken a gem', () => {
+  for (const theme of ['classic', 'halloween', 'thanksgiving', 'christmas']) for (const type of ['shard', 'resonance']) {
+    const m = materialFor(type, theme);
+    assert.equal(m.light, 0); assert.equal(m.emit, 1); assert.ok(m.emitAt < 0);
+  }
+});

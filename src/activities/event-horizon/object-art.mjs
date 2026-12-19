@@ -18,19 +18,20 @@ export function drawObjectArt(ctx,o,rr,reduced,theme='classic',{lit=false}={}){
   else if(lit) drawRockAlbedo(ctx,rr,o.shape);
   else drawRock(ctx,rr,o.shape);
 }
-// A brilliant-cut gem: crown facets catch the light top-left, the pavilion falls into
-// deep cyan, and a white table glint sits near the top. Same silhouette as before.
+// A brilliant-cut gem: crown facets catch the light top-left and a white table glint sits
+// near the top. Every facet stays a bright cyan, never a dark tone, so a shard cannot be
+// mistaken for a hazard on any quality tier or in any season.
 export function drawShard(ctx,rr,reduced){
   ctx.save();
   ctx.shadowColor='#00d9ff';ctx.shadowBlur=reduced?0:rr*.6;
   const T=[0,-rr*1.5],R=[rr,0],B=[0,rr*1.5],L=[-rr,0];
-  ctx.fillStyle='#3fc7ea';ctx.beginPath();ctx.moveTo(...T);ctx.lineTo(...R);ctx.lineTo(...B);ctx.lineTo(...L);ctx.closePath();ctx.fill();
+  ctx.fillStyle='#4fdcf7';ctx.beginPath();ctx.moveTo(...T);ctx.lineTo(...R);ctx.lineTo(...B);ctx.lineTo(...L);ctx.closePath();ctx.fill();
   ctx.shadowBlur=0;
   const TL=[-rr*.48,-rr*.42],TR=[rr*.48,-rr*.42],BL=[-rr*.42,rr*.5],BR=[rr*.42,rr*.5],C=[rr*.06,-rr*.12],K=[0,rr*.62];
   const facets=[
-    [T,TL,C,'#f4ffff'],[T,C,TR,'#c6f9ff'],[T,L,TL,'#a9f3ff'],[T,TR,R,'#6fdcf5'],
-    [L,TL,C,'#7fe6fb'],[R,C,TR,'#3cbde4'],[L,C,BL,'#46c8ea'],[R,BR,C,'#1f97c8'],
-    [BL,C,K,'#3fc0e8'],[C,BR,K,'#2496c4'],[L,BL,B,'#2aa6d6'],[R,B,BR,'#1a7fb0'],[BL,K,B,'#2a9ccc'],[K,BR,B,'#176f9e'],
+    [T,TL,C,'#f4ffff'],[T,C,TR,'#d2fbff'],[T,L,TL,'#b6f7ff'],[T,TR,R,'#84ecff'],
+    [L,TL,C,'#8ff1ff'],[R,C,TR,'#4fdcf7'],[L,C,BL,'#5fe2fa'],[R,BR,C,'#34c9ee'],
+    [BL,C,K,'#52daf6'],[C,BR,K,'#30c2ea'],[L,BL,B,'#3ccff2'],[R,B,BR,'#28b6e2'],[BL,K,B,'#38c8ee'],[K,BR,B,'#22aadb'],
   ];
   for(const [a,b,c,color] of facets){ctx.fillStyle=color;ctx.beginPath();ctx.moveTo(...a);ctx.lineTo(...b);ctx.lineTo(...c);ctx.closePath();ctx.fill();}
   ctx.strokeStyle='rgba(235,255,255,.55)';ctx.lineWidth=Math.max(.5,rr*.05);ctx.lineJoin='round';

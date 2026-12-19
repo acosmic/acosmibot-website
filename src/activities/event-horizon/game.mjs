@@ -921,7 +921,9 @@ function object(o) {
     ctx.strokeStyle=fire;ctx.lineWidth=rr*1.2;ctx.lineCap='round';ctx.beginPath();ctx.moveTo(tx,ty);ctx.lineTo(p.x,p.y);ctx.stroke();
     ctx.restore();
   }
-  ctx.save();ctx.globalAlpha=debrisOpacity(o);ctx.translate(p.x,p.y);ctx.rotate(hazardRotation(o,season));
+  ctx.save();ctx.globalAlpha=debrisOpacity(o);ctx.translate(p.x,p.y);
+  if(o.type==='shard'||o.type==='resonance'){const halo=ctx.createRadialGradient(0,0,0,0,0,rr*2.4);halo.addColorStop(0,'rgba(111,236,255,.5)');halo.addColorStop(1,'rgba(111,236,255,0)');ctx.fillStyle=halo;ctx.beginPath();ctx.arc(0,0,rr*2.4,0,Math.PI*2);ctx.fill();}
+  ctx.rotate(hazardRotation(o,season));
   drawObjectArt(ctx,o,rr,reduced,season);
   ctx.restore();
 }

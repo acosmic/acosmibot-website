@@ -12,6 +12,8 @@ import { Application, CanvasSource, Container, Graphics, ImageSource, Rectangle,
 import { createHoleScene } from './pixi-hole.mjs';
 import { createAtmosphere } from './pixi-atmosphere.mjs';
 import { drawObjectArt } from './object-art.mjs';
+// The cyan halo behind every shard: large and bright enough to mark it as a pickup on every tier.
+const GEM_AURA={size:4.6,alpha:.62};
 import { drawPhaseReady, rocketTremble, visualHeat } from './heat-fx.mjs';
 import { rocketSize, obstacleSize, lensImage } from './camera.mjs';
 import { phaseBlock, holeTextLayout } from './phases-fx.mjs';
@@ -331,7 +333,7 @@ export async function createFlightRenderer(canvas,{onLost=()=>{},onRestored=()=>
     const rock=o.type!=='shard'&&o.type!=='resonance'&&o.type!=='plasma';
     rim.visible=rock;aura.visible=!rock;
     if(rock){rim.texture=objectTexture(`rim:${theme}:${rr}`,Math.ceil(rr*2.6+8),c=>drawRim(c,rr,palette.rim));rim.rotation=Math.atan2(g.cy-y,g.cx-x);rim.alpha=.55;}
-    else if(o.type==='shard'||o.type==='resonance'){aura.texture=tex.star;aura.tint=0xa6f7ff;const s=rr*3.2*(reduced?1:.85+.25*Math.sin(t*6+o.shape*10));aura.width=aura.height=s;aura.rotation=reduced?0:t*.8;aura.alpha=.35;}
+    else if(o.type==='shard'||o.type==='resonance'){aura.texture=tex.star;aura.tint=0x6fecff;const s=rr*GEM_AURA.size*(reduced?1:.9+.18*Math.sin(t*6+o.shape*10));aura.width=aura.height=s;aura.rotation=reduced?0:t*.8;aura.alpha=GEM_AURA.alpha;}
     else{aura.texture=tex.glow;aura.tint=hazardAura(o,theme);const s=rr*2.6*(reduced?1:1+.1*Math.sin(t*5+o.shape));aura.width=aura.height=s;aura.alpha=.28;}
     if(objectFx.object(item,o,x,y,rr,art.rotation,t)){art.visible=false;rim.visible=false;}
     if(streak.visible){
