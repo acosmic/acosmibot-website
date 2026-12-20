@@ -28,7 +28,7 @@ import { Presence } from './presence.mjs';
 import { DISCORD_INVITE_URL } from '../../seo/publicRoutes';
 import { createJuice, addTrauma, punch, shockwave, updateJuice, rollToward, haptic, heatTier, easeOutCubic, won, createVictoryClock, victoryPose } from './juice.mjs';
 import { createAudio } from './audio.mjs';
-import { TRACK, musicScene } from './music-track.mjs';
+import { TRACKS, TRACK_CHOICES, SHUFFLE, pickTrack, musicScene } from './music-track.mjs';
 import { createInterpolator, tickAlpha } from './interp.mjs';
 import { createQualityController, configure as configureQuality, sampleFrame, setBudget, restart as restartQuality, level as qualityLevel,
   createRefreshMeter, sampleRefresh, resetRefresh, frameDivisor, frameBudget, frameDue, QUALITY_MODES, FPS_TARGETS } from './quality.mjs';
@@ -581,7 +581,7 @@ function beginCountdown(){
   if(mode!=='ready'||gpu?.lost||launchCount.running)return;
   sound.unlock();hideLaunchCard(true);setText('toast','');toastUntil=0;
   $('phase-status').textContent='Flight starts in 3 seconds.';
-  launchCount.start();placeLaunchCard();
+  sound.countdown();launchCount.start();placeLaunchCard();
 }
 // Leaving the ready screen any other way (pause, lobby, a new flight) drops the count.
 function leaveReady(){launchCount.cancel();$('countdown').hidden=true;hideLaunchCard();}
@@ -912,6 +912,18 @@ for(const [name,id] of Object.entries(LEVEL_INPUTS)){
   $(id).addEventListener('input',()=>applyLevel(name,Number($(id).value),true));
   $(id).addEventListener('change',()=>{if(!muted){sound.unlock();sound.play('click');}});
 }
+// Recorded music: one track at a time, picked by the Music track setting. Decoded, a track holds
+// about 60 MB, so devices that report 2 GB of memory or less keep the synthesised music instead.
+const TRACK_KEY='eh-track',musicAllowed=!(navigator.deviceMemory<=2);
+let trackChoice=readChoice(TRACK_KEY,TRACK_CHOICES,SHUFFLE),trackId=null,musicLoaded=false,musicMode='intro';
+function chooseTrack(){if(!musicAllowed||!musicLoaded)return;const track=pickTrack(trackChoice,trackId);trackId=track.id;void sound.selectTrack(track);}
+{
+  const select=$('music-track');
+  select.replaceChildren(...[[SHUFFLE,'Shuffle'],...TRACKS.map(t=>[t.id,t.title])].map(([value,label])=>new Option(label,value)));
+  select.value=trackChoice;select.disabled=!musicAllowed;
+  // A named track takes over on the next menu screen; Shuffle keeps the current one until a flight ends.
+  select.addEventListener('change',()=>{trackChoice=TRACK_CHOICES.includes(select.value)?select.value:SHUFFLE;saveChoice(TRACK_KEY,trackChoice);if(trackChoice!==SHUFFLE)chooseTrack();});
+}
 function applyMuted(value,save=false){muted=!!value;sound.setMuted(muted);setAttr('sound','aria-checked',String(muted));if(save)saveFlag(seasonalStorage,'muted',muted);}
 applyMuted(readFlag(seasonalStorage,'muted')??false);
 $('sound').addEventListener('click',()=>{applyMuted(!muted,true);if(!muted){sound.unlock();sound.play('click');}});
@@ -1197,7 +1209,9 @@ function frame(now) {
   if(live&&ticket&&!killcam&&['ready','playing','paused','dead'].includes(mode)&&now-lastBroadcast>=100){
     lastBroadcast=now;live.snapshot(run,mode,boosting()?1:0);
   }
-  sound.update({music:watching||['preparing','ready','playing','dead'].includes(mode),scene:musicScene({mode,watching,watchedStatus}),active:mode==='playing'||(watching&&watchedStatus==='playing'),
+  // Shuffle: each finished flight brings a different track to the results and the next lobby.
+  if(mode!==musicMode){if(mode==='dead'&&trackChoice===SHUFFLE)chooseTrack();musicMode=mode;}
+  sound.update({music:watching||['preparing','ready','playing','dead'].includes(mode),scene:musicScene({mode,counting:launchCount.running,flown:run.time>0,watching,watchedStatus}),active:mode==='playing'||(watching&&watchedStatus==='playing'),
     intensity:clamp((run.multiplier-1)/4,0,1),boost:mode==='playing'&&thrustActive(run,boosting())});
   // Draw a blend between the last two ticks. Spectators already get smoothed
   // snapshots from playback.mjs and the lobby animates its own dummy run.
@@ -1284,9 +1298,8 @@ async function bootRenderer(){
     if(disposed){gpu?.destroy();return;}
     stage='scene';
     resize();applyQuality();syncGraphicsStatus();animationFrame=requestAnimationFrame(frame);void connectDiscord();
-    // The music file downloads once the lobby is up. Decoded it holds about 70 MB, so devices that
-    // report 2 GB of memory or less keep the synthesised music instead.
-    setTimeout(()=>{if(!(navigator.deviceMemory<=2))void sound.loadTrack(TRACK);},1200);
+    // The music downloads once the lobby is up (see chooseTrack).
+    setTimeout(()=>{musicLoaded=true;chooseTrack();},1200);
     if(usePixi)hudWarmAt=performance.now()+HUD_WARM_DELAY_MS;
     if(usePixi)setTimeout(()=>$('overlay').classList.add('live'),900);
   }catch(error){
@@ -1297,7 +1310,7 @@ async function bootRenderer(){
 }
 // Local visual QA only; stripped from production builds.
 if(import.meta.env.DEV)window.__eventHorizonDev={connectLive(options){live?.stop();live=new LiveClient({...options,onMessage:liveMessage,onStatus:setLiveStatus});$('live-lobby').hidden=false;live.start();},fly(){casualAvailable=true;setConnectionState('casual');void start();},casual(){casualAvailable=true;void shipPicker.setSession({canBuy:false});setConnectionState('casual');},seasons(value={halloween:'playable',thanksgiving:'playable',christmas:'coming_soon'}){applySeasonAvailability(value);return seasonAvailability;},lobby(used=false){rankedConnected=true;casualAvailable=false;dailyAttemptedDay=used?utcDay():null;setConnectionState('ready');},banner(){showBanner('NEW PHASE','GRAVITY TIDE','The hole surges · hold altitude','tide');},state:()=>({mode,score:run.score,heat:run.heat,frameMs,stats:gpu?.stats(),pipeline:{tier:pipeline.tier,scale:pipeline.scale,resolution:pipeline.resolution,hdr:pipeline.hdr,refresh:refreshMeter.hz,divisor:frameDivisorNow,budget:quality?.budgetMs,changes:quality?.changes,software:pipeline.software,gpu:gpu?.caps.gpu}}),run:()=>run,
-  alphas:()=>devAlphas.slice(),music:()=>sound.trackState,hooks:devHooks,mode:()=>mode,pipeline,hitstop,lockQuality(tier,scale=1){quality=null;gpu?.setQuality({tier,scale});},
+  alphas:()=>devAlphas.slice(),music:()=>sound.musicState,hooks:devHooks,mode:()=>mode,pipeline,hitstop,lockQuality(tier,scale=1){quality=null;gpu?.setQuality({tier,scale});},
   // Menus: open a lobby tab or a Settings tab, and read where the menus are.
   menu:{tab:name=>lobbyTabs.select(name),settings(tab){settings.open($('open-settings'));if(tab)settingsTabs.select(tab);},close:()=>settings.close(),board:kind=>selectBoard(kind),pilots(flights){liveFlights=flights;liveStatus='connected';$('live-lobby').hidden=false;renderPilots();},
     state:()=>({screen:$('overlay').hidden?null:$('overlay').dataset.screen,tab:lobbyTabs.current,settings:settings.isOpen?settingsTabs.current:null,focus:document.activeElement?.id||document.activeElement?.tagName})},gpu:()=>gpu,lastPerf:()=>lastPerfBody,perf:(seconds=run.time)=>perfBody(perf,{flightSeconds:seconds,gpu:gpu?.caps.gpu,target:fpsTarget,auto:qualityMode==='auto',mobile:mobileControls.matches})};
