@@ -8,7 +8,7 @@ export const PrivacyPolicyPage: React.FC = () => (
     kind="privacy"
     title="Privacy Policy"
     subtitle="Your privacy is important to us. Learn how we collect and protect your data."
-    lastUpdated="December 15, 2026"
+    lastUpdated="December 20, 2026"
   >
     <LegalSection title="1. Introduction">
       <p>This Privacy Policy explains how Acosmibot collects, uses, stores, and protects your personal information when you use our Discord bot and related services.</p>
@@ -42,7 +42,9 @@ export const PrivacyPolicyPage: React.FC = () => (
 
       <p>Owner-only installation analytics record the invitation source (such as Top.gg or our website), invitation and authorization timestamps, server ID, bot join/removal timestamps, the permissions the bot was granted when it joined, whether the member who added the bot was identified (yes or no), and completed command or AI feature outcomes. These records contain no message content, command arguments, member identity, IP address, or OAuth credential. Invitation and feature records expire after 90 days; installation records persist while the bot is installed and expire 90 days after removal. This data stays in our operational database and is not sent to Google Analytics. Top.gg receives only aggregate server and shard counts for the public listing. The operator may receive a private Discord post when the bot is added to or removed from a server, showing only the member count, how long the bot was installed, the invitation source, its permissions, and the bot&apos;s total server count, never the server&apos;s name, ID, or owner.</p>
 
-      <p>Separately, we store the Discord user ID of the member who added the bot to a server. We learn it from that member&apos;s own Discord authorization when they add the bot through our website or Top.gg link, or otherwise from the server&apos;s audit log when the bot can read it. If the authorization arrives before the bot has joined, the ID is held for at most one hour until the join is matched to it, and is then discarded if no join matches. We use it only to send that member a welcome message, to show them a one-time private getting-started note in the server, and, if the bot is removed, to send a goodbye message. We keep it for the current installation and for 30 days after the bot is removed, then erase it. If the bot is added again, the new installation&apos;s member replaces it.</p>
+      <p>Separately, we store the Discord user ID of the member who added the bot to a server. We learn it from that member&apos;s own Discord authorization when they add the bot through our website or Top.gg link, or otherwise from the server&apos;s audit log when the bot can read it. If the authorization arrives before the bot has joined, the ID is held for at most one hour until the join is matched to it, and is then discarded if no join matches. We use it only to send that member a welcome message, to show them a one-time private getting-started note in the server, and, if the bot is removed, to send a single direct message with an optional exit survey. If we do not know who added the bot, we use the server owner as the contact instead. We keep it for the current installation and for 30 days after the bot is removed, then erase it. If the bot is added again, the new installation&apos;s member replaces it.</p>
+
+      <p>Each survey choice is counted as soon as you select it. You can skip the survey or stop after the first answer. A random code and the current question prevent duplicate answers. We delete this temporary record when the survey ends or during hourly cleanup after it expires in seven days. We keep aggregate delivery and answer counts to improve Acosmibot. These counts contain no Discord user, message or server IDs.</p>
 
       <LegalSubheading>2.3 Economy &amp; Game Data</LegalSubheading>
       <ul>
