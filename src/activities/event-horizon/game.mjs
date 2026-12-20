@@ -28,6 +28,7 @@ import { Presence } from './presence.mjs';
 import { DISCORD_INVITE_URL } from '../../seo/publicRoutes';
 import { createJuice, addTrauma, punch, shockwave, updateJuice, rollToward, haptic, heatTier, easeOutCubic, won, createVictoryClock, victoryPose } from './juice.mjs';
 import { createAudio } from './audio.mjs';
+import { TRACK, musicScene } from './music-track.mjs';
 import { createInterpolator, tickAlpha } from './interp.mjs';
 import { createQualityController, configure as configureQuality, sampleFrame, setBudget, restart as restartQuality, level as qualityLevel,
   createRefreshMeter, sampleRefresh, resetRefresh, frameDivisor, frameBudget, frameDue, QUALITY_MODES, FPS_TARGETS } from './quality.mjs';
@@ -947,7 +948,9 @@ window.addEventListener('keydown',e=>{
 });
 window.addEventListener('keyup',e=>{if(keys.delete(e.code))releaseBoost(e);});
 window.addEventListener('blur',pause);
-document.addEventListener('visibilitychange',()=>{if(document.hidden){pause();clearInput();}else{last=performance.now();resize();}});
+document.addEventListener('visibilitychange',()=>{if(document.hidden){pause();clearInput();sound.suspend();}else{sound.resume();last=performance.now();resize();}});
+// Music may only start after a gesture: the first click or key anywhere (the lobby included) unlocks it.
+for(const type of ['pointerdown','keydown'])window.addEventListener(type,()=>{if(!muted)sound.unlock();},{capture:true,passive:true});
 window.addEventListener('pagehide',event=>{if(event.persisted){pause();clearInput();}else abandonTicket();});
 window.addEventListener('pageshow',event=>{if(event.persisted){last=performance.now();resize();}});
 $('connection-retry').addEventListener('click',()=>{if(!profileBusy)void connectDiscord();});
@@ -1194,7 +1197,7 @@ function frame(now) {
   if(live&&ticket&&!killcam&&['ready','playing','paused','dead'].includes(mode)&&now-lastBroadcast>=100){
     lastBroadcast=now;live.snapshot(run,mode,boosting()?1:0);
   }
-  sound.update({music:watching||['preparing','ready','playing','dead'].includes(mode),active:mode==='playing'||(watching&&watchedStatus==='playing'),
+  sound.update({music:watching||['preparing','ready','playing','dead'].includes(mode),scene:musicScene({mode,watching,watchedStatus}),active:mode==='playing'||(watching&&watchedStatus==='playing'),
     intensity:clamp((run.multiplier-1)/4,0,1),boost:mode==='playing'&&thrustActive(run,boosting())});
   // Draw a blend between the last two ticks. Spectators already get smoothed
   // snapshots from playback.mjs and the lobby animates its own dummy run.
@@ -1281,6 +1284,9 @@ async function bootRenderer(){
     if(disposed){gpu?.destroy();return;}
     stage='scene';
     resize();applyQuality();syncGraphicsStatus();animationFrame=requestAnimationFrame(frame);void connectDiscord();
+    // The music file downloads once the lobby is up. Decoded it holds about 70 MB, so devices that
+    // report 2 GB of memory or less keep the synthesised music instead.
+    setTimeout(()=>{if(!(navigator.deviceMemory<=2))void sound.loadTrack(TRACK);},1200);
     if(usePixi)hudWarmAt=performance.now()+HUD_WARM_DELAY_MS;
     if(usePixi)setTimeout(()=>$('overlay').classList.add('live'),900);
   }catch(error){
@@ -1291,7 +1297,7 @@ async function bootRenderer(){
 }
 // Local visual QA only; stripped from production builds.
 if(import.meta.env.DEV)window.__eventHorizonDev={connectLive(options){live?.stop();live=new LiveClient({...options,onMessage:liveMessage,onStatus:setLiveStatus});$('live-lobby').hidden=false;live.start();},fly(){casualAvailable=true;setConnectionState('casual');void start();},casual(){casualAvailable=true;void shipPicker.setSession({canBuy:false});setConnectionState('casual');},seasons(value={halloween:'playable',thanksgiving:'playable',christmas:'coming_soon'}){applySeasonAvailability(value);return seasonAvailability;},lobby(used=false){rankedConnected=true;casualAvailable=false;dailyAttemptedDay=used?utcDay():null;setConnectionState('ready');},banner(){showBanner('NEW PHASE','GRAVITY TIDE','The hole surges · hold altitude','tide');},state:()=>({mode,score:run.score,heat:run.heat,frameMs,stats:gpu?.stats(),pipeline:{tier:pipeline.tier,scale:pipeline.scale,resolution:pipeline.resolution,hdr:pipeline.hdr,refresh:refreshMeter.hz,divisor:frameDivisorNow,budget:quality?.budgetMs,changes:quality?.changes,software:pipeline.software,gpu:gpu?.caps.gpu}}),run:()=>run,
-  alphas:()=>devAlphas.slice(),hooks:devHooks,mode:()=>mode,pipeline,hitstop,lockQuality(tier,scale=1){quality=null;gpu?.setQuality({tier,scale});},
+  alphas:()=>devAlphas.slice(),music:()=>sound.trackState,hooks:devHooks,mode:()=>mode,pipeline,hitstop,lockQuality(tier,scale=1){quality=null;gpu?.setQuality({tier,scale});},
   // Menus: open a lobby tab or a Settings tab, and read where the menus are.
   menu:{tab:name=>lobbyTabs.select(name),settings(tab){settings.open($('open-settings'));if(tab)settingsTabs.select(tab);},close:()=>settings.close(),board:kind=>selectBoard(kind),pilots(flights){liveFlights=flights;liveStatus='connected';$('live-lobby').hidden=false;renderPilots();},
     state:()=>({screen:$('overlay').hidden?null:$('overlay').dataset.screen,tab:lobbyTabs.current,settings:settings.isOpen?settingsTabs.current:null,focus:document.activeElement?.id||document.activeElement?.tagName})},gpu:()=>gpu,lastPerf:()=>lastPerfBody,perf:(seconds=run.time)=>perfBody(perf,{flightSeconds:seconds,gpu:gpu?.caps.gpu,target:fpsTarget,auto:qualityMode==='auto',mobile:mobileControls.matches})};

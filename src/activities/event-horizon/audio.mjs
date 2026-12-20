@@ -1,4 +1,6 @@
-// Synthesised adaptive soundtrack and effects. No audio files are fetched.
+// Synthesised effects and an adaptive synthesised music bed, plus one recorded music track
+// (music-track.mjs) that replaces the bed once its file has loaded.
+import { TRACK_GAIN, TRACK_MIX, loopWindow } from './music-track.mjs';
 // Every call is best-effort: audio failures must never interrupt a flight.
 const NOTES = [220, 261.63, 329.63, 392, 493.88, 523.25, 659.25];
 const ARP = [0, 2, 4, 2, 5, 4, 2, 1, 0, 2, 4, 6, 5, 4, 2, 4];
@@ -26,6 +28,9 @@ export function createAudio() {
   let ctx = null, master, musicBus, sfxBus, noise, music = null, boost = null, timer = 0, muted = false, volume = .8, musicLevel = 1, effectsLevel = 1;
   let step = 0, nextNote = 0, state = { intensity: 0, boost: false, active: false };
   let season = 'classic', score = SCORES.classic;
+  // The recorded track: null until its file is decoded. While it plays, the synthesised bed
+  // stays off; without it (no file, a failed download) the bed plays as before.
+  let track = null, trackOut = null, trackFilter = null, scene = 'menu';
 
   // Builds the graph. Constructing a context needs no user gesture (it starts suspended),
   // and the session's first one can block the main thread for ~200 ms while the browser
@@ -127,6 +132,42 @@ export function createAudio() {
       nextNote += sixteenth; step++;
     }
   }
+  // ---- recorded track: one source plays the file from the top, then each repeat is a new
+  // source started at the loop point (a short crossfade), scheduled a few seconds ahead.
+  const TRACK_LOOKAHEAD = 3;
+  function trackSource(offset, when, fade) {
+    const src = ctx.createBufferSource(), g = ctx.createGain();
+    src.buffer = track.buffer; src.connect(g); g.connect(trackFilter);
+    if (fade > 0) { g.gain.setValueAtTime(0, when); g.gain.linearRampToValueAtTime(1, when + fade); } else g.gain.setValueAtTime(1, when);
+    src.start(when, offset);
+    return { src, g };
+  }
+  function startTrack() {
+    if (!track || track.current || muted || !ctx || ctx.state !== 'running') return;
+    if (!trackOut) {
+      trackFilter = ctx.createBiquadFilter(); trackFilter.type = 'lowpass'; trackFilter.frequency.value = TRACK_MIX[scene].cutoff; trackFilter.Q.value = .5;
+      trackOut = ctx.createGain(); trackOut.gain.value = 0; trackFilter.connect(trackOut); trackOut.connect(musicBus);
+    }
+    const when = now() + .05;
+    track.current = trackSource(0, when, 0); track.nextAt = when + track.end;
+    trackOut.gain.setTargetAtTime(TRACK_GAIN * TRACK_MIX[scene].gain, when, .6);
+    track.timer = setInterval(() => { try { repeatTrack(); } catch { /* never reaches window.onerror */ } }, 500);
+  }
+  function repeatTrack() {
+    if (!track?.current || !ctx || now() < track.nextAt - TRACK_LOOKAHEAD) return;
+    const when = Math.max(now() + .02, track.nextAt), old = track.current;
+    track.current = trackSource(track.start, when, track.fade);
+    if (track.fade > 0) { old.g.gain.setValueAtTime(1, when); old.g.gain.linearRampToValueAtTime(0, when + track.fade); old.src.stop(when + track.fade + .05); }
+    else old.src.stop(when);
+    track.nextAt = when + (track.end - track.start);
+  }
+  function mixTrack() {
+    if (!trackOut) return;
+    const mix = TRACK_MIX[scene];
+    glide(trackOut.gain, muted ? 0 : TRACK_GAIN * mix.gain, mix.glide);
+    glide(trackFilter.frequency, mix.cutoff, mix.glide);
+  }
+
   function stopMusic() {
     if (!music) return;
     const m = music; music = null; clearInterval(timer);
@@ -321,14 +362,38 @@ export function createAudio() {
     setMuted(value) {
       muted = value;
       if (muted) { stopMusic(); if (boost) glide(boost.g.gain, 0, .05); }
+      if (trackOut && ctx) { try { trackOut.gain.setTargetAtTime(muted ? 0 : TRACK_GAIN * TRACK_MIX[scene].gain, ctx.currentTime, .08); } catch { /* ignore */ } }
     },
+    // Download and decode the recorded track (no user gesture needed). Resolves true when it
+    // will play; false leaves the synthesised bed in charge.
+    async loadTrack({ url, loopStart = 0, loopEnd = 0, fade = .05 } = {}, fetcher = globalThis.fetch) {
+      try {
+        if (track || !url || !create() || typeof ctx.decodeAudioData !== 'function') return !!track;
+        const response = await fetcher(url);
+        if (!response.ok) return false;
+        const buffer = await ctx.decodeAudioData(await response.arrayBuffer());
+        if (track || !(buffer?.duration > 2)) return !!track;
+        track = { buffer, ...loopWindow(buffer.duration, { loopStart, loopEnd, fade }), current: null, nextAt: 0, timer: 0 };
+        return true;
+      } catch { return false; }
+    },
+    get trackState() { return track ? { ready: true, playing: !!track.current, scene, start: track.start, end: track.end, nextAt: track.nextAt } : { ready: false, playing: false, scene }; },
     play(name, options) { if (muted || !ensure()) return; try { (seasonal[season]?.[name] ?? effects[name])?.(options); } catch { /* best effort */ } },
     // Called every frame with presentation state only.
     update(next) {
       state = next;
       if (muted || !ctx) return;
-      if (!music && next.music) startMusic();
-      if (music && !next.music) stopMusic();
+      if (track) {
+        // The track replaces the bed. It starts on the first frame the context runs (after a
+        // gesture), so its intro is heard from the top, and it never stops: screens only remix it.
+        if (!track.current) startTrack();
+        const wanted = next.scene === 'flight' ? 'flight' : 'menu';
+        if (wanted !== scene) { scene = wanted; mixTrack(); }
+        if (music && track.current) stopMusic();
+      }
+      const bed = next.music && !track?.current;
+      if (!music && bed) startMusic();
+      if (music && !bed) stopMusic();
       if (music) {
         const i = next.intensity;
         glide(music.pad.gain, next.active ? .03 + i * .05 : .045, .8);
@@ -339,5 +404,7 @@ export function createAudio() {
       boostLoop(!!next.boost && next.active);
     },
     suspend() { try { if (ctx?.state === 'running') void ctx.suspend(); } catch { /* ignore */ } },
+    // After a hidden tab: resume only a context that was already unlocked by a gesture.
+    resume() { try { if (!muted && ctx?.state === 'suspended' && (track?.current || music)) void ctx.resume().catch(() => {}); } catch { /* ignore */ } },
   };
 }
