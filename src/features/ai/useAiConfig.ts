@@ -98,7 +98,7 @@ export const TRAIT_CATEGORY_OPTIONS: Record<TraitCategory, { label: string; opti
   delivery: { label: 'Delivery', options: [{ value: 'conversational', label: 'Conversational' }, { value: 'sports_commentator', label: 'Sports commentator' }] },
 };
 
-export type AiToolName = 'ai_credit_settings' | 'image_analysis' | 'image_generation' | 'image_search' | 'channel_summary' | 'web_search' | 'docs_search' | 'weather' | 'wow_character' | 'lol_lookup' | 'manage_reminders' | 'server_stats' | 'discord_info' | 'member_memory' | 'emote_info' | 'create_emote' | 'bird_audio' | 'bird_of_the_day' | 'clip_generation';
+export type AiToolName = 'ai_credit_settings' | 'image_analysis' | 'image_generation' | 'image_search' | 'channel_summary' | 'web_search' | 'docs_search' | 'weather' | 'wow_character' | 'lol_lookup' | 'manage_reminders' | 'server_stats' | 'global_stats' | 'discord_info' | 'member_memory' | 'emote_info' | 'create_emote' | 'bird_audio' | 'bird_of_the_day' | 'clip_generation';
 
 export const AI_TOOL_CATALOG: { name: AiToolName; label: string; description: string }[] = [
   { name: 'web_search', label: 'Web Search', description: 'Look up current information on the public web.' },
@@ -109,6 +109,7 @@ export const AI_TOOL_CATALOG: { name: AiToolName; label: string; description: st
   { name: 'lol_lookup', label: 'League of Legends Lookups', description: 'Show public profiles and recent matches. Results may lag and exclude custom and private matches.' },
   { name: 'docs_search', label: 'Acosmibot Help', description: 'Answer questions using the official Acosmibot guides.' },
   { name: 'server_stats', label: 'Server Stats', description: 'Read member, economy, leveling, and game statistics.' },
+  { name: 'global_stats', label: 'Global Stats', description: 'Answer how widely Acosmibot is used: server count, most used features, game and Event Horizon totals, and the global record. Never subscription numbers.' },
   { name: 'discord_info', label: 'Discord Info', description: 'Look up channels, roles, events and member details.' },
   { name: 'manage_reminders', label: 'Reminders', description: 'Create and manage member reminders.' },
   { name: 'member_memory', label: 'Member Memory', description: 'Use saved details about a member when relevant to their question.' },
