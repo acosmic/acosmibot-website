@@ -810,8 +810,8 @@ function renderTiles(tiles){
     box.className='tile';box.dataset.tile=tile.id;term.textContent=tile.label;value.textContent=tile.value;box.append(term,value);return box;}));
   $('run-stats').setAttribute('aria-label',`Flight stats: ${tilesText(tiles)}`);
 }
-// The results card's standings: today's Daily after a Daily, else the all-time top scores,
-// a few rows around the pilot. Casual flights have no board.
+// The results card's standings: today's Daily after a Daily, else the all-time top scores:
+// the top three, then the pilot's own row when placed below them. Casual flights have no board.
 function renderResultsBoard(){
   const daily=flightMode==='daily'&&!ticket?.casual,kind=daily?'daily':'scores';
   const data=ticket&&!ticket.casual&&rankedConnected?boardData(kind):null,entries=Array.isArray(data?.entries)?data.entries:[];
