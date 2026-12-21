@@ -1,3 +1,4 @@
+import { creatorChanges } from './creatorChanges';
 import { TemplateField, TemplateInput, TemplateText } from '@/features/setup/TemplateField';
 import { SavedChannel, SavedSettings, SavedState } from '@/features/setup/SavedSettings';
 import './streamOverview.css';
@@ -440,7 +441,11 @@ export const StreamPlatformFeature: React.FC<StreamPlatformFeatureProps> = ({ pl
             )}
           </>
         }
-        review={review}
+        review={{
+          ...review,
+          changes: review.changes.flatMap(creatorChanges),
+          conflicts: review.conflicts.flatMap(creatorChanges),
+        }}
         name={meta.title + ' alerts'}
         state={saved.rosterOnly ? 'Tracking only' : !saved.enabled ? 'Off'
           : selected.length && saved.announcement_channel_id ? 'On' : 'Needs setup'}
