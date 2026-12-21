@@ -1,3 +1,7 @@
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { BlogContent } from './src/pages/blog/BlogContent';
+import { BLOG_PATHS } from './src/seo/blog';
 import { defineConfig } from 'vite';
 import type { Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
@@ -5,6 +9,7 @@ import path from 'path';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import {
   buildStructuredData,
+  socialImage,
   DOC_ROUTES,
   FEATURE_LANDINGS,
   getSeoMeta,
@@ -29,6 +34,7 @@ const publicNav = `
     <a href="/features/discord-games-bot">Games</a>
     <a href="/docs/introduction">Documentation</a>
     <a href="/pricing">Pricing</a>
+    <a href="/blog">Blog</a>
   </nav>`;
 
 const publicFooter = `
@@ -134,6 +140,13 @@ const applyHead = (source: string, pathname: string, indexable = true) => {
     .replace(/<script id="acosmibot-structured-data"[\s\S]*?<\/script>/i, '');
   html = replaceMeta(html, 'name="description"', meta.description);
   html = replaceMeta(html, 'name="robots"', robots);
+  const image = socialImage(meta);
+  html = replaceMeta(html, 'property="og:type"', meta.kind === 'article' ? 'article' : 'website');
+  html = replaceMeta(html, 'property="og:image"', image.url);
+  html = replaceMeta(html, 'property="og:image:width"', image.width);
+  html = replaceMeta(html, 'property="og:image:height"', image.height);
+  html = replaceMeta(html, 'property="og:image:alt"', image.alt);
+  html = replaceMeta(html, 'name="twitter:image"', image.url);
   html = replaceMeta(html, 'property="og:title"', socialTitle);
   html = replaceMeta(html, 'property="og:description"', meta.description);
   html = replaceMeta(html, 'property="og:url"', indexable ? canonical : SITE_ORIGIN);
@@ -162,7 +175,9 @@ const seoStaticPages = (): Plugin => ({
     for (const pathname of INDEXABLE_PUBLIC_PATHS) {
       const featureSlug = pathname.match(/^\/features\/([^/]+)$/)?.[1];
       const docsSlug = pathname.match(/^\/docs\/([^/]+)$/)?.[1];
-      const body = pathname === '/'
+      const body = BLOG_PATHS.includes(pathname)
+        ? `<div class="seo-prerender">${publicNav}${renderToStaticMarkup(createElement(BlogContent, { path: pathname }))}${publicFooter}</div>`
+        : pathname === '/'
         ? renderHomeBody()
         : featureSlug
           ? renderFeatureBody(featureSlug)

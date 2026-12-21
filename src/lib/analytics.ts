@@ -101,6 +101,10 @@ export function resolveAnalyticsPage(pathname: string): AnalyticsPage {
   if (pathname === '/admin' || pathname.startsWith('/admin/')) {
     return { path: '/admin', title: 'Owner Administration | Acosmibot', track: false };
   }
+  if (pathname === '/blog' || pathname.startsWith('/blog/')) {
+    const meta = getSeoMeta(pathname);
+    if (meta.indexable) return { path: meta.canonicalPath, title: meta.title, track: true };
+  }
   if (EXACT_PAGES[pathname]) {
     return { path: pathname, title: EXACT_PAGES[pathname], track: true };
   }

@@ -1,3 +1,4 @@
+import { BLOG_PATHS } from './seo/blog';
 import { Routes, Route, Navigate, Outlet, useParams, useNavigate } from 'react-router-dom';
 import { Suspense, useEffect } from 'react';
 import { LoaderCircle, Orbit, Ticket } from 'lucide-react';
@@ -42,6 +43,7 @@ const AICreditsPage = lazyRoute(() => import('./pages/AICreditsPage').then(modul
 const CardStudioPage = lazyRoute(() => import('./pages/CardStudioPage').then(module => ({ default: module.CardStudioPage })));
 const LeaderboardPage = lazyRoute(() => import('./pages/LeaderboardPage').then(module => ({ default: module.LeaderboardPage })));
 const AchievementsPage = lazyRoute(() => import('./pages/AchievementsPage').then(module => ({ default: module.AchievementsPage })));
+const BlogPage = lazyRoute(() => import('./pages/blog/BlogPage'));
 const DocsPage = lazyRoute(() => import('./pages/docs/DocsPage').then(module => ({ default: module.DocsPage })));
 const FeatureLandingPage = lazyRoute(() => import('./pages/features/FeatureLandingPage').then(module => ({ default: module.FeatureLandingPage })));
 const TermsOfServicePage = lazyRoute(() => import('./pages/legal/TermsOfServicePage').then(module => ({ default: module.TermsOfServicePage })));
@@ -278,6 +280,7 @@ function App() {
           <Route path="/admin/stream-alerts" element={<StreamAlertsPage />} />
         </Route>
       </Route>
+      {BLOG_PATHS.map(path => <Route key={path} path={path} element={<BlogPage />} />)}
       <Route path="/docs" element={<DocsPage />} />
       <Route path="/docs/spotify" element={<Navigate to="/docs/music" replace />} />
       <Route path="/docs/:page" element={<DocsPage />} />

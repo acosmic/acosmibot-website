@@ -692,13 +692,22 @@
   height: 17px;
 }
 
-@media (max-width: 960px) {
-  .public-nav__links {
-    gap: 12px;
-  }
+/* Keep the longer signed-in menu within the shared header. */
+.public-nav__links:has(li:nth-child(6)) {
+  gap: 4px;
 }
 
-@media (max-width: 768px) {
+.public-nav__links:has(li:nth-child(6)) a {
+  padding-inline: clamp(4px, calc(4vw - 38px), 12px);
+  white-space: nowrap;
+  font-size: 13px;
+}
+
+.public-nav__links a[aria-current="page"] {
+  color: var(--primary-color);
+}
+
+@media (max-width: 1020px) {
   :root {
     --public-nav-height: 75px;
   }

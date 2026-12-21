@@ -7,6 +7,7 @@ import {
   CircleUserRound,
   LogOut,
   Menu,
+  Newspaper,
   Server,
   Settings,
   ShieldCheck,
@@ -40,7 +41,7 @@ export const PublicNav: React.FC<PublicNavProps> = ({
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
   const [isMobileViewport, setIsMobileViewport] = useState(
-    () => typeof window !== 'undefined' && window.matchMedia('(max-width: 768px)').matches,
+    () => typeof window !== 'undefined' && window.matchMedia('(max-width: 1020px)').matches,
   );
   const accountMenuRef = useRef<HTMLDivElement>(null);
   const accountPanelRef = useRef<HTMLDivElement>(null);
@@ -92,7 +93,7 @@ export const PublicNav: React.FC<PublicNavProps> = ({
   }, [mobileNavOpen, accountMenuOpen, isMobileViewport]);
 
   useEffect(() => {
-    const mobileQuery = window.matchMedia('(max-width: 768px)');
+    const mobileQuery = window.matchMedia('(max-width: 1020px)');
     const handleViewportChange = (event: MediaQueryListEvent) => {
       setIsMobileViewport(event.matches);
       if (!event.matches) setMobileNavOpen(false);
@@ -256,6 +257,13 @@ export const PublicNav: React.FC<PublicNavProps> = ({
               </NavLink>
             </li>
             <li>
+              <NavLink to="/blog">
+                <Newspaper aria-hidden="true" />
+                <span>Blog</span>
+                <i aria-hidden="true" />
+              </NavLink>
+            </li>
+            <li>
               <NavLink to="/leaderboard">
                 <BarChart3 aria-hidden="true" />
                 <span>Leaderboards</span>
@@ -379,6 +387,7 @@ export const PublicNav: React.FC<PublicNavProps> = ({
               <li><a href={featuresHref}>Features</a></li>
               <li><Link to="/pricing">Pricing</Link></li>
               <li><Link to="/docs/introduction">Documentation</Link></li>
+              <li><NavLink to="/blog">Blog</NavLink></li>
               <li><Link to="/leaderboard">Leaderboards</Link></li>
               {isAuthenticated && <li><Link to="/servers">Servers</Link></li>}
               {isAuthenticated && <li><Link to="/credits">AI Credits</Link></li>}

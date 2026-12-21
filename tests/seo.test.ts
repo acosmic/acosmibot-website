@@ -132,3 +132,25 @@ test('unknown and private routes are noindex and omit public structured data', (
   assert.ok(data['@graph'].some(item => item['@type'] === 'SoftwareApplication'));
   assert.ok(data['@graph'].some(item => item['@type'] === 'BreadcrumbList'));
 });
+
+test('the blog lists only released articles and connects their videos to the canonical pages', () => {
+  const blog = buildStructuredData(getSeoMeta('/blog'))['@graph'].find(entry => entry['@type'] === 'Blog');
+  const posts = INDEXABLE_PUBLIC_PATHS.filter(path => path.startsWith('/blog/'));
+  assert.deepEqual(posts, ['/blog/meet-acosmibot', '/blog/server-dashboard']);
+  const ids = new Set<string>();
+  for (const path of posts) {
+    const meta = getSeoMeta(path);
+    assert.equal(meta.kind, 'article');
+    assert.ok(existsSync(fileURLToPath(new URL('../public' + meta.image, import.meta.url))));
+    const article = buildStructuredData(meta)['@graph'].find(entry => entry['@type'] === 'BlogPosting');
+    const video = article?.video as Record<string, string>;
+    assert.equal(article?.url, SITE_ORIGIN + path);
+    assert.ok(JSON.stringify(blog?.blogPost).includes(article?.['@id'] as string));
+    assert.match(video.duration, /^PT\d+M\d+S$/);
+    assert.match(video.embedUrl, /^https:\/\/www\.youtube-nocookie\.com\/embed\/[\w-]{11}$/);
+    assert.equal(video.thumbnailUrl, SITE_ORIGIN + meta.image);
+    ids.add(video.embedUrl);
+  }
+  assert.equal(ids.size, posts.length);
+  assert.equal(getSeoMeta('/blog/missing').indexable, false);
+});
