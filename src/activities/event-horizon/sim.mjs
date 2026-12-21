@@ -76,7 +76,7 @@
 //   mods {magnet int[0,2], shield int[0,2], overcharge int[0,2], coolant int[0,2], longchain int[0,2],
 //     lens int[0,2], glass int[0,1], overdrive int[0,1], blinddive int[0,1], ballast int[0,1]}
 //   rules {ability ABILITIES, thrust num[.95,1.07], dive num[0,.07], vmax num[.31,.46], drag num[1.1,1.55], dash s[0,3],
-//     shot rad[0,1.2], ward s[0,4], burst geo[0,.2], vent num[0,35], recharge num[0,9.375],
+//     shot geo[0,1.2], ward s[0,4], burst geo[0,.2], vent num[0,35], recharge num[0,9.375],
 //     shardEnergy num[2.5,12], heatGain num[.3,1.6], heatEdge lane[.66,.74], heatMax num[67.5,100],
 //     jetSplit lane[.7,.85], gravity num[.7,1.5], field num[1,1.4], waveGap num[.8,1],
 //     spawnAngle rad[1.8,2.6], inverted bool, whitehole bool, magnet num[0,.1], closeGap lane[.1,.14],
@@ -142,10 +142,11 @@
 //   dash {type} | phase-through {type} | graze {type, combo int[0,1e5]} | storm-start {type}
 //     dash: a Phase Shift or the Resonance Pulse starts (phase > 0 from this tick)
 //   shot-charge {type, seconds s[0,.5]}   the Breaker Shot was pressed: it fires in `seconds`
-//   shot {type, radius geo[.4,1.1], reach rad[0,1.2], hits int[0,132]}   the charged Breaker Shot
-//     fires from the pilot's radius along the orbit ahead, SHOT_LANES lanes wide; hits = hazards
-//     it shattered (one shatter event each while the tick's event list has room)
-//   shatter {type, kind str, id id, radius geo[.39,1.14], angle rad[-.45,1.2]}   kind 'rock'|'plasma'|
+//   shot {type, radius geo[.4,1.1], reach geo[0,1.2], hits int[0,132]}   the charged Breaker Shot
+//     fires from the pilot's radius in a straight line ahead (the orbit's tangent), SHOT_LANES
+//     beams wide and `reach` long; hits = hazards it shattered (one shatter event each while
+//     the tick's event list has room)
+//   shatter {type, kind str, id id, radius geo[.39,1.14], angle rad[-.45,1.5]}   kind 'rock'|'plasma'|
 //     'crystal'|'mine'|'comet'; the hazard is gone and pays nothing (no close call, no graze)
 //   ward {type, seconds s[0,4]} | ward-end {type}   a ward is raised | it ran out unused
 //   ward-break {type, radius geo[.4,1.1]}   the ward absorbed a hit (then .6 s of guard)
@@ -235,11 +236,14 @@ const BOUNTY_REWARDS = [[6000, 10000, 16000], [6000, 10000, 16000], [6000, 10000
 //   shot   Breaker Shot: the press starts a SHOT_CHARGE s charge (s.charge); when it runs out
 //          the shot fires from wherever the pilot then is, so the charge is time to aim. It
 //          shatters the debris (rocks, plasma, crystals), mines and comets (once their warning
-//          is over) in SHOT_LANES lanes side by side, centred on the pilot, from SHOT_BACK rad
-//          behind the ship to rules.shot rad ahead: those whose edge is within SHOT_HALF *
-//          SHOT_LANES of the pilot's radius. A shattered hazard is gone and pays nothing. It
-//          cannot touch asteroids crossing the orbit, beams, jets, flares, wells or Darkn1de's
-//          attacks, and gives no protection: a pilot who dies while charging never fires.
+//          is over) in a straight band ahead of the ship: SHOT_LANES beams side by side along
+//          the orbit's tangent at the pilot, from SHOT_BACK behind the ship to rules.shot
+//          ahead (geometric units), clearing every hazard whose edge is within SHOT_HALF *
+//          SHOT_LANES of the centre line. The orbit curves away beneath a straight shot, so
+//          it starts in the pilot's lane and crosses the lanes outside it. A shattered hazard
+//          is gone and pays nothing. It cannot touch asteroids crossing the orbit, beams,
+//          jets, flares, wells or Darkn1de's attacks, and gives no protection: a pilot who
+//          dies while charging never fires.
 //   ward   Ice Shield: raises a ward for rules.ward s that absorbs the first hit of any kind
 //          (like a shield, then SHIELD_GUARD s of guard). The hit that breaks it sets off an
 //          Ice burst at the end of that tick: with the Breaker Shot's rules, it shatters every
@@ -257,7 +261,7 @@ export const ABILITIES = ['phase', 'shot', 'ward'];
 //            slower to stop)
 //   heat     heat gain below the heat edge       heatCap   share of the heat the hull holds
 //                                                          before it overheats
-//   dash     Phase Shift seconds (phase)         shot      Breaker Shot reach in rad (shot)
+//   dash     Phase Shift seconds (phase)         shot      Breaker Shot length, geometric (shot)
 //   ward     ward seconds (ward)                 burst     Ice burst reach (ward)
 //   vent     heat removed by each press
 //   recharge ability energy per s (fires at 100)
@@ -300,10 +304,11 @@ const INVERSION = 45, RUSH_INVERSION = 20, RUSH_RETURN = 30;
 const GATE_SPREAD = .17, GATE_SIZE = .05, GATE_LEAD = 1.8, GATE_TRAIL = 2;
 const PU_SPREAD = .04, PU_SIZE = .035, MAGNET_POWERUP = .06;
 const SHIELD_GUARD = .6, CRYSTAL_POINTS = 220, CRYSTAL_ENERGY = 25;
-export const SHOT_HALF = .03; // Breaker Shot: one lane clears a hazard whose edge is within this of its centre (geo)
-export const SHOT_LANES = 3; // lanes side by side, centred on the pilot: the band is SHOT_HALF * SHOT_LANES either side
+export const SHOT_HALF = .03; // Breaker Shot: one beam clears a hazard whose edge is within this of its centre line (geo)
+export const SHOT_LANES = 3; // beams side by side, centred on the pilot: the band is SHOT_HALF * SHOT_LANES either side
 export const SHOT_CHARGE = .5; // s between the press and the shot
-const SHOT_BACK = .06; // and reaches this far behind the nose (rad)
+const SHOT_BACK = .05; // and reaches this far behind the ship (geo)
+const SHOT_ARC = 1.5; // only hazards on the pilot's side of the hole, ahead of it, are measured (rad)
 const BURST_ARC = .45; // an Ice burst reaches no further ahead or behind than this (rad)
 const PULSAR_BASE = .40, PULSAR_RATE = .07, PULSAR_SWEEP = 6.5, BEAM_HALF = .046;
 const JET_LEAD = 3, JET_PERIOD = 2.6, JET_WARN = 1.4, JET_FIRE = .6, JET_GAP = .02;
@@ -1519,11 +1524,16 @@ function handleDash(s, input) {
   }
   s.dashHeld = !!input.dash;
 }
-// Breaker Shot: every hazard whose body overlaps the band of SHOT_LANES lanes centred on the
-// pilot, from SHOT_BACK rad behind the nose to rules.shot rad ahead, is shattered. It never
-// reaches crossers, beams, jets, flares, wells or Darkn1de's attacks.
+// Breaker Shot: a straight band from the pilot along the orbit's tangent. With the pilot at
+// (0, R) and "ahead" along +x, a hazard at (radius, angle) sits `along` = radius sin(angle)
+// down the band and `side` = radius cos(angle) - R off its centre line (outward positive);
+// it is shattered when its body overlaps the band of SHOT_LANES beams, from SHOT_BACK behind
+// the ship to rules.shot ahead. It never reaches crossers, beams, jets, flares, wells or
+// Darkn1de's attacks.
 function inShot(s, R, radius, angle, size) {
-  return angle > -SHOT_BACK && angle < s.rules.shot && Math.abs(radius - R) < SHOT_HALF * SHOT_LANES + size;
+  if (!(angle > -.2 && angle < SHOT_ARC)) return false;
+  const along = radius * fsin(angle), side = radius * fcos(angle) - R;
+  return along > -SHOT_BACK && along < s.rules.shot && Math.abs(side) < SHOT_HALF * SHOT_LANES + size;
 }
 function shatter(s, kind, id, radius, angle) {
   s.shattered++;

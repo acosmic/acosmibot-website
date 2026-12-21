@@ -1,4 +1,4 @@
-// Ship abilities on screen: the Breaker Shot's charge, its three beams and shattered hazards, and the Ice
+// Ship abilities on screen: the Breaker Shot's charge, its three straight beams and shattered hazards, and the Ice
 // Shield's raise, hold, and break with its Ice burst. Shared by the WebGL course layer (pixi-course.mjs) and
 // the Canvas 2D fallback (canvas-course.mjs).
 //
@@ -24,13 +24,30 @@ const FIRED_BELOW = .25; // a charge that ends from above this was reset (a new 
 const BURST_ARC = .45; // as sim BURST_ARC: the burst reaches no further ahead or behind (rad)
 const MAX_SHATTERS = 24;
 export const ABILITY_FX = Object.freeze({ SHOT_LIFE, SHOT_GROW, SHATTER_LIFE, WARD_RAISE, WARD_BREAK, BURST_LIFE, BURST_GROW, MAX_SHATTERS });
-// The shot is SHOT_LANES beams side by side, SHOT_LANE apart, centred on the pilot. The
-// engine clears hazards whose edge is within SHOT_HALF * SHOT_LANES of the pilot's radius, so
-// the whole drawn band is that plus a typical hazard radius either side (what actually clears).
+// The shot is SHOT_LANES straight beams side by side, SHOT_LANE apart, fired from the pilot
+// along the orbit's tangent (straight ahead). The engine clears hazards whose edge is within
+// SHOT_HALF * SHOT_LANES of the centre line, so the whole drawn band is that plus a typical
+// hazard radius either side (what actually clears). `reach` is the beams' length (geometric).
 export const SHOT_LANE = SHOT_HALF * 2;
 export const SHOT_BAND = SHOT_HALF * SHOT_LANES + .036;
-// Radial offset of beam i (0..SHOT_LANES-1) from the pilot's radius.
+// Sideways offset of beam i (0..SHOT_LANES-1) from the centre line (outward positive).
 export const laneOffset = i => (i - (SHOT_LANES - 1) / 2) * SHOT_LANE;
+// Where a shot from `radius` is on screen: its origin (x, y), the unit direction it travels
+// (tx, ty: straight ahead, the orbit's tangent there) and the unit direction outward from
+// the hole (nx, ny: beams are offset along it). `point` maps (radius, angle) to screen and
+// may reuse one object. One shared result: read it before the next call.
+const FRAME = { x: 0, y: 0, tx: 1, ty: 0, nx: 0, ny: -1 };
+export function shotFrame(point, radius) {
+  let p = point(radius, 0);
+  const x = p.x, y = p.y;
+  p = point(radius, .002);
+  let tx = p.x - x, ty = p.y - y;
+  p = point(radius + .05, 0);
+  let nx = p.x - x, ny = p.y - y;
+  const tl = Math.hypot(tx, ty) || 1, nl = Math.hypot(nx, ny) || 1;
+  FRAME.x = x; FRAME.y = y; FRAME.tx = tx / tl; FRAME.ty = ty / tl; FRAME.nx = nx / nl; FRAME.ny = ny / nl;
+  return FRAME;
+}
 
 export function createAbilityMemo() {
   return {

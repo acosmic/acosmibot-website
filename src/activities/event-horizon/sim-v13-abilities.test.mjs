@@ -23,11 +23,18 @@ const comet = (s, radius, angle) => ({ id: s.nextId++, radius, angle, size: .04,
 const types = s => s.events.map(e => e.type);
 // Press the Breaker Shot and hold the lane through its charge; returns the tick's state
 // in which it fired (s.events holds the shot and its shatters).
-function fire(s, lane = s.radius) {
+function fire(s, lane = s.radius, place = null) {
   s.energy = 100; keep(s, lane, { dash: true });
-  for (let i = 0; i < CHARGE_TICKS; i++) keep(s, lane);
+  for (let i = 0; i < CHARGE_TICKS - 1; i++) keep(s, lane);
+  // The shot fires at the start of the next tick, before anything moves: hazards placed
+  // now are measured exactly where they are put.
+  if (place) place(pilotRadius(s));
+  keep(s, lane);
   return s;
 }
+// Polar place of a point `along` the straight shot and `side` off its centre line (outward
+// positive), for a pilot at radius R: [radius, angle].
+const straight = (R, along, side = 0) => [Math.hypot(along, R + side), Math.atan2(along, R + side)];
 
 test('every ship has one ability from ABILITIES; only phase ships have a Phase Shift', () => {
   assert.deepEqual(ABILITIES, ['phase', 'shot', 'ward']);
@@ -71,8 +78,8 @@ test('the press charges for half a second, then the shot fires from where the pi
   s.energy = 100; keep(s, .8, { dash: true });
   assert.deepEqual(s.events.filter(e => e.type === 'shot-charge'), [{ type: 'shot-charge', seconds: SHOT_CHARGE }]);
   assert.equal(s.charge, SHOT_CHARGE); assert.ok(s.energy < 1, 'the energy is spent by the press');
-  // A rock far outside the lanes at the press, inside them once the pilot has climbed to aim.
-  const target = rock(s, 'rock', .95, .9); s.objects.push(target);
+  // A rock beside the pilot's line at the press, on it once the pilot has climbed to aim.
+  const target = rock(s, 'rock', .96, .5); s.objects.push(target);
   let fired = -1;
   for (let i = 1; i <= CHARGE_TICKS + 2 && fired < 0; i++) {
     keep(s, .93);
@@ -83,6 +90,9 @@ test('the press charges for half a second, then the shot fires from where the pi
   const shot = s.events.find(e => e.type === 'shot');
   assert.ok(shot.radius > .84 && shot.radius < .93, `fires from where the pilot climbed to, not from the press at .8 (${shot.radius})`); assert.equal(shot.hits, 1);
   assert.ok(!s.objects.includes(target));
+  // The same rock is out of a shot fired from .8, where the press was.
+  const low = quiet(SHOT); low.radius = .8; keep(low, .8); const kept = rock(low, 'rock', .96, .5); low.objects.push(kept);
+  fire(low, .8); assert.equal(low.shattered, 0); assert.ok(low.objects.includes(kept));
   // A second press while charging neither restarts the charge nor fires twice.
   const again = quiet(SHOT); again.radius = .8; keep(again, .8); again.energy = 100; keep(again, .8, { dash: true });
   for (let i = 0; i < 10; i++) keep(again, .8);
@@ -96,40 +106,51 @@ test('the press charges for half a second, then the shot fires from where the pi
   assert.equal(dead.alive, false); assert.equal(shots, 0); assert.equal(dead.shattered, 0);
 });
 
-test('Breaker Shot shatters the debris, crystals, mines and comets in three lanes far ahead, and nothing else', () => {
+test('Breaker Shot fires straight ahead: three beams wide, across the lanes outside the pilot, and nothing else', () => {
   const s = quiet(SHOT); s.radius = .8; keep(s, .8);
-  const R = pilotRadius(s), reach = s.rules.shot, w = .6 / 60, lead = (CHARGE_TICKS + 1) * w; // rocks drift this far while it charges
-  const at = a => a + lead;
-  // One hazard in each of the three lanes (centre, inner, outer), near and far.
-  const hit = [rock(s, 'rock', R, at(reach * .5)), rock(s, 'plasma', R + 2 * SHOT_HALF, at(reach * .8), .046), rock(s, 'crystal', R - 2 * SHOT_HALF, at(.05)), rock(s, 'rock', R + .01, at(reach * .97))];
-  // The band is SHOT_HALF * SHOT_LANES plus the hazard's size either side (the renderers
-  // draw the beams from the same numbers): just inside is hit, just outside is not.
-  hit.push(rock(s, 'rock', R - BAND - .036 + .004, at(reach * .9)));
-  const behind = rock(s, 'rock', R, -.3); behind.checked = true;
-  const miss = [rock(s, 'rock', R + BAND + .036 + .004, at(reach * .5)), rock(s, 'rock', R, at(reach + .05)), behind, rock(s, 'shard', R + .2, at(reach * .5), .02)];
-  s.objects.push(...hit, ...miss);
-  const m1 = mine(s, R + .05, at(reach * .6)), m2 = mine(s, R + .2, at(reach * .6)), c1 = comet(s, R - .07, at(reach * .7)), c2 = comet(s, R, at(reach * .7)); c2.warning = 5;
-  m1.commit = m2.commit = 0; s.mines.push(m1, m2); s.comets.push(c1, c2);
-  const crosser = { id: s.nextId++, type: 'crosser', x: .6, y: -R - .2, vx: 0, vy: 0, targetY: -R - .2, warning: 9, age: 0, size: .04, spin: 0, shape: 0, checked: false, minDistance: 10, tideCaptured: false };
-  s.crossers.push(crosser);
-  const score = s.score, near = s.nearMisses;
-  fire(s, .8);
+  const reach = s.rules.shot, hit = [], miss = [];
+  let m1, m2, c1, c2, crosser, R;
+  fire(s, .8, at => {
+    R = at;
+    const put = (list, type, along, side, size) => { const o = rock(s, type, ...straight(R, along, side), size); list.push(o); s.objects.push(o); return o; };
+    // One hazard on each beam (centre, inner, outer), near and far.
+    put(hit, 'rock', .3, 0); put(hit, 'plasma', .5, 2 * SHOT_HALF, .046); put(hit, 'crystal', .05, -2 * SHOT_HALF); put(hit, 'rock', .7, .01);
+    // The band is SHOT_HALF * SHOT_LANES plus the hazard's size either side of the centre
+    // line (the renderers draw the beams from the same numbers): just inside is hit, just
+    // outside is not; so is the far end of its length.
+    put(hit, 'rock', .45, -BAND - .036 + .004); put(hit, 'rock', reach - .01, 0, .018);
+    put(miss, 'rock', .45, BAND + .036 + .004); put(miss, 'rock', .45, -BAND - .036 - .004); put(miss, 'rock', reach + .05, 0, .018);
+    put(miss, 'shard', .3, 0, .02);
+    // The shot is straight and the orbit is not: a rock in the pilot's own lane a quarter
+    // of the way round has curved out of its path, and one straight ahead is two lanes out.
+    const round = rock(s, 'rock', R, .9); miss.push(round); s.objects.push(round);
+    assert.ok(Math.hypot(.6, R) - R > .15, 'the shot crosses into the outer lanes');
+    const behind = rock(s, 'rock', R, -.3); behind.checked = true; miss.push(behind); s.objects.push(behind);
+    m1 = mine(s, ...straight(R, .4, .05)); m2 = mine(s, ...straight(R, .4, .2)); m1.commit = m2.commit = 9;
+    c1 = comet(s, ...straight(R, .55, -.07)); c2 = comet(s, ...straight(R, .55, 0)); c2.warning = 5;
+    s.mines.push(m1, m2); s.comets.push(c1, c2);
+    crosser = { id: s.nextId++, type: 'crosser', x: .6, y: -R - .2, vx: 0, vy: 0, targetY: -R - .2, warning: 9, age: 0, size: .04, spin: 0, shape: 0, checked: false, minDistance: 10, tideCaptured: false };
+    s.crossers.push(crosser);
+  });
   const shot = s.events.find(e => e.type === 'shot'), shattered = s.events.filter(e => e.type === 'shatter');
-  assert.ok(shot, 'fired'); assert.equal(shot.reach, reach); assert.ok(Math.abs(shot.radius - R) < .01);
-  assert.deepEqual(shattered.map(e => e.kind).sort(), ['comet', 'crystal', 'mine', 'plasma', 'rock', 'rock', 'rock']);
-  assert.equal(shot.hits, 7); assert.equal(s.shattered, 7);
-  for (const o of hit) assert.ok(!s.objects.includes(o) || o.collected, `${o.type} at ${o.radius.toFixed(3)} gone`);
+  assert.ok(shot, 'fired'); assert.equal(shot.reach, reach); assert.ok(Math.abs(shot.radius - R) < 1e-9);
+  assert.deepEqual(shattered.map(e => e.kind).sort(), ['comet', 'crystal', 'mine', 'plasma', 'rock', 'rock', 'rock', 'rock']);
+  assert.equal(shot.hits, 8); assert.equal(s.shattered, 8);
+  for (const o of hit) assert.ok(o.collected, `${o.type} at ${o.radius.toFixed(3)}/${o.angle.toFixed(2)} gone`);
   for (const o of miss) assert.ok(s.objects.includes(o) && !o.collected, `${o.type} at ${o.radius.toFixed(3)}/${o.angle.toFixed(2)} kept`);
   assert.ok(!s.mines.includes(m1) && s.mines.includes(m2)); assert.ok(!s.comets.includes(c1) && s.comets.includes(c2)); assert.ok(s.crossers.includes(crosser));
-  // Shattered hazards pay nothing: only time score, no close call, no graze, no crystal.
-  assert.equal(s.nearMisses, near); assert.equal(s.phaseThroughs, 0); assert.equal(s.crystals, 0); assert.equal(s.combo, 0);
-  assert.ok(s.score - score < 2 * (CHARGE_TICKS + 1), `score +${s.score - score}`);
+  // Shattered hazards pay nothing: no close call, no graze, no crystal.
+  assert.equal(s.nearMisses, 0); assert.equal(s.phaseThroughs, 0); assert.equal(s.crystals, 0); assert.equal(s.combo, 0);
   assert.equal(s.phase, 0, 'no Phase Shift');
+  // Things on the far side of the hole are never measured, whatever their angle says.
+  const far = quiet(SHOT); far.radius = .8; keep(far, .8);
+  fire(far, .8, at => { far.objects.push(rock(far, 'rock', at, 2 * Math.PI + .3), rock(far, 'rock', at, Math.PI - .2)); far.comets.push(comet(far, at, -2 * Math.PI + .3)); });
+  assert.equal(far.shattered, 0);
 });
 
 test('a shattered hazard never counts as a close call later, and the shot gives no protection', () => {
   // Control: a rock skimmed just outside the hull is a close call on a flight that never fires.
-  const near = () => { const s = quiet(SHOT); s.radius = .8; keep(s, .8); const R = pilotRadius(s); s.objects.push(rock(s, 'rock', R + .036 + .028 + .015, .6)); return s; };
+  const near = () => { const s = quiet(SHOT); s.radius = .8; keep(s, .8); const R = pilotRadius(s); s.objects.push(rock(s, 'rock', R + .036 + .028 + .015, .45)); return s; };
   const a = near(); for (let i = 0; i < 150; i++) keep(a, .8);
   assert.equal(a.shattered, 0); assert.equal(a.nearMisses, 1, 'control flight makes the close call');
   // The same rock is inside the three lanes: shattered, marked checked, and never pays.

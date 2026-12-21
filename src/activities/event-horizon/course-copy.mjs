@@ -202,7 +202,7 @@ export function diveSeconds(id) {
 }
 // Plain facts for one ship: climb and dive seconds, heat multiplier, share of the heat the
 // hull holds before it overheats, its ability (engine mechanic and member-facing name)
-// with Phase Shift seconds (shift), Breaker Shot reach in radians (shot), shield seconds
+// with Phase Shift seconds (shift), Breaker Shot length in geometric units (shot), shield seconds
 // (ward), Ice burst reach (burst; 0: none) and the heat each press vents, recharge seconds, armour re-arm seconds
 // (0: no armour) and energy per shard.
 export function shipFacts(id) {
@@ -214,7 +214,7 @@ export function shipFacts(id) {
 // What the ability button does, in one plain sentence (lobby, cards, tutorial).
 export function abilityRule(id) {
   const f = shipFacts(id), vent = f.vent > 0 ? ' and vents heat' : '';
-  if (f.ability === 'shot') return `Charges for ${seconds(SHOT_CHARGE)}, then fires three laser beams far along the orbit that shatter the debris, crystals, mines and comets in your lane and the lane either side${vent}. It does not protect you, and shattered hazards score nothing.`;
+  if (f.ability === 'shot') return `Charges for ${seconds(SHOT_CHARGE)}, then fires three laser beams straight ahead that shatter the debris, crystals, mines and comets in their path${vent}. The shot is straight, so it cuts across the lanes outside yours. It does not protect you, and shattered hazards score nothing.`;
   if (f.ability === 'ward') return `Raises a shield that absorbs one hit within ${seconds(f.ward)}${vent}.${f.burst > 0 ? ' The hit that breaks it sets off an Ice burst that shatters the hazards close by.' : ''} It scores nothing.`;
   return `Passes through hazards for ${seconds(f.shift)}${vent}.`;
 }
@@ -245,7 +245,7 @@ export function shipRows(id) {
   // baseline's Phase Shift), how long the shield holds, or what the shot clears.
   const lasts = Math.round(f.shift * 100) - Math.round(b.shift * 100);
   const effect = f.ability === 'shot'
-    ? { key: 'effect', label: 'Clears', value: '3 lanes ahead', tone: 'same', spoken: `${f.abilityName} charges for ${seconds(SHOT_CHARGE)}, then shatters the hazards in three lanes far ahead and gives no protection` }
+    ? { key: 'effect', label: 'Clears', value: 'Straight ahead', tone: 'same', spoken: `${f.abilityName} charges for ${seconds(SHOT_CHARGE)}, then shatters the hazards in a wide straight line ahead and gives no protection` }
     : f.ability === 'ward'
       ? { key: 'effect', label: 'Holds', value: `1 hit · ${seconds(f.ward)}`, tone: 'same', spoken: `${f.abilityName} absorbs one hit within ${seconds(f.ward)}` }
       : { key: 'effect', label: 'Lasts', value: seconds(f.shift), tone: tone(lasts > 0, lasts < 0), spoken: `${f.abilityName} lasts ${seconds(f.shift)}` };

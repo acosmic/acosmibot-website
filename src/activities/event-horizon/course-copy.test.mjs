@@ -162,7 +162,7 @@ test('ship taglines and ability lines agree with the measured stats and the engi
   // The rule sentence states only what the engine does.
   assert.match(abilityRule(0), /^Passes through hazards for 1\.25 s and vents heat\.$/);
   assert.match(abilityRule(3), new RegExp(`for ${SHIPS[3].dash.toFixed(1)} s`));
-  assert.match(abilityRule(1), /Charges for 0\.5 s, then fires three laser beams/); assert.match(abilityRule(1), /your lane and the lane either side/); assert.match(abilityRule(1), /does not protect/); assert.match(abilityRule(1), /score nothing/);
+  assert.match(abilityRule(1), /Charges for 0\.5 s, then fires three laser beams/); assert.match(abilityRule(1), /straight ahead/); assert.match(abilityRule(1), /cuts across the lanes outside yours/); assert.match(abilityRule(1), /does not protect/); assert.match(abilityRule(1), /score nothing/);
   assert.equal(/vents heat/.test(abilityRule(1)), SHIPS[1].vent > 0);
   assert.match(abilityRule(2), /absorbs one hit/); assert.equal(/Ice burst/.test(abilityRule(2)), SHIPS[2].burst > 0); assert.equal(/vents heat/.test(abilityRule(2)), SHIPS[2].vent > 0);
   for (const ship of SHIPS) {

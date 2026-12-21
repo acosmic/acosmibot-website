@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createRun, step, SHIPS, pilotRadius } from './sim.mjs';
-import { createAbilityMemo, trackAbilities, chargeView, shotView, shatterAge, wardView, laneOffset, ABILITY_FX, SHOT_HALF, SHOT_LANE, SHOT_LANES, SHOT_BAND, SHOT_CHARGE } from './ability-fx.mjs';
+import { createAbilityMemo, trackAbilities, chargeView, shotView, shotFrame, shatterAge, wardView, laneOffset, ABILITY_FX, SHOT_HALF, SHOT_LANE, SHOT_LANES, SHOT_BAND, SHOT_CHARGE } from './ability-fx.mjs';
 
 const SHOT = SHIPS.findIndex(s => s.ability === 'shot'), WARD = SHIPS.findIndex(s => s.ability === 'ward');
 const point = (radius, angle) => ({ x: Math.sin(angle) * radius * 100, y: -Math.cos(angle) * radius * 100 });
@@ -22,8 +22,8 @@ test('the shot beam and its shatters come from state alone (spectator snapshots)
   let t = 0;
   for (let i = 0; i < 10; i++) { step(s, { boost: s.radius < .8 }); trackAbilities(m, snapshot(s), t += 1 / 60, point, 100); }
   assert.equal(shotView(m, t, false), null);
-  // One rock in the outer lane far ahead, one well outside the three lanes.
-  s.objects.push(rock(s, pilotRadius(s) + SHOT_LANE, .9), rock(s, pilotRadius(s) + .3, .9));
+  // One rock that will be in the straight shot's path when it fires, one well inside it (nearer the hole).
+  s.objects.push(rock(s, pilotRadius(s) + SHOT_LANE, .9), rock(s, pilotRadius(s) - .25, .9));
   trackAbilities(m, snapshot(s), t += 1 / 60, point, 100);
   assert.equal(chargeView(snapshot(s)), null, 'nothing charging before the press');
   step(s, { dash: true, boost: s.radius < .8 });
@@ -43,6 +43,13 @@ test('the shot beam and its shatters come from state alone (spectator snapshots)
   const showing = m.shatters.filter(x => shatterAge(x, t) >= 0);
   assert.equal(showing.length, 1, 'one hazard shattered, the far one kept');
   assert.equal(showing[0].kind, 'rock');
+  // The beams are straight: from the ship along the orbit's tangent, offset outward from the hole.
+  const f = shotFrame(point, .8);
+  assert.ok(Math.abs(f.x) < 1e-9 && Math.abs(f.y + 80) < 1e-9, 'starts at the ship');
+  assert.ok(Math.abs(f.tx - 1) < 1e-5 && Math.abs(f.ty) < 2e-3, 'points straight ahead (the tangent), not round the orbit');
+  assert.ok(Math.abs(f.nx) < 1e-9 && Math.abs(f.ny + 1) < 1e-9, 'beams are spaced along the line out from the hole');
+  const mirrored = shotFrame((radius, angle) => ({ x: -Math.sin(angle) * radius * 100, y: -Math.cos(angle) * radius * 100 }), .8);
+  assert.ok(mirrored.tx < -.999, 'a mirrored course fires the other way');
   // Three beams side by side, centred on the pilot, together as wide as the band that clears.
   assert.deepEqual(Array.from({ length: SHOT_LANES }, (_, i) => +laneOffset(i).toFixed(6)), [-SHOT_LANE, 0, SHOT_LANE]);
   assert.ok(Math.abs(SHOT_BAND - (SHOT_HALF * SHOT_LANES + .036)) < 1e-12); assert.equal(SHOT_LANE, SHOT_HALF * 2);
