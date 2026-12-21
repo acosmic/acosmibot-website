@@ -92,13 +92,15 @@ export function topRows(data, count = 3) {
   const self = !placed && data.self && Number(data.self.rank) > 0 ? data.self : null;
   return { rows: top, self, selfId: id };
 }
-// The results card: `size` rows around the pilot (one above when there is one), else the top.
-export function standingsWindow(entries, id, size = 4) {
+// The results card: the top `pinned` rows always, then the pilot's own row (with the rows
+// around it when there is room) if the pilot is placed below them, else the next rows down.
+export function standingsWindow(entries, id, size = 4, pinned = 3) {
   const list = Array.isArray(entries) ? entries : [];
+  const top = Math.min(pinned, size), rest = size - top;
   const i = list.findIndex(entry => isSelf(entry, id));
-  if (i < 0) return list.slice(0, size);
-  const start = Math.max(0, Math.min(i - 1, list.length - size));
-  return list.slice(start, start + size);
+  if (i < top || rest <= 0) return list.slice(0, size);
+  const start = Math.max(top, Math.min(i - (rest > 1 ? 1 : 0), list.length - rest));
+  return [...list.slice(0, top), ...list.slice(start, start + rest)];
 }
 
 // ---- Play tab --------------------------------------------------------------------------------

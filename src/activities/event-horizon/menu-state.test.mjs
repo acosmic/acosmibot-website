@@ -81,12 +81,16 @@ test('today’s Daily card: the top three plus the pilot when placed lower', () 
   assert.equal(topRows(board(0)).rows.length, 0);
 });
 
-test('results standings: a window around the pilot, else the top', () => {
+test('results standings: the top three are pinned, then the pilot or the next row', () => {
   const entries = board(10).entries;
   assert.deepEqual(standingsWindow(entries, null).map(e => e.rank), [1, 2, 3, 4]);
-  assert.deepEqual(standingsWindow(entries, 'p5').map(e => e.rank), [5, 6, 7, 8]);
   assert.deepEqual(standingsWindow(entries, 'p0').map(e => e.rank), [1, 2, 3, 4]);
-  assert.deepEqual(standingsWindow(entries, 'p9').map(e => e.rank), [7, 8, 9, 10]);
+  assert.deepEqual(standingsWindow(entries, 'p2').map(e => e.rank), [1, 2, 3, 4]);
+  assert.deepEqual(standingsWindow(entries, 'p3').map(e => e.rank), [1, 2, 3, 4]);
+  assert.deepEqual(standingsWindow(entries, 'p5').map(e => e.rank), [1, 2, 3, 6]);
+  assert.deepEqual(standingsWindow(entries, 'p9').map(e => e.rank), [1, 2, 3, 10]);
+  assert.deepEqual(standingsWindow(entries, 'p6', 6).map(e => e.rank), [1, 2, 3, 6, 7, 8]);
+  assert.deepEqual(standingsWindow(entries, 'p9', 6).map(e => e.rank), [1, 2, 3, 8, 9, 10]);
   assert.deepEqual(standingsWindow(entries.slice(0, 2), 'p1').map(e => e.rank), [1, 2]);
   assert.deepEqual(standingsWindow(undefined, 'p1'), []);
 });
