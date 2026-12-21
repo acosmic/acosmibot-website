@@ -1,17 +1,26 @@
 // Presentation only. Spectators interpolate pilot snapshots; they never run
 // collision, scoring, spawning, or death simulation on guessed controls.
+import { PLAYBACK_LISTS } from './flight-fields.mjs';
 const mix=(a,b,t)=>a+(b-a)*t;
 const clamp=(n,low,high)=>Math.max(low,Math.min(high,n));
-const rootFields=['time','radius','velocity','heat','score','multiplier'];
+const rootFields=['time','clock','radius','velocity','heat','score','multiplier'];
+// Largest change between two snapshots (about 100 ms apart) that is still motion. A portal
+// moves the pilot .24 lanes at once: that is drawn as a jump, never a glide through hazards.
+const SNAP={radius:.1};
 const objectFields=['radius','angle','spin','x','y','age','warning','phaseFade'];
-function blendObjects(a,b,t){
+function blendObjects(a,b,t,fields=objectFields){
   const next=new Map(b.filter(o=>o.id).map(o=>[o.id,o]));
   return a.map(o=>{
     const target=next.get(o.id);if(!target)return o;
     const result={...o};
-    for(const key of objectFields)if(Number.isFinite(o[key])&&Number.isFinite(target[key]))result[key]=mix(o[key],target[key],t);
+    for(const key of fields)if(Number.isFinite(o[key])&&Number.isFinite(target[key]))result[key]=mix(o[key],target[key],t);
     return result;
   });
+}
+// The flare sweeps a full turn and wraps at 2π: blend along the short way only.
+function blendFlare(a,b,t){
+  if(!a||!b||a.id!==b.id||!Number.isFinite(a.angle)||!Number.isFinite(b.angle)||Math.abs(b.angle-a.angle)>Math.PI)return a;
+  return {...a,angle:mix(a.angle,b.angle,t)};
 }
 export class SnapshotPlayback {
   constructor({delay=150}={}){this.delay=delay;this.reset();}
@@ -57,12 +66,15 @@ export class SnapshotPlayback {
     if(!b||time<=a.time)return a;
     if(time>=b.time)return b;
     const t=(time-a.time)/(b.time-a.time),state={...a.state};
-    for(const key of rootFields)state[key]=mix(a.state[key],b.state[key],t);
+    for(const key of rootFields)if(Number.isFinite(a.state[key])&&Number.isFinite(b.state[key]))state[key]=Math.abs(b.state[key]-a.state[key])>(SNAP[key]??Infinity)?(t<.5?a.state[key]:b.state[key]):mix(a.state[key],b.state[key],t);
     if(a.state.phase>0&&b.state.phase>0)state.phase=mix(a.state.phase,b.state.phase,t);
     if(Math.abs(b.state.energy-a.state.energy)<10)state.energy=mix(a.state.energy,b.state.energy,t);
     state.objects=blendObjects(a.state.objects,b.state.objects,t);
     if(a.state.attacks&&b.state.attacks)state.attacks=blendObjects(a.state.attacks,b.state.attacks,t);
     state.crossers=blendObjects(a.state.crossers,b.state.crossers,t);
+    // v13 lists (gates, power-ups, mines, wells, portals, comets) blend by their stable ids.
+    for(const [name,fields] of Object.entries(PLAYBACK_LISTS))if(Array.isArray(a.state[name])&&Array.isArray(b.state[name]))state[name]=blendObjects(a.state[name],b.state[name],t,fields);
+    if(a.state.flare)state.flare=blendFlare(a.state.flare,b.state.flare,t);
     return {state,input:a.input,time};
   }
 }

@@ -33,3 +33,19 @@ test('mobile artwork scales with the world like the reference desktop view', () 
 test('large desktop sprite retains its established cap', () => {
   assert.equal(rocketSize(flightCamera(1920,1080).r),84);
 });
+
+test('lensImage is the inverse of the lens pass mapping', async () => {
+  const { lensImage } = await import('./camera.mjs');
+  const re = 120, cx = 400, cy = 300;
+  for (const [x, y] of [[400, 100], [700, 320], [410, 305], [100, 600]]) {
+    const img = lensImage(x, y, cx, cy, re);
+    const d = Math.hypot(img.x - cx, img.y - cy);
+    // the lens pass samples the source at d - re²/d along the same direction
+    const back = d - re * re / d;
+    assert.ok(Math.abs(back - Math.hypot(x - cx, y - cy)) < 1e-6);
+    assert.ok(d >= re - 1e-9, 'the outer image is never inside the Einstein ring');
+    assert.ok(img.tangential >= 1 && img.radial <= 1 && img.radial > .5);
+  }
+  const far = lensImage(5000, 300, cx, cy, re);
+  assert.ok(Math.abs(far.x - 5000 - re * re / 4600) < .01 && far.tangential < 1.01, 'far sources move by about einstein²/distance');
+});

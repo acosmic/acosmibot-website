@@ -90,7 +90,12 @@ export function paintBackdrop(ctx,width,height,theme) {
 export function hazardAura(o,theme) {return theme==='christmas'?BULBS[artVariant(o,BULBS.length)][0]:seasonTheme(theme).aura;}
 // Faces, bulbs, and turkeys rock instead of tumbling upside down. Presentation only.
 const ROCKING = {halloween:['plasma'],thanksgiving:['rock'],christmas:['plasma']};
-export function hazardRotation(o,theme) {return ROCKING[theme]?.includes(o.type)?Math.sin(o.spin||0)*.3:o.spin;}
+// Pickups never tumble like debris: a shard stays upright and only sways, in every season.
+export const isPickup=o=>o.type==='shard'||o.type==='resonance';
+export function hazardRotation(o,theme) {
+  if(isPickup(o))return Math.sin(o.spin||0)*.22;
+  return ROCKING[theme]?.includes(o.type)?Math.sin(o.spin||0)*.3:o.spin;
+}
 
 const hash = (i,salt) => {const v=Math.sin(i*127.1+salt*311.7)*43758.5453;return v-Math.floor(v);};
 // Deterministic ambient motion from time and index alone: no per-sprite state to reset.

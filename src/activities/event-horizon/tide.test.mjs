@@ -1,6 +1,11 @@
-import test from 'node:test';
+import nodeTest from 'node:test';
+import {loadEngine,SKIP_NO_API} from './test-support/api-engines.mjs';
+// Pinned to the frozen v12 rules: these run against the immutable server copy of v12
+// (acosmibot-api/api/game_engines/event_horizon_v12.mjs). v13 rules live in sim-v13-*.test.mjs.
+const v12=await loadEngine(12);
+const test=(name,...rest)=>v12?nodeTest(name,...rest):nodeTest(name,{skip:SKIP_NO_API},()=>{});
 import assert from 'node:assert/strict';
-import {createRun,step,DT} from './sim.mjs';
+const {createRun,step,DT}=v12??{};
 import {tideStrength,tideDust,debrisOpacity,TIDE_DUST_COUNT} from './tide-fx.mjs';
 function scene(){const s=createRun(42);s.time=151;s.nextWave=s.nextCrosser=s.nextSpecial=Infinity;s.specials=[{kind:'tide',start:150,end:195}];return s;}
 function tick(s){s.radius=1.02;s.velocity=0;s.phase=1;s.heat=0;step(s,{boost:true});}
@@ -13,7 +18,11 @@ test('incoming asteroids curve toward center only after their warning',()=>{
 test('tide cue follows simulation pull windows and reduced effects omit animation',()=>{
  const s=scene();assert.equal(tideStrength(s),1);assert.equal(tideStrength(s,true),.65);
  for(const age of [4,5,6.99]){s.time=150+age;assert.equal(tideStrength(s),0);}
- s.time=157.5;assert.equal(tideStrength(s),1);s.specials=[];assert.equal(tideStrength(s),0);
+ s.time=157.5;assert.equal(tideStrength(s),1);
+ // The opening act's light tide pulls for 2.5 s in every 7, as the engine's tideOn does.
+ const light={clock:152,specials:[{kind:'tide',start:150,end:161,light:true}]};
+ assert.equal(tideStrength(light),1);light.clock=152.6;assert.equal(tideStrength(light),0);light.clock=153.5;assert.equal(tideStrength(light),0);
+ s.specials=[];assert.equal(tideStrength(s),0);
 });
 test('dust stays outside dark center and spirals inward with bounded opacity',()=>{
  for(let i=0;i<TIDE_DUST_COUNT;i++)for(let t=0;t<7;t+=.1){

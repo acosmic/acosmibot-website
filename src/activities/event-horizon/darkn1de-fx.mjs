@@ -1,6 +1,13 @@
 // Presentation only: Darkn1de's staging is a pure function of the run, so it
 // never touches simulation RNG, input, or scoring, and it scrubs and replays
 // identically for players, spectators, and the timeline preview.
+//
+// Timing. v13 seeds his arrival per course (course.bossAt, in field time) and boss
+// rush brings him back round after round, so every beat is placed relative to the
+// run's own schedule (bossTimeline). The constants below are the v12 schedule,
+// still used for v12 states (no `course`) and as the shape the sightings scale from.
+import { isInverted } from './sim.mjs';
+import { holeTextLayout } from './phases-fx.mjs';
 export const SIGHTINGS = [30, 82, 127, 172, 217];
 export const SIGHT_SECONDS = [3.2, 2.6, 3.6, 3.6, 4.2];
 export const ARRIVAL = 240, BREACH = 285, LEAD_IN = 1.5, EMERGE_SECONDS = 3.6, IGNITE = 1.35, DEFEAT_SECONDS = 3.2;
@@ -25,14 +32,48 @@ const hash = n => { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453; return s
 const easeOut = x => 1 - (1 - clamp(x)) ** 3;
 const pulse = (time, at, decay) => time < at ? 0 : Math.exp(-(time - at) * decay);
 const envelope = (p, rise = .2, fall = .75) => Math.min(smooth(0, rise, p), 1 - smooth(fall, 1, p));
+// The engine's "never" is 1e9; anything this far out is not scheduled.
+const NOT_SCHEDULED = 1e8;
+// Sightings need room before he arrives; shorter openings keep only the lead-in.
+const MIN_SIGHTING_ARRIVAL = 120;
 const layer = (pose, o) => ({ pose, x: 0, y: 0, h: .7, sx: 1, sy: 1, rotation: 0, alpha: 1, silhouette: 0, eye: 1, sway: 1, glitch: 0, crack: 0, dissolve: 0, hit: 0, ...o });
+
+// Darkn1de's schedule for this run, in field time (`clock`; v12 states use `time`).
+//   time       the run's field clock
+//   arrival    when he arrives (current round while active, else the next scheduled one), or null
+//   breach     when the Breachstorm starts (current round), or null before he arrives
+//   sightings  omen times before the first arrival (scaled to the seeded arrival)
+//   round      rounds already defeated; span is the last round's inversion length
+export function bossTimeline(run) {
+  if (!run?.course) {
+    // v12 state: one fixed round at 4:00, Breachstorm at 4:45, no return after a defeat.
+    const over = run.darkStage === 3;
+    return { time: run.time, arrival: over ? null : ARRIVAL, breach: over ? null : BREACH, sightings: SIGHTINGS,
+      round: over ? 1 : 0, span: BREACH - ARRIVAL, real: run.time };
+  }
+  const time = Number.isFinite(run.clock) ? run.clock : run.time, stage = run.darkStage || 0, round = run.bossRound || 0;
+  const active = stage === 1 || stage === 2;
+  const arrival = active ? run.darkArrivedAt : run.nextBoss < NOT_SCHEDULED ? run.nextBoss : null;
+  const breach = active && run.breachAt < NOT_SCHEDULED ? run.breachAt : null;
+  const span = run.breachAt < NOT_SCHEDULED ? run.breachAt - run.darkArrivedAt : 0;
+  const first = stage === 0 && round === 0 && arrival !== null && arrival >= MIN_SIGHTING_ARRIVAL;
+  const sightings = first ? SIGHTINGS.map(t => t * arrival / ARRIVAL) : [];
+  return { time, arrival, breach, sightings, round, span, real: run.time };
+}
 
 // The accretion disk stalls before he arrives, runs backwards while he holds the
 // thrusters, and recovers at Breachstorm. Returns seconds to subtract from hole time.
-export function holeTimeOffset(time) {
-  const a = clamp((time - (ARRIVAL - LEAD_IN)) / LEAD_IN), b = clamp((time - ARRIVAL) / 1.5);
-  const c = clamp(time - ARRIVAL - 1.5, 0, BREACH - 1 - ARRIVAL - 1.5), d = clamp((time - (BREACH - 1)) / 1.5);
+export function holeTimeOffset(time, arrival = ARRIVAL, breach = BREACH) {
+  if (arrival === null) return 0;
+  if (breach === null) breach = arrival + 1e6;
+  const a = clamp((time - (arrival - LEAD_IN)) / LEAD_IN), b = clamp((time - arrival) / 1.5);
+  const c = clamp(time - arrival - 1.5, 0, Math.max(0, breach - 1 - arrival - 1.5)), d = clamp((time - (breach - 1)) / 1.5);
   return LEAD_IN * a * a / 2 + 1.5 * (b + b * b / 2) + 2 * c + 1.5 * (2 * d - d * d);
+}
+// Finished rounds keep their whole reversal so the disk never jumps between rounds.
+function runHoleOffset(tl) {
+  const done = tl.round > 0 && tl.span > 0 ? tl.round * holeTimeOffset(100 + tl.span + 5, 100, 100 + tl.span) : 0;
+  return done + holeTimeOffset(tl.time, tl.arrival, tl.breach);
 }
 
 // Shard hits are the only staging that needs history: remember when resonance last rose.
@@ -47,34 +88,46 @@ export function trackDark(memory, run) {
 }
 
 // Rare between-beat intrusions, chosen by a hash of the clock (never the sim RNG).
-function microEvent(time) {
-  if (time < 44 || time > ARRIVAL - 8) return null;
+function microEvent(time, tl) {
+  if (!tl.sightings.length || time < Math.min(44, tl.arrival * .2) || time > tl.arrival - 8) return null;
   const bucket = Math.floor(time / 12), start = bucket * 12 + 2 + hash(bucket) * 7;
   const kind = ['glance', 'flicker', 'glitch'][Math.floor(hash(bucket + 91) * 3)];
   const duration = kind === 'glance' ? .7 : kind === 'flicker' ? .5 : .22;
   if (time < start || time >= start + duration) return null;
-  if (SIGHTINGS.some((s, i) => start > s - 6 && start < s + SIGHT_SECONDS[i] + 6)) return null;
+  if (tl.sightings.some((s, i) => start > s - 6 && start < s + SIGHT_SECONDS[i] + 6)) return null;
   return { kind, p: (time - start) / duration };
 }
 
+// The horizon cracks and his eyes open in the 1.5 s before an arrival.
+function leadIn(view, fx, time, arrival) {
+  const lead = arrival === null ? 0 : clamp((time - (arrival - LEAD_IN)) / LEAD_IN);
+  if (!(lead > 0)) return;
+  view.stage = 'leadin';
+  view.fissure = { count: 5, progress: lead, alpha: 1, seed: 11 };
+  view.voidEyes = { alpha: lead, open: .55 + .45 * lead, y: -.17, scale: 1 + .25 * lead };
+  view.holeDim = .45 * lead; view.starDim = .6 * lead; view.rim += .3 * lead;
+  fx.saturation = 1 - .6 * lead; fx.shake = .3 * lead * lead;
+}
+
 export function darkn1deView(run, reduced = false, memory = null) {
-  const time = run.time, stage = run.darkStage || 0;
+  const tl = bossTimeline(run), time = tl.time, stage = run.darkStage || 0;
+  const { arrival, breach } = tl;
   const view = {
     stage: 'idle', sight: -1, sightP: 0, opacity: 0, micro: null, active: stage === 1 || stage === 2, defeating: false,
     layers: [], hands: [], voidEyes: null, fissure: null, outflow: 0, aura: 0, embers: 0, rim: 0, tether: 0,
     title: null, captionGlitch: false, bolt: -1, emp: null, attackGlow: 0,
-    holeTime: reduced ? 0 : holeTimeOffset(time), holeDim: 0, starDim: 0,
+    holeTime: reduced ? 0 : runHoleOffset(tl), holeDim: 0, starDim: 0,
     fx: { shake: 0, flash: 0, flashColor: [1, .16, .22], chroma: 0, zoom: 0, saturation: 1, gain: [1, 1, 1], waves: [] },
   };
   const fx = view.fx, wave = (age, strength) => { if (age >= 0 && age < 1.4) fx.waves.push({ age, strength: strength * (1 - age / 1.4) }); };
   const bob = Math.sin(time * 1.3) * .012;
 
   if (stage === 0) {
-    const dread = smooth(20, ARRIVAL, time);
+    const dread = arrival === null ? 0 : smooth(Math.min(20, arrival * .5), arrival, time);
     view.rim = dread * .1 * (.6 + .4 * Math.sin(time * .9));
-    const sight = SIGHTINGS.findIndex((t, i) => time >= t && time < t + SIGHT_SECONDS[i]);
+    const sight = tl.sightings.findIndex((t, i) => time >= t && time < t + SIGHT_SECONDS[i]);
     if (sight >= 0) {
-      const p = (time - SIGHTINGS[sight]) / SIGHT_SECONDS[sight], env = envelope(p);
+      const p = (time - tl.sightings[sight]) / SIGHT_SECONDS[sight], env = envelope(p);
       Object.assign(view, { stage: 'omen', sight, sightP: p, opacity: env });
       if (sight === 0) {
         // Eyes open in the dark, find the rocket, blink once, and close.
@@ -94,10 +147,10 @@ export function darkn1deView(run, reduced = false, memory = null) {
         const land = smooth(.1, .3, p) - smooth(.8, 1, p);
         for (const side of [0, 1]) view.hands.push({ side, x: (side ? .17 : -.17), y: lerp(.5, .1, land), h: .66, alpha: envelope(p, .12, .86), silhouette: .5, rotation: (side ? -1 : 1) * .12 * (1 - land) });
         view.voidEyes = { alpha: .6 * smooth(.28, .45, p) * (1 - smooth(.72, .86, p)), open: .75, y: -.17, scale: .85 };
-        wave(time - SIGHTINGS[4] - SIGHT_SECONDS[4] * .28, .55); view.rim += .16 * env;
+        wave(time - tl.sightings[4] - SIGHT_SECONDS[4] * .28, .55); view.rim += .16 * env;
       }
     } else {
-      view.micro = reduced ? null : microEvent(time);
+      view.micro = reduced ? null : microEvent(time, tl);
       if (view.micro) {
         const { kind, p } = view.micro, env = envelope(p, .25, .6);
         view.stage = 'omen';
@@ -106,16 +159,9 @@ export function darkn1deView(run, reduced = false, memory = null) {
         else { view.captionGlitch = true; fx.chroma = .5; }
       }
     }
-    const lead = clamp((time - (ARRIVAL - LEAD_IN)) / LEAD_IN);
-    if (lead > 0) {
-      view.stage = 'leadin';
-      view.fissure = { count: 5, progress: lead, alpha: 1, seed: 11 };
-      view.voidEyes = { alpha: lead, open: .55 + .45 * lead, y: -.17, scale: 1 + .25 * lead };
-      view.holeDim = .45 * lead; view.starDim = .6 * lead; view.rim += .3 * lead;
-      fx.saturation = 1 - .6 * lead; fx.shake = .3 * lead * lead;
-    }
+    leadIn(view, fx, time, arrival);
   } else if (stage === 1) {
-    const e = time - ARRIVAL, ending = smooth(BREACH - .7, BREACH, time);
+    const e = time - arrival, ending = smooth(breach - .7, breach, time);
     view.aura = .65 * smooth(.2, 1.6, e); view.embers = smooth(1.2, 2.2, e); view.rim = .35;
     if (e < EMERGE_SECONDS) {
       view.stage = 'emerge';
@@ -134,7 +180,7 @@ export function darkn1deView(run, reduced = false, memory = null) {
         dissolve: 1 - smooth(0, .5, e), glitch: Math.sin(swap * Math.PI) * .9, sway: 1.3,
       }));
       if (e > 2.75) view.layers.push(layer('inversion', { h: lerp(.95, .68, smooth(2.75, EMERGE_SECONDS, e)), y: -.02, alpha: smooth(2.75, 3.1, e), glitch: 1 - smooth(2.9, 3.5, e) }));
-      view.title = { text: 'DARKN1DE', alpha: smooth(IGNITE, IGNITE + .12, e) * (1 - smooth(3.0, 3.5, e)), glitch: Math.max(ignite, pulse(e, 2.3, 9) * .6), scale: 1 + .25 * pulse(e, IGNITE, 9) };
+      view.title = { text: bossCaption(run)[0] || 'DARKN1DE', alpha: smooth(IGNITE, IGNITE + .12, e) * (1 - smooth(3.0, 3.5, e)), glitch: Math.max(ignite, pulse(e, 2.3, 9) * .6), scale: 1 + .25 * pulse(e, IGNITE, 9) };
       view.tether = smooth(3.2, EMERGE_SECONDS, e);
     } else {
       view.stage = 'inversion';
@@ -144,7 +190,7 @@ export function darkn1deView(run, reduced = false, memory = null) {
     }
   } else if (stage === 2) {
     view.stage = 'breach'; view.embers = 1; view.rim = .3;
-    const b = time - BREACH, rage = clamp((run.resonance || 0) / 10), enter = 1 - smooth(0, .5, b);
+    const b = time - breach, rage = clamp((run.resonance || 0) / 10), enter = 1 - smooth(0, .5, b);
     // Wind up while an attack is telegraphed, then snap through as it fires.
     let lunge = 0, strike = 0;
     for (const o of run.attacks ?? []) {
@@ -152,7 +198,7 @@ export function darkn1deView(run, reduced = false, memory = null) {
       lunge = Math.max(lunge, o.warning > 0 ? smooth(.65, .12, o.warning) : Math.exp(-fired * 4));
       if (o.warning <= 0) strike = Math.max(strike, Math.exp(-fired * 7));
     }
-    const hitAge = memory ? time - memory.hitAt : 99, hit = hitAge >= 0 && hitAge < .5 ? Math.exp(-hitAge * 6) : 0;
+    const hitAge = memory ? tl.real - memory.hitAt : 99, hit = hitAge >= 0 && hitAge < .5 ? Math.exp(-hitAge * 6) : 0;
     const blip = hash(Math.floor(time * 11)) > .975 - rage * .09 ? .5 : 0, jitter = reduced ? 0 : rage * .007;
     const shared = { crack: rage * .85, glitch: Math.max(blip, enter), x: Math.sin(time * 53) * jitter, eye: 1 + .15 * Math.sin(time * (5 + rage * 14)) + strike };
     if (hit > .05) {
@@ -166,7 +212,8 @@ export function darkn1deView(run, reduced = false, memory = null) {
     if (enter > 0) fx.chroma = Math.max(fx.chroma, enter * .5);
     view.aura = .6 + .3 * rage + .25 * lunge; view.attackGlow = lunge; fx.shake = Math.max(fx.shake, strike * .14);
   } else if (stage === 3) {
-    const a = time - (run.darkDefeatedAt || 0);
+    // darkDefeatedAt is real time (s.time), unlike the field-time schedule.
+    const a = tl.real - (run.darkDefeatedAt || 0);
     if (a < DEFEAT_SECONDS) {
       view.stage = 'defeat'; view.defeating = true;
       fx.flash = Math.exp(-a * 6) * .65; fx.flashColor = [.5, 1, .95]; fx.chroma = Math.exp(-a * 4) * 1.3;
@@ -188,6 +235,8 @@ export function darkn1deView(run, reduced = false, memory = null) {
       const p = (a - 20) / 1.4;
       view.voidEyes = { alpha: .45 * envelope(p), open: 1 - Math.exp(-(((p - .5) / .06) ** 2)), y: -.04, scale: .8 };
     }
+    // Boss rush: after a defeat he is scheduled to return; every round gets the lead-in.
+    leadIn(view, fx, time, arrival);
   }
   if (reduced) {
     Object.assign(fx, { shake: 0, chroma: 0, zoom: 0, flash: fx.flash * .3, waves: [] });
@@ -198,8 +247,13 @@ export function darkn1deView(run, reduced = false, memory = null) {
   return view;
 }
 
+// Under the inverted anomaly his inversion flips controls back to normal, and under
+// the white hole thrust moves the pilot inward, so the cue follows the run's rules.
 export function bossCaption(run) {
-  if (run.darkStage === 1) return ['DARKN1DE', 'RELEASE TO CLIMB'];
+  if (run.darkStage === 1) {
+    const name = run.course?.format === 'bossrush' && run.bossRound > 0 ? `DARKN1DE · ROUND ${run.bossRound + 1}` : 'DARKN1DE';
+    return [name, `${isInverted(run) ? 'RELEASE' : 'HOLD'} TO ${run.rules?.whitehole ? 'MOVE IN' : 'CLIMB'}`];
+  }
   if (run.darkStage === 2) return ['BREACHSTORM', run.resonance >= 10 ? 'RESONANCE PULSE · SHIFT' : `RESONANCE ${run.resonance}/10`];
   return ['', ''];
 }
@@ -210,15 +264,13 @@ export function createDarkCues() {
   let time = 0, stage = 0;
   const seen = new Map();
   return run => {
-    const cues = [], from = time, to = run.time, previous = stage;
+    const tl = bossTimeline(run), cues = [], from = time, to = tl.time, previous = stage;
     time = to; stage = run.darkStage || 0;
     if (to < from || to - from > 1) { seen.clear(); return cues; }
-    if (stage === 0) {
-      SIGHTINGS.forEach((at, i) => { if (from < at && to >= at) cues.push(['omen', i]); });
-      if (from < ARRIVAL - LEAD_IN && to >= ARRIVAL - LEAD_IN) cues.push(['lead']);
-    }
+    if (stage === 0) tl.sightings.forEach((at, i) => { if (from < at && to >= at) cues.push(['omen', i]); });
+    if ((stage === 0 || stage === 3) && tl.arrival !== null && from < tl.arrival - LEAD_IN && to >= tl.arrival - LEAD_IN) cues.push(['lead']);
     if (stage !== previous) cues.push([['', 'arrival', 'breach', 'defeat'][stage]]);
-    if (stage === 1 && from < ARRIVAL + IGNITE && to >= ARRIVAL + IGNITE) cues.push(['ignite']);
+    if (stage === 1 && from < tl.arrival + IGNITE && to >= tl.arrival + IGNITE) cues.push(['ignite']);
     for (const o of run.attacks ?? []) {
       let entry = seen.get(o.id);
       if (!entry) { entry = { fired: false }; seen.set(o.id, entry); cues.push([`${o.type}-warn`]); }
@@ -254,7 +306,15 @@ function fallbackShapes(run, view) {
   if (view.emp) shapes.push({ circle: view.emp.radius, color: cyan, alpha: view.emp.alpha * .7, width: .012 });
   return shapes;
 }
-export function drawDarkn1de(ctx, g, run, images, reduced, memory = null) {
+// The in-hole text layout for a frame (phases-fx.mjs holeTextLayout), with Darkn1de's
+// presence read from his staging. The Canvas fallback uses this; the WebGL renderer
+// builds the same call from the view it already has.
+export function holeTextFor({ g, run, reduced = false, phase = null, combo = null, view = null }) {
+  const v = view ?? darkn1deView(run, reduced);
+  return holeTextLayout({ r: g.r, phase, combo, boss: v.layers.some(l => l.alpha * (1 - (l.dissolve ?? 0)) > .08),
+    card: !!(v.title && v.title.alpha > .01), glitch: v.captionGlitch, caption: bossCaption(run), eyes: v.voidEyes });
+}
+export function drawDarkn1de(ctx, g, run, images, reduced, memory = null, textLayout = null) {
   const view = darkn1deView(run, reduced, memory);
   ctx.save(); ctx.translate(g.cx, g.cy);
   for (const item of view.layers) {
@@ -271,7 +331,13 @@ export function drawDarkn1de(ctx, g, run, images, reduced, memory = null) {
     else for (let i = 0; i < shape.points.length; i += 2) { if (i) ctx.lineTo(shape.points[i] * g.r, shape.points[i + 1] * g.r); else ctx.moveTo(shape.points[i] * g.r, shape.points[i + 1] * g.r); }
     ctx.stroke();
   }
-  ctx.globalAlpha = 1; ctx.textAlign = 'center'; ctx.fillStyle = '#dceff5'; ctx.font = `700 ${Math.max(10, g.r * .034)}px system-ui`;
-  bossCaption(run).forEach((text, i) => ctx.fillText(text, 0, g.r * (.32 + i * .05), g.r * .85));
+  // Rows are centre lines (holeTextLayout spaces them by font size), so draw them centred.
+  ctx.globalAlpha = 1; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#dceff5';
+  const rows = textLayout?.caption ?? { name: { y: g.r * .32 }, cue: { y: g.r * .37 } };
+  bossCaption(run).forEach((text, i) => {
+    const row = i ? rows.cue : rows.name;
+    ctx.font = `700 ${row.size ?? Math.max(10, g.r * .034)}px system-ui`;
+    ctx.fillText(text, 0, row.y, g.r * .85);
+  });
   ctx.restore();
 }

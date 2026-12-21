@@ -1,4 +1,6 @@
-// Synthesised adaptive soundtrack and effects. No audio files are fetched.
+// Synthesised effects and an adaptive synthesised music bed, plus the recorded music
+// (music-player.mjs), which replaces the bed on every screen it has a loaded part for.
+import { createMusicPlayer } from './music-player.mjs';
 // Every call is best-effort: audio failures must never interrupt a flight.
 const NOTES = [220, 261.63, 329.63, 392, 493.88, 523.25, 659.25];
 const ARP = [0, 2, 4, 2, 5, 4, 2, 1, 0, 2, 4, 6, 5, 4, 2, 4];
@@ -18,13 +20,22 @@ export const SCORES = {
 // stacks up to 36 (two octaves), so long chains keep sounding higher.
 export const comboPitch = combo => 2 ** ((Math.min(combo, 12) + Math.max(0, Math.min(combo, 36) - 12) / 2) / 12);
 
+// The music bus sits below the effects at full level; the Music setting scales it from here.
+// Every music source (the synthesised bed today, recorded tracks later) connects to musicBus,
+// so the Music level is the one control point for all of it.
+export const MUSIC_GAIN = .55;
 export function createAudio() {
-  let ctx = null, master, musicBus, sfxBus, noise, music = null, boost = null, timer = 0, muted = false, volume = .8;
+  let ctx = null, master, musicBus, sfxBus, noise, music = null, boost = null, timer = 0, muted = false, volume = .8, musicLevel = 1, effectsLevel = 1;
   let step = 0, nextNote = 0, state = { intensity: 0, boost: false, active: false };
   let season = 'classic', score = SCORES.classic;
+  // The recorded music. While it covers a screen the synthesised bed stays off; without it
+  // (no file, a failed download, a low-memory device) the bed plays as before.
+  const recorded = createMusicPlayer({ context: () => ctx, output: () => musicBus });
 
-  function ensure() {
-    if (muted) return null;
+  // Builds the graph. Constructing a context needs no user gesture (it starts suspended),
+  // and the session's first one can block the main thread for ~200 ms while the browser
+  // starts audio output, so prepare() does it while the lobby warms up.
+  function create() {
     try {
       if (!ctx) {
         const Context = window.AudioContext || window.webkitAudioContext; if (!Context) return null;
@@ -32,14 +43,18 @@ export function createAudio() {
         const limiter = ctx.createDynamicsCompressor();
         limiter.threshold.value = -14; limiter.ratio.value = 6; limiter.attack.value = .004; limiter.release.value = .2;
         master = ctx.createGain(); master.gain.value = volume; master.connect(limiter); limiter.connect(ctx.destination);
-        musicBus = ctx.createGain(); musicBus.gain.value = .55; musicBus.connect(master);
-        sfxBus = ctx.createGain(); sfxBus.gain.value = 1; sfxBus.connect(master);
+        musicBus = ctx.createGain(); musicBus.gain.value = MUSIC_GAIN * musicLevel; musicBus.connect(master);
+        sfxBus = ctx.createGain(); sfxBus.gain.value = effectsLevel; sfxBus.connect(master);
         noise = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
         const data = noise.getChannelData(0); for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
       }
-      if (ctx.state === 'suspended') void ctx.resume().catch(() => {});
       return ctx;
     } catch { return null; }
+  }
+  function ensure() {
+    if (muted || !create()) return null;
+    try { if (ctx.state === 'suspended') void ctx.resume().catch(() => {}); } catch { /* ignore */ }
+    return ctx;
   }
   const now = () => ctx.currentTime;
   const glide = (param, value, time = .25) => { try { param.setTargetAtTime(value, now(), time); } catch { /* ignore */ } };
@@ -152,6 +167,8 @@ export function createAudio() {
     best() { [0, 2, 4, 5].forEach((n, i) => voice({ type: 'triangle', freq: NOTES[n] * 2, duration: .5, gain: .05, when: i * .09 })); voice({ type: 'sine', freq: NOTES[4] * 4, duration: 1, gain: .03, when: .36 }); },
     champion() { [0, 2, 4, 0, 2, 4, 5].forEach((n, i) => voice({ type: 'triangle', freq: NOTES[n] * (i < 3 ? 2 : 4), duration: .55, gain: .055, when: i * .1 })); [0, 2, 4].forEach(n => voice({ type: 'sine', freq: NOTES[n] * 4, duration: 1.6, gain: .03, when: .75 })); },
     click() { voice({ type: 'sine', freq: 550, duration: .08, gain: .03 }); },
+    // The 3-2-1 before a flight: three low ticks, then a brighter one as the flight starts.
+    count({ go = false } = {}) { voice({ type: 'triangle', freq: go ? 880 : 440, duration: go ? .32 : .12, gain: go ? .05 : .04 }); },
     // Darkn1de. One-shots only: no sustained drone under the flight.
     omen({ index = 0 } = {}) { voice({ type: 'sine', freq: 55, end: 49, duration: 2.2, gain: .07, attack: .6 }); hiss({ duration: 1.8, gain: .022, freq: 700, end: 300, q: 6 }); if (index >= 2) voice({ type: 'triangle', freq: 311, end: 293, duration: 1.6, gain: .012, attack: .5 }); },
     darkLead() { voice({ type: 'sawtooth', freq: 36, end: 74, duration: 1.5, gain: .1, attack: 1.25, filter: { type: 'lowpass', freq: 320 } }); voice({ type: 'sine', freq: 880, end: 932, duration: 1.5, gain: .012, attack: 1.3 }); },
@@ -164,6 +181,107 @@ export function createAudio() {
     spearFire() { voice({ type: 'sawtooth', freq: 900, end: 80, duration: .35, gain: .06, filter: { type: 'lowpass', freq: 3000 } }); hiss({ duration: .3, gain: .08, freq: 3500, end: 900, q: 1.5 }); },
     darkHit() { voice({ type: 'sawtooth', freq: 140, end: 60, duration: .35, gain: .06, filter: { type: 'lowpass', freq: 900 } }); hiss({ duration: .2, gain: .05, freq: 4200, end: 1800, q: 2 }); },
     darkDefeat() { voice({ type: 'sine', freq: 60, end: 25, duration: 1.8, gain: .28 }); voice({ type: 'sine', freq: 1760, end: 880, duration: .6, gain: .04 }); hiss({ duration: .8, gain: .12, type: 'highpass', freq: 3000 }); voice({ type: 'sawtooth', freq: 600, end: 40, duration: 2, gain: .06, when: .9, filter: { type: 'lowpass', freq: 1600 } }); },
+
+    // ---- v13 course, gates, pickups and phase telegraphs ----
+    // The launch course card: a low swell that opens into a bright, unresolved chord.
+    courseReveal() {
+      voice({ type: 'sine', freq: 90, end: 58, duration: .7, gain: .12 });
+      hiss({ duration: .9, gain: .04, freq: 600, end: 5200, q: 1.4 });
+      for (const [i, freq] of [329.63, 415.3, 493.88].entries()) voice({ type: 'triangle', freq, duration: 1.3, gain: .022, attack: .25, when: .12 + i * .05 });
+    },
+    // One soft tick per revealed course line.
+    revealTick({ index = 0 } = {}) { voice({ type: 'sine', freq: 880 * 2 ** (index / 12), duration: .07, gain: .022 }); },
+    // Three calm bells: a choice is coming, not a threat.
+    gateOffer() { [659.25, 783.99, 987.77].forEach((freq, i) => bell(freq, { gain: .028, duration: .7, when: i * .09 })); },
+    gateBoon() {
+      [0, 4, 7, 12].forEach((step, i) => voice({ type: 'triangle', freq: 523.25 * 2 ** (step / 12), duration: .3, gain: .045, when: i * .055 }));
+      hiss({ duration: .5, gain: .035, type: 'highpass', freq: 6500, when: .15 });
+    },
+    // A curse pays points: dark but not a failure sound.
+    gateCurse() {
+      [392, 369.99, 311.13].forEach((freq, i) => voice({ type: 'sawtooth', freq, duration: .34, gain: .032, detune: i * 6, when: i * .07, filter: { type: 'lowpass', freq: 1400 } }));
+      voice({ type: 'sine', freq: 110, end: 70, duration: .6, gain: .1 });
+    },
+    gateMiss() { voice({ type: 'sine', freq: 440, end: 330, duration: .3, gain: .02 }); },
+    powerup({ kind = 'magnet' } = {}) {
+      voice({ type: 'sine', freq: 660, end: 1320, duration: .18, gain: .05 });
+      if (kind === 'slow') voice({ type: 'triangle', freq: 880, end: 220, duration: .7, gain: .04, when: .08 });
+      else if (kind === 'double') for (const when of [.08, .16]) voice({ type: 'square', freq: 1046.5, duration: .07, gain: .025, when, filter: { type: 'lowpass', freq: 3000 } });
+      else if (kind === 'shield') bell(783.99, { gain: .045, duration: .8, when: .06 });
+      else voice({ type: 'triangle', freq: 990, duration: .35, gain: .035, when: .06, vibrato: { rate: 14, depth: 40 } });
+    },
+    powerupEnd() { voice({ type: 'sine', freq: 660, end: 330, duration: .25, gain: .03 }); },
+    shieldBreak() {
+      hiss({ duration: .35, gain: .1, type: 'highpass', freq: 6000 });
+      voice({ type: 'sine', freq: 1200, end: 300, duration: .3, gain: .045 });
+      bell(1567.98, { gain: .03, duration: .4, when: .03 });
+    },
+    // Ship abilities. Breaker Shot: a whine that climbs for the whole charge, then a wide
+    // laser (a bright falling zap in two detuned voices, a sub thump and a long tearing
+    // hiss down the lanes); each hazard it shatters cracks (higher with each one). Ice Shield: a glassy rising chime when it
+    // rises, a brittle crack when it takes a hit, a soft falling chime when it runs out.
+    // Ice burst: a deep thump under a glassy explosion and a falling cascade of ice bells.
+    shotCharge({ seconds = .5 } = {}) {
+      const d = Math.min(2, Math.max(.1, seconds));
+      voice({ type: 'sawtooth', freq: 140, end: 1100, duration: d + .04, attack: d * .9, gain: .05, filter: { type: 'lowpass', freq: 3800 } });
+      voice({ type: 'sine', freq: 420, end: 3300, duration: d + .04, attack: d * .9, gain: .035, vibrato: { rate: 28, depth: 30 } });
+      hiss({ duration: d, gain: .025, freq: 900, end: 7000, q: 3 });
+    },
+    shot() {
+      voice({ type: 'square', freq: 2600, end: 180, duration: .32, gain: .05, filter: { type: 'lowpass', freq: 6500 } });
+      voice({ type: 'sawtooth', freq: 1900, end: 140, duration: .38, gain: .04, detune: 14, when: .015, filter: { type: 'lowpass', freq: 5200 } });
+      voice({ type: 'sine', freq: 120, end: 38, duration: .5, gain: .12 });
+      hiss({ duration: .5, gain: .1, freq: 8000, end: 700, q: 1.2 });
+      hiss({ duration: .12, gain: .12, type: 'highpass', freq: 4500 });
+    },
+    shatter({ index = 0 } = {}) {
+      const f = 520 * 2 ** (Math.min(index, 6) * 2 / 12);
+      hiss({ duration: .18, gain: .07, type: 'highpass', freq: 3200, when: .03 + index * .04 });
+      voice({ type: 'triangle', freq: f, end: f * .5, duration: .14, gain: .035, when: .03 + index * .04 });
+    },
+    wardUp() {
+      [987.77, 1318.51, 1975.53].forEach((freq, i) => bell(freq, { gain: .03, duration: .7, when: i * .05 }));
+      hiss({ duration: .4, gain: .04, freq: 2000, end: 7000, q: 2 });
+    },
+    wardBreak() {
+      hiss({ duration: .4, gain: .11, type: 'highpass', freq: 5000 });
+      voice({ type: 'triangle', freq: 1760, end: 440, duration: .3, gain: .045 });
+      bell(2349.32, { gain: .03, duration: .5, when: .04 });
+    },
+    iceBurst({ hits = 0 } = {}) {
+      voice({ type: 'sine', freq: 140, end: 45, duration: .32, gain: .09 });
+      hiss({ duration: .55, gain: .12, type: 'highpass', freq: 3800, end: 9000 });
+      voice({ type: 'triangle', freq: 2637.02, end: 660, duration: .4, gain: .04, when: .02 });
+      [2793.83, 2349.32, 1975.53, 1567.98, 1318.51].slice(0, 3 + Math.min(2, hits)).forEach((freq, i) => bell(freq, { gain: .028, duration: .6, when: .05 + i * .045 }));
+    },
+    wardEnd() { bell(1318.51, { gain: .022, duration: .5 }); bell(987.77, { gain: .018, duration: .5, when: .08 }); },
+    crystal({ combo = 1 } = {}) { const f = 1318.5 * comboPitch(Math.min(combo, 12)) / 2; bell(f, { gain: .045, duration: .5 }); bell(f * 1.5, { gain: .022, duration: .4, when: .05 }); },
+    portal() {
+      voice({ type: 'sine', freq: 200, end: 1200, duration: .25, gain: .05 });
+      hiss({ duration: .3, gain: .06, freq: 800, end: 4000, q: 2 });
+      voice({ type: 'sine', freq: 1200, end: 400, duration: .22, gain: .035, when: .22 });
+    },
+    mineNear() { voice({ type: 'sine', freq: 1500, duration: .12, gain: .03 }); voice({ type: 'sine', freq: 1500, duration: .1, gain: .018, when: .15 }); },
+    flareWarn() {
+      voice({ type: 'sawtooth', freq: 220, end: 440, duration: 1, gain: .03, attack: .6, filter: { type: 'lowpass', freq: 1200 } });
+      hiss({ duration: 1, gain: .03, freq: 300, end: 1500, q: 1.2 });
+    },
+    // The half that fires sounds lower (inner) or higher (outer); the toast says it too.
+    jetWarn({ side = 0 } = {}) { const f = side ? 660 : 440; for (const when of [0, .12]) voice({ type: 'square', freq: f, duration: .07, gain: .024, when, filter: { type: 'lowpass', freq: 1800 } }); },
+    cometWarn() { voice({ type: 'sine', freq: 1800, end: 600, duration: .9, gain: .03 }); hiss({ duration: .9, gain: .025, type: 'highpass', freq: 5000, end: 2500 }); },
+    bounty() {
+      [0, 4, 7, 12].forEach((step, i) => voice({ type: 'triangle', freq: 523.25 * 2 ** (step / 12), duration: .4, gain: .05, when: i * .07 }));
+      bell(2093, { gain: .03, duration: .9, when: .3 });
+      hiss({ duration: .4, gain: .03, type: 'highpass', freq: 8000, when: .28 });
+    },
+    bossBonus() { for (const [i, freq] of [261.63, 329.63, 392, 523.25].entries()) voice({ type: 'sawtooth', freq, duration: .9, gain: .025, when: i * .04, filter: { type: 'lowpass', freq: 2200 } }); bell(1046.5, { gain: .035, duration: 1.2, when: .2 }); },
+    // Sprint complete: a rising fanfare that resolves, over a held chord.
+    finish() {
+      [0, 4, 7, 12, 16, 19].forEach((step, i) => voice({ type: 'triangle', freq: 392 * 2 ** (step / 12), duration: .45, gain: .05, when: i * .08 }));
+      for (const freq of [523.25, 659.25, 783.99]) voice({ type: 'sine', freq, duration: 2, gain: .03, attack: .3, when: .45 });
+      hiss({ duration: 1.4, gain: .05, freq: 400, end: 6000, q: 1.1 });
+      voice({ type: 'sine', freq: 80, end: 50, duration: .8, gain: .14 });
+    },
   };
   // Seasonal one-shots replace a few cues; anything not listed keeps its Classic sound.
   const seasonal = {
@@ -192,6 +310,7 @@ export function createAudio() {
 
   return {
     unlock() { ensure(); },
+    prepare() { create(); },
     // Switching season restarts the music bed on the next update so its pad chord changes.
     setSeason(value) {
       const next = SCORES[value] ? value : 'classic'; if (next === season) return;
@@ -203,17 +322,35 @@ export function createAudio() {
       volume = Math.max(0, Math.min(1, value));
       if (master) glide(master.gain, volume, .04);
     },
+    // Music and sound-effect levels 0..1, each scaling its own bus under the master volume.
+    setMusicLevel(value) {
+      musicLevel = Math.max(0, Math.min(1, value));
+      if (musicBus) glide(musicBus.gain, MUSIC_GAIN * musicLevel, .04);
+    },
+    setEffectsLevel(value) {
+      effectsLevel = Math.max(0, Math.min(1, value));
+      if (sfxBus) glide(sfxBus.gain, effectsLevel, .04);
+    },
+    get levels() { return { volume, music: musicLevel, effects: effectsLevel }; },
     setMuted(value) {
       muted = value;
       if (muted) { stopMusic(); if (boost) glide(boost.g.gain, 0, .05); }
+      recorded.setMuted(muted);
     },
+    // The recorded music: choose a track (it downloads in the background), and mark the
+    // first countdown tick so the build starts and the drop lands on GO.
+    selectTrack(track) { return create() ? recorded.select(track) : Promise.resolve(false); },
+    countdown() { if (ctx) recorded.countdown(); },
+    get musicState() { return recorded.state; },
     play(name, options) { if (muted || !ensure()) return; try { (seasonal[season]?.[name] ?? effects[name])?.(options); } catch { /* best effort */ } },
     // Called every frame with presentation state only.
     update(next) {
       state = next;
       if (muted || !ctx) return;
-      if (!music && next.music) startMusic();
-      if (music && !next.music) stopMusic();
+      if (ctx.state === 'running') recorded.update(next.scene ?? 'menu');
+      const bed = next.music && !recorded.covers();
+      if (!music && bed) startMusic();
+      if (music && !bed) stopMusic();
       if (music) {
         const i = next.intensity;
         glide(music.pad.gain, next.active ? .03 + i * .05 : .045, .8);
@@ -224,5 +361,7 @@ export function createAudio() {
       boostLoop(!!next.boost && next.active);
     },
     suspend() { try { if (ctx?.state === 'running') void ctx.suspend(); } catch { /* ignore */ } },
+    // After a hidden tab: resume only a context that was already unlocked by a gesture.
+    resume() { try { if (!muted && ctx?.state === 'suspended' && (recorded.playing || music)) void ctx.resume().catch(() => {}); } catch { /* ignore */ } },
   };
 }

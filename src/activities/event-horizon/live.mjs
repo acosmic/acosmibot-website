@@ -91,8 +91,12 @@ export class LiveClient {
       if(!this.objectIds.has(object))this.objectIds.set(object,`live-${this.nextObjectId++}`);
       return {...object,id:this.objectIds.get(object)};
     };
-    // Simulation events are local sounds/effects, not persistent state.
-    this.send({type:'snapshot',seq:this.seq++,state:{...state,objects:state.objects.map(identify),crossers:state.crossers.map(identify),events:[]},status,input});
+    // Simulation events are local sounds/effects, not persistent state. The fairness
+    // planner's knots and reserve are not needed to draw and the relay rejects them.
+    // The plan is dropped too: the relay strips it (with seed and rng) so watchers
+    // cannot learn a Daily seed, and nothing a watcher draws depends on it.
+    const {knots,reserve,plan,...drawable}=state;
+    this.send({type:'snapshot',seq:this.seq++,state:{...drawable,objects:state.objects.map(identify),crossers:state.crossers.map(identify),events:[]},status,input});
   }
 }
 

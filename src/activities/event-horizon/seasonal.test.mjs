@@ -94,3 +94,10 @@ test('every season flies a rider whose artwork ships with the Activity',()=>{
   }
   assert.equal(seasonTheme('classic').rider,'rocket');assert.equal(seasonTheme('halloween').rider,'broom');
 });
+
+test('pickups stay upright in every season so they never tumble like debris',()=>{
+  for(const season of ['classic','halloween','thanksgiving','christmas'])for(const type of ['shard','resonance'])for(const spin of [0,1.3,4,25,-9]){
+    assert.ok(Math.abs(hazardRotation({type,spin},season))<=.22);
+  }
+  assert.equal(hazardRotation({type:'rock',spin:4},'classic'),4);
+});

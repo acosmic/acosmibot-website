@@ -57,19 +57,8 @@ export function rollToward(current,target,dt,rate=14){
   return target-next<1?target:next;
 }
 
-// Adaptive quality never upgrades during a session, so it cannot oscillate.
-export const TIERS=['low','medium','high'];
-export function createQuality(initial='high'){return {tier:initial,slow:0,average:16.7,samples:0};}
-export function sampleQuality(q,frameMs,{budget=24,window=2.5}={}){
-  if(!(frameMs>0)||frameMs>250)return q.tier; // ignore stalls and tab switches
-  q.average+=(frameMs-q.average)*.05;q.samples++;
-  if(q.samples<90)return q.tier;
-  q.slow=q.average>budget?q.slow+frameMs/1000:0;
-  if(q.slow>=window&&q.tier!=='low'){
-    q.tier=TIERS[TIERS.indexOf(q.tier)-1];q.slow=0;q.samples=0;q.average=16.7;
-  }
-  return q.tier;
-}
+// Quality tiers and adaptive quality moved to pipeline.mjs and quality.mjs.
+export { TIERS } from './pipeline.mjs';
 
 // Stylised Doppler beaming for a face-on disk: the approaching side is brighter
 // and whiter, the receding side dimmer and redder. Shared by tests and shaders.
@@ -81,4 +70,31 @@ export function heatTier(multiplier){return multiplier>=4?'blaze':multiplier>=3?
 // Haptics are optional and only supported on some Android browsers.
 export function haptic(pattern,enabled=true){
   try{if(enabled&&typeof navigator!=='undefined'&&navigator.vibrate)navigator.vibrate(pattern);}catch{/* never block flight */}
+}
+
+// ---- Victory lap ---------------------------------------------------------------------
+// A sprint that ends with cause 'complete' is a win, not a crash: the ship stays on
+// screen, keeps its engine at full boost and climbs a little away from the hole while a
+// gold flourish plays. Both renderers and the spark emitter use the same pose.
+export const won = run => !!run && !run.alive && run.cause === 'complete';
+// Seconds since a run was first seen won at visual time t (-1 while it is not won).
+export function createVictoryClock() {
+  let start = null;
+  return (isWon, t) => {
+    if (!isWon) { start = null; return -1; }
+    if (start === null || t < start) start = t;
+    return t - start;
+  };
+}
+// Offset (pixels, screen up is negative) and nose tilt for a victory age in seconds.
+export function victoryPose(age, r, reduced = false) {
+  if (!(age >= 0)) return { dy: 0, tilt: 0, glow: 0, rings: [] };
+  const climb = easeOutCubic(age / 1.6), settle = reduced ? 0 : Math.sin(age * 2.4) * .006 * Math.min(1, age);
+  return {
+    dy: -r * (.07 * climb + settle),
+    tilt: reduced ? -.12 : -.22 * Math.sin(Math.min(1, age / .5) * Math.PI / 2) + .06 * Math.sin(age * 3) * Math.min(1, age),
+    glow: Math.min(1, age / .25) * (.75 + (reduced ? 0 : .25 * Math.sin(age * 5))),
+    // Two gold rings leave the ship, the second a beat later (none with reduced effects).
+    rings: reduced ? [] : [0, .35].map(delay => (age - delay) / .9).filter(k => k >= 0 && k < 1),
+  };
 }

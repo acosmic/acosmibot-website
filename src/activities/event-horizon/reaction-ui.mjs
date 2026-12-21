@@ -50,7 +50,7 @@ export function createReactionUI({$, storage, fetchCatalog, send, now = () => pe
     $('emoji-search').value='';renderPicker();void refresh();$('emoji-search').focus({preventScroll:true});
   }
   function updateToggle(){
-    $('reactions').textContent=`Spectator emojis ${visible?'on':'off'}`;$('reactions').setAttribute('aria-pressed',String(visible));
+    $('reactions').setAttribute('aria-checked',String(visible));
     if(!visible)$('reaction-layer').replaceChildren();
   }
   $('emoji-open').addEventListener('click',()=>$('emoji-picker').hidden?openPicker():closePicker());

@@ -90,6 +90,11 @@ const NEBULA_PALETTES = [
   ['rgba(30,110,170,A)', 'rgba(140,60,190,A)', 'rgba(220,110,90,A)', 'rgba(70,60,160,A)'],
 ];
 export function drawNebula(ctx, w, h, seed, palette = 0, density = 1) {
+  for (const _ of nebulaSteps(ctx, w, h, seed, palette, density));
+}
+// The same picture, one gradient per step: a large bake spread over several frames.
+// (A canvas rasterises its recorded drawing at the end of each task.)
+export function* nebulaSteps(ctx, w, h, seed, palette = 0, density = 1) {
   const rand = seeded(seed), colors = Array.isArray(palette) ? palette : NEBULA_PALETTES[palette % NEBULA_PALETTES.length];
   ctx.save(); ctx.globalCompositeOperation = 'lighter';
   const filaments = 3;
@@ -103,7 +108,7 @@ export function drawNebula(ctx, w, h, seed, palette = 0, density = 1) {
       const r = Math.max(w, h) * (.04 + rand() * .12), a = (.025 + rand() * .05).toFixed(3);
       const g = ctx.createRadialGradient(x, y, 0, x, y, r);
       g.addColorStop(0, color.replace('A', a)); g.addColorStop(1, color.replace('A', '0'));
-      ctx.fillStyle = g; ctx.fillRect(x - r, y - r, r * 2, r * 2);
+      ctx.fillStyle = g; ctx.fillRect(x - r, y - r, r * 2, r * 2); yield;
     }
   }
   ctx.globalCompositeOperation = 'source-over';
@@ -111,14 +116,14 @@ export function drawNebula(ctx, w, h, seed, palette = 0, density = 1) {
     const x = rand() * w, y = rand() * h, r = Math.max(w, h) * (.03 + rand() * .07);
     const g = ctx.createRadialGradient(x, y, 0, x, y, r);
     g.addColorStop(0, 'rgba(3,5,12,.32)'); g.addColorStop(1, 'rgba(3,5,12,0)');
-    ctx.fillStyle = g; ctx.fillRect(x - r, y - r, r * 2, r * 2);
+    ctx.fillStyle = g; ctx.fillRect(x - r, y - r, r * 2, r * 2); yield;
   }
   ctx.globalCompositeOperation = 'lighter';
   for (let i = 0; i < 5 * density; i++) {
     const x = rand() * w, y = rand() * h, r = 3 + rand() * 7;
     const g = ctx.createRadialGradient(x, y, 0, x, y, r * 4);
     g.addColorStop(0, 'rgba(255,240,255,.35)'); g.addColorStop(1, 'rgba(160,140,255,0)');
-    ctx.fillStyle = g; ctx.fillRect(x - r * 4, y - r * 4, r * 8, r * 8);
+    ctx.fillStyle = g; ctx.fillRect(x - r * 4, y - r * 4, r * 8, r * 8); yield;
   }
   ctx.restore();
 }
