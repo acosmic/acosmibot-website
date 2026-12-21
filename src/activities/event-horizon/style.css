@@ -932,10 +932,12 @@ button:active:not(:disabled){transform:scale(.97)}
 .ship-option.glass::before{content:none}
 .ship-option strong{font-family:var(--display);font-size:19px;letter-spacing:.02em;color:#fff}
 .ship-option small{font-size:13px;line-height:1.4;color:#c3d1dc}
-.ship-foil{position:absolute;inset:0;pointer-events:none;opacity:0;background:linear-gradient(115deg,transparent 32%,#ffffff26 44%,color-mix(in srgb,var(--ship) 30%,transparent) 50%,transparent 62%);transform:translateX(-70%)}
-.ship-option:hover .ship-foil,.ship-option[aria-pressed=true] .ship-foil{opacity:1}
-@keyframes foil{0%{transform:translateX(-70%)}55%,100%{transform:translateX(70%)}}
-#game[data-hud-fx=full] .ship-option:is(:hover,[aria-pressed=true]) .ship-foil{animation:foil 3.2s ease-in-out infinite}
+/* A soft band of light that crosses the card now and then. The band is its own narrow,
+   slanted element: its two long edges fade to nothing, and it starts and ends wholly outside
+   the card (which clips it), so no edge of it is ever seen and it never rests on the card. */
+.ship-foil{position:absolute;top:-10%;bottom:-10%;left:0;width:42%;pointer-events:none;opacity:0;background:linear-gradient(90deg,transparent,#ffffff0d 30%,color-mix(in srgb,var(--ship) 16%,#ffffff14) 50%,#ffffff0d 70%,transparent);transform:translateX(-300%) skewX(-16deg)}
+@keyframes foil{0%{transform:translateX(-300%) skewX(-16deg)}38%,100%{transform:translateX(450%) skewX(-16deg)}}
+#game[data-hud-fx=full] .ship-option:is(:hover,[aria-pressed=true]) .ship-foil{opacity:1;animation:foil 5.2s cubic-bezier(.4,0,.6,1) infinite}
 .ship-option[aria-pressed=true]{border-color:var(--ship);background:linear-gradient(180deg,color-mix(in srgb,var(--ship) 18%,transparent),transparent 55%),color-mix(in srgb,var(--hud-panel) 90%,transparent);box-shadow:0 0 0 1px var(--ship),0 0 24px color-mix(in srgb,var(--ship) 30%,transparent),inset 0 0 22px color-mix(in srgb,var(--ship) 14%,transparent);transform:translateY(-3px)}
 .ship-option:hover:not([aria-pressed=true]){transform:translateY(-2px);background:linear-gradient(180deg,color-mix(in srgb,var(--ship) 10%,transparent),transparent 55%),color-mix(in srgb,var(--hud-panel) 90%,transparent)}
 /* The ship's model: a fixed square slot (no layout shift while it loads). Until a
