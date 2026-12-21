@@ -86,3 +86,8 @@
     margin-top: 48px;
   }
 }
+
+.seo-prerender .blog-main img {
+  max-width: 100%;
+  height: auto;
+}

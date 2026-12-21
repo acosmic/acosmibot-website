@@ -1,0 +1,28 @@
+export const INTRO = {
+  path: '/blog/meet-acosmibot',
+  title: 'Meet Acosmibot, your Discord server’s new helper',
+  description: 'Watch Acosmibot share your social links, send stream alerts, catch you up on chat and run games in your Discord server.',
+  label: 'Introduction',
+  date: '2026-12-21',
+  uploadDate: '2026-12-20',
+  image: '/images/blog/wave.jpg',
+  video: 'K_dpWlrpqkg',
+  duration: '1:26',
+  short: 'nOJdjekAWHo',
+};
+
+export const DASHBOARD = {
+  path: '/blog/server-dashboard',
+  title: 'A guided setup for every server feature',
+  description: 'Compare the old and new Acosmibot dashboards. See how to change message XP, review level rewards and check which games and Twitch alerts are on.',
+  label: 'Product update',
+  date: '2026-12-21',
+  uploadDate: '2026-12-21',
+  image: '/images/blog/dashboard.jpg',
+  video: 'uX1vuUrfiOw',
+  duration: '1:18',
+};
+
+export const POSTS = [INTRO, DASHBOARD];
+export type Post = typeof POSTS[number];
+export const BLOG_PATHS = ['/blog', ...POSTS.map(post => post.path)];

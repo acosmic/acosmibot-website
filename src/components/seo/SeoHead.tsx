@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import { useLocation } from 'react-router-dom';
-import { buildStructuredData, getSeoMeta } from '@/seo/publicRoutes';
+import { buildStructuredData, getSeoMeta, socialImage } from '@/seo/publicRoutes';
 import { isTestEnvironment, siteOrigin } from '@/lib/runtimeConfig';
 
 const upsertMeta = (selector: string, attributes: Record<string, string>) => {
@@ -43,7 +43,13 @@ export const SeoHead = () => {
     document.title = meta.title;
     upsertMeta('meta[name="description"]', { name: 'description', content: meta.description });
     upsertMeta('meta[name="robots"]', { name: 'robots', content: robots });
-    upsertMeta('meta[property="og:type"]', { property: 'og:type', content: 'website' });
+    upsertMeta('meta[property="og:type"]', { property: 'og:type', content: meta.kind === 'article' ? 'article' : 'website' });
+    const image = socialImage(meta, siteOrigin());
+    for (const [attribute, value] of Object.entries(image)) {
+      const property = attribute === 'url' ? 'og:image' : 'og:image:' + attribute;
+      upsertMeta(`meta[property="${property}"]`, { property, content: value });
+    }
+    upsertMeta('meta[name="twitter:image"]', { name: 'twitter:image', content: image.url });
     upsertMeta('meta[property="og:site_name"]', { property: 'og:site_name', content: 'Acosmibot' });
     upsertMeta('meta[property="og:title"]', { property: 'og:title', content: socialTitle });
     upsertMeta('meta[property="og:description"]', { property: 'og:description', content: meta.description });

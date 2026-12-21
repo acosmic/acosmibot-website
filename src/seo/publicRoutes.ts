@@ -1,3 +1,4 @@
+import { BLOG_PATHS, INTRO, POSTS } from './blog.ts';
 import { SUPPORT_DISCORD_URL, SUPPORT_EMAIL } from '../lib/company.ts';
 
 const buildEnvironment = (globalThis as typeof globalThis & {
@@ -246,7 +247,8 @@ export interface SeoMeta {
   socialTitle?: string;
   canonicalPath: string;
   indexable: boolean;
-  kind: 'home' | 'feature' | 'docs' | 'pricing' | 'legal' | 'status' | 'app';
+  image?: string;
+  kind: 'blog' | 'article' | 'home' | 'feature' | 'docs' | 'pricing' | 'legal' | 'status' | 'app';
 }
 
 const EXACT_PUBLIC_META: Record<string, Omit<SeoMeta, 'canonicalPath'>> = {
@@ -325,6 +327,16 @@ const normalizePath = (pathname: string) => {
 
 export function getSeoMeta(pathname: string): SeoMeta {
   const path = normalizePath(pathname);
+  if (path === '/blog') return {
+    title: 'Acosmibot Blog | Discord bot updates and setup guides',
+    description: 'Meet Acosmibot, watch videos about the latest updates and follow step by step guides to setting up your Discord server.',
+    indexable: true, canonicalPath: path, kind: 'blog', image: INTRO.image,
+  };
+  const post = POSTS.find(entry => entry.path === path);
+  if (post) return {
+    title: post.title.includes('Acosmibot') ? post.title : post.title + ' | Acosmibot Blog',
+    description: post.description, indexable: true, canonicalPath: path, kind: 'article', image: post.image,
+  };
   const exact = EXACT_PUBLIC_META[path];
   if (exact) return { ...exact, canonicalPath: path };
 
@@ -371,6 +383,7 @@ export function getSeoMeta(pathname: string): SeoMeta {
 
 export const INDEXABLE_PUBLIC_PATHS = [
   '/',
+  ...BLOG_PATHS,
   ...Object.keys(FEATURE_LANDINGS).map(slug => `/features/${slug}`),
   ...DOC_ROUTES.map(([slug]) => `/docs/${slug}`),
   '/pricing',
@@ -378,6 +391,15 @@ export const INDEXABLE_PUBLIC_PATHS = [
   '/privacy-policy',
   '/status',
 ];
+
+export function socialImage(meta: SeoMeta, origin = SITE_ORIGIN) {
+  return {
+    url: origin + (meta.image ?? '/images/acosmibot-og.png?v=2'),
+    alt: meta.image ? meta.title : 'Acosmibot — leveling, economy, games, and AI for Discord',
+    width: meta.image === INTRO.image ? '1920' : meta.image ? '1280' : '1200',
+    height: meta.image === INTRO.image ? '1080' : meta.image ? '720' : '630',
+  };
+}
 
 export function buildStructuredData(meta: SeoMeta) {
   const canonical = `${SITE_ORIGIN}${meta.canonicalPath}`;
@@ -421,6 +443,29 @@ export function buildStructuredData(meta: SeoMeta) {
   };
 
   const graph: Record<string, unknown>[] = [organization, website, application];
+  const blogId = SITE_ORIGIN + '/blog#blog';
+  if (meta.kind === 'blog') {
+    graph.push({
+      '@type': 'Blog', '@id': blogId, name: 'Acosmibot Blog', url: canonical,
+      blogPost: POSTS.map(post => ({ '@id': SITE_ORIGIN + post.path + '#post', headline: post.title })),
+    });
+  }
+  const post = POSTS.find(entry => entry.path === meta.canonicalPath);
+  if (post) {
+    const image = SITE_ORIGIN + post.image;
+    graph.push({
+      '@type': 'BlogPosting', '@id': canonical + '#post', headline: post.title,
+      url: canonical, mainEntityOfPage: { '@id': canonical + '#webpage' }, isPartOf: { '@id': blogId },
+      datePublished: post.date, image, description: post.description,
+      author: { '@id': organization['@id'] }, publisher: { '@id': organization['@id'] },
+      video: {
+        '@type': 'VideoObject', name: post.title, description: post.description,
+        thumbnailUrl: image, uploadDate: post.uploadDate, duration: 'PT' + post.duration.replace(':', 'M') + 'S',
+        embedUrl: 'https://www.youtube-nocookie.com/embed/' + post.video,
+        url: 'https://www.youtube.com/watch?v=' + post.video,
+      },
+    });
+  }
   if (meta.canonicalPath !== '/') {
     graph.push({
       '@type': 'WebPage',
