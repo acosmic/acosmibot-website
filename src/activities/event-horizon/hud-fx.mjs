@@ -42,9 +42,9 @@ export function heatState(pct) {
 }
 export const scoreGain = (prev, next) => next - prev >= FLARE_MIN ? next - prev : 0;
 // 'active' while the ability is working: a Phase Shift or Cloak (phase), or a raised Ice
-// Shield (ward). A Breaker Shot is instant: the button flashes as it fires (updateDash).
+// Shield (ward), or a Breaker Shot charging up to fire (charge).
 export function dashState(run, ready, pulse) {
-  return run.phase > 0 || (run.ward ?? 0) > 0 ? 'active' : pulse ? 'pulse' : ready ? 'ready' : 'charging';
+  return run.phase > 0 || (run.ward ?? 0) > 0 || (run.charge ?? 0) > 0 ? 'active' : pulse ? 'pulse' : ready ? 'ready' : 'charging';
 }
 // Indexes of the cells that should roll when the score text changes from prev to
 // next: changed digits at or above ROLL_PLACE (counted from the right, ignoring

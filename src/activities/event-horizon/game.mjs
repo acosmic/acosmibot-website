@@ -30,7 +30,7 @@ import { createJuice, addTrauma, punch, shockwave, updateJuice, rollToward, hapt
 import { createAudio } from './audio.mjs';
 import { TRACKS, TRACK_CHOICES, SHUFFLE, pickTrack, musicScene } from './music-track.mjs';
 import { createInterpolator, tickAlpha } from './interp.mjs';
-import { createQualityController, configure as configureQuality, sampleFrame, setBudget, restart as restartQuality, level as qualityLevel,
+import { createQualityController, configure as configureQuality, sampleFrame, setBudget, steadyPace, restart as restartQuality, level as qualityLevel,
   createRefreshMeter, sampleRefresh, resetRefresh, frameDivisor, frameBudget, frameDue, QUALITY_MODES, FPS_TARGETS } from './quality.mjs';
 import { createPerfSampler, recordFrame, resetPerfSampler, perfBody, sendPerfSample } from './perf-sample.mjs';
 import { pipeline, updatePipeline } from './pipeline.mjs';
@@ -517,7 +517,7 @@ function syncHUD() {
   setProp('dash','disabled',!dashReady);
   const button=abilityButton(run.course?.ship);setText('dash-label',button.label);
   setAttr('dash','aria-label',pulseReady?'Resonance Pulse ready':dashReady?button.ready:button.charging);
-  setText('charge',pulseReady?'PULSE · SHIFT':mobileDash?(dashReady?'READY':`${Math.floor(run.energy)}%`):(dashReady?'READY · SHIFT':`${Math.floor(run.energy)}% · COLLECT SHARDS`));
+  setText('charge',(run.charge??0)>0?'CHARGING':pulseReady?'PULSE · SHIFT':mobileDash?(dashReady?'READY':`${Math.floor(run.energy)}%`):(dashReady?'READY · SHIFT':`${Math.floor(run.energy)}% · COLLECT SHARDS`));
   $('boost').classList.toggle('active',boosting());
   $('boost').classList.toggle('heat-warning',heatPct>=65);
   if(heatPct<50)heatWarning=0;
@@ -1125,11 +1125,14 @@ function frame(now) {
   // Display refresh is measured from every callback; the FPS target may skip some.
   if(lastRaf)sampleRefresh(refreshMeter,now-lastRaf);
   lastRaf=now;
-  const divisor=frameDivisor(refreshMeter.hz,fpsTarget);
+  // The quality controller may fall back from the target pace to the steady 60 fps pace
+  // (quality.mjs: sharpness comes before a frame rate above 60).
+  const targetDivisor=frameDivisor(refreshMeter.hz,fpsTarget),steadyDivisor=frameDivisor(refreshMeter.hz,'60');
+  const divisor=quality&&steadyPace(quality)?steadyDivisor:targetDivisor;
   // The budget follows the measured refresh as well as the divisor: on a 120 or 144 Hz display
   // with the 120 or Max target the divisor stays 1 while the budget drops from 16.7 ms to 8.3 or
   // 6.9 ms. setBudget ignores a call that changes nothing, so this runs every callback.
-  frameDivisorNow=divisor;if(quality)setBudget(quality,frameBudget(refreshMeter.hz,divisor),now);
+  frameDivisorNow=divisor;if(quality&&setBudget(quality,frameBudget(refreshMeter.hz,targetDivisor),now,frameBudget(refreshMeter.hz,steadyDivisor)))applyQuality();
   if(!frameDue(now,lastRender,refreshMeter.hz,divisor))return;
   const interval=lastRender?now-lastRender:0;lastRender=now;
   if(quality&&interval&&sampleFrame(quality,interval,now))applyQuality();
@@ -1247,12 +1250,12 @@ function applyQuality(){
 function configureGraphics(){
   if(!quality)return;
   configureQuality(quality,{mode:qualityMode,maxTier:forcedLowTier?'low':reduced?'medium':'ultra'},performance.now());
-  setBudget(quality,frameBudget(refreshMeter.hz,frameDivisor(refreshMeter.hz,fpsTarget)),performance.now());
+  setBudget(quality,frameBudget(refreshMeter.hz,frameDivisor(refreshMeter.hz,fpsTarget)),performance.now(),frameBudget(refreshMeter.hz,frameDivisor(refreshMeter.hz,'60')));
   applyQuality();
 }
 function syncGraphicsStatus(){
   const tier=pipeline.tier[0].toUpperCase()+pipeline.tier.slice(1);
-  setText('quality-status',`${qualityMode==='auto'?'Auto · ':''}${tier} · ${Math.round(pipeline.scale*100)}% resolution${pipeline.hdr?' · HDR':''}`);
+  setText('quality-status',`${qualityMode==='auto'?'Auto · ':''}${tier} · ${Math.round(pipeline.scale*100)}% resolution${pipeline.hdr?' · HDR':''}${quality&&steadyPace(quality)?' · steady 60 fps':''}`);
 }
 let lastPerfBody=null;
 function sendFlightPerf(){

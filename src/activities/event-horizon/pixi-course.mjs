@@ -31,7 +31,7 @@ import {
 import { createGravityWellMesh, createPortalMesh, createHotLaneMesh, createFlareConeMesh, createJetMesh } from './pixi-entities.mjs';
 import { bakeLitTexture, createLitMesh, createUnitQuad } from './pixi-lighting.mjs';
 import { lightRig, materialFor, keyDirection, diskFalloff } from './lit-art.mjs';
-import { createAbilityMemo, trackAbilities, shotView, shatterAge, wardView, SHOT_BAND } from './ability-fx.mjs';
+import { createAbilityMemo, trackAbilities, chargeView, shotView, shatterAge, wardView, laneOffset, SHOT_BAND, SHOT_LANE, SHOT_LANES } from './ability-fx.mjs';
 
 const TAU = Math.PI * 2;
 const clamp = (n, a, b) => Math.max(a, Math.min(b, n));
@@ -41,7 +41,7 @@ const rgbHex = ([r, g, b]) => (Math.round(r * 255) << 16) | (Math.round(g * 255)
 // Ring tint per state: boons cyan-green, curses magenta, spent gates slate.
 const SPENT = 0x5d6a7c, HOT = 0xff8a3d, DANGER = 0xff5a3c, SAFE = 0x8bd9ff, GOLD = 0xffd77a;
 // Ability colours: the Kestrel's shot (its card colour, warm) and the Glacier's ice.
-const SHOT = 0xffb35c, SHOT_CORE = 0xfff1d6, ICE = 0xbfe3ff, ICE_CORE = 0xeef9ff;
+const SHOT = 0xffb35c, SHOT_CORE = 0xfff1d6, SHOT_HOT = 0xff8a1f, ICE = 0xbfe3ff, ICE_CORE = 0xeef9ff;
 const TIMER_COLOR = { magnet: 0x5fffd0, slow: 0x7fc4ff, double: GOLD };
 
 // Dashed arc in a Graphics path (screen angles). One stroke call per batch by the caller.
@@ -58,6 +58,13 @@ function dashedArc(gfx, cx, cy, radius, a0, a1, dash, gap, offset = 0) {
     if (e <= s) continue;
     gfx.moveTo(cx + Math.cos(s) * radius, cy + Math.sin(s) * radius).arc(cx, cy, radius, s, e);
   }
+}
+// An open arc as a polyline (screen angles): unlike moveTo + arc, both ends take the
+// stroke's cap, so a wide round-capped stroke starts as cleanly as it ends.
+function polyArc(gfx, cx, cy, radius, a0, a1) {
+  const n = Math.max(2, Math.ceil(Math.abs(a1 - a0) / .035));
+  gfx.moveTo(cx + Math.cos(a0) * radius, cy + Math.sin(a0) * radius);
+  for (let i = 1; i <= n; i++) { const a = a0 + (a1 - a0) * i / n; gfx.lineTo(cx + Math.cos(a) * radius, cy + Math.sin(a) * radius); }
 }
 // Closed annular sector (screen angles), for fills.
 function sector(gfx, cx, cy, r0, r1, a0, a1) {
@@ -115,6 +122,7 @@ export function createCourseLayer({ scene, world, ui, overlay, objects, holeGlow
   const fieldGfx = new Graphics();        // telegraph fills and lines under the objects
   const overGfx = new Graphics();         // crisp outlines and countdowns above them
   const shipGfx = new Graphics();         // timers and pull arrows around the ship
+  const beamGfx = new Graphics(); beamGfx.blendMode = 'add'; // laser light (Breaker Shot): adds to the scene
   fieldBack.addChild(fieldGfx);
 
   // ---- Baked art (renderer-owned textures; freed by its clearScene) ----------------
@@ -238,7 +246,7 @@ export function createCourseLayer({ scene, world, ui, overlay, objects, holeGlow
   });
   const flareFx = createFlareConeMesh(g), jetFx = createJetMesh(g);
   fieldBack.addChild(flareFx.mesh, jetFx.mesh);
-  fieldBack.addChild(overGfx); // outlines above the field meshes, still under the objects
+  fieldBack.addChild(overGfx, beamGfx); // outlines above the field meshes, still under the objects
 
   // Ship effects.
   const ice = new Sprite(iceTexture);
@@ -249,7 +257,8 @@ export function createCourseLayer({ scene, world, ui, overlay, objects, holeGlow
   for (const s of [...magnetRings, clock, aura, ...orbiters]) s.blendMode = 'add';
   for (const s of magnetRings) s.tint = TIMER_COLOR.magnet;
   clock.tint = TIMER_COLOR.slow; aura.tint = GOLD; for (const s of orbiters) s.tint = 0xfff2c0;
-  shipBack.addChild(aura, ...magnetRings, clock, shipGfx);
+  const chargeGlow = new Sprite(tex.glow); chargeGlow.anchor.set(.5); chargeGlow.blendMode = 'add'; chargeGlow.tint = SHOT; chargeGlow.visible = false; // Breaker Shot charging
+  shipBack.addChild(aura, ...magnetRings, clock, chargeGlow, shipGfx);
   shipFront.addChild(ice, shield, ...orbiters);
   const tint = new Sprite(vignette); tint.width = width; tint.height = height; tint.tint = 0x5aa8ff; tint.visible = false;
   overlay.addChildAt(tint, 0);
@@ -421,7 +430,7 @@ export function createCourseLayer({ scene, world, ui, overlay, objects, holeGlow
     live.t = t; live.sparkBudget = settings.particles - sparkPool.reduce((n, p) => n + (p.life > 0 ? 1 : 0), 0);
     const flying = mode !== 'intro';
     const pulse = settings.pulse ? t : 0;
-    fieldGfx.clear(); overGfx.clear(); shipGfx.clear();
+    fieldGfx.clear(); overGfx.clear(); shipGfx.clear(); beamGfx.clear();
 
     // Text that lives in the (possibly mirrored) world stays upright.
     title.scale.x = mirror ? -1 : 1;
@@ -977,32 +986,64 @@ export function createCourseLayer({ scene, world, ui, overlay, objects, holeGlow
   }
 
   // ---- Ship abilities ------------------------------------------------------------------------
-  // Breaker Shot: a beam along the pilot's orbit, exactly as wide as the lane band it clears,
-  // growing to its reach and fading; each hazard it shattered bursts where it was. Ice
+  // Breaker Shot: while it charges, three aiming lines run out along the lanes it will
+  // clear and light gathers at the ship; then three laser beams fill those lanes (together
+  // exactly as wide as the band it clears), race to their reach and fade; each hazard it
+  // shattered bursts where it was. Ice
   // Shield: panes snap in around the ship, hold with a draining time arc, and burst into
   // ice when they absorb a hit (or melt away when the time runs out).
   const scratch = { x: 0, y: 0 }, toScreen = (radius, angle) => polarPoint(g, radius, angle, scratch);
   function drawAbilities(run, m, t, x, y, size, settings) {
     const a = trackAbilities(m.ability, run, t, toScreen, R), reduced = !settings.pulse;
-    const shot = shotView(a, t, reduced);
+    const charge = chargeView(run), shot = shotView(a, t, reduced), lane = SHOT_LANE * R;
+    // One arc per lane in `gfx` (stroked by the caller).
+    const laneArcs = (gfx, radius, a0, a1) => { for (let i = 0; i < SHOT_LANES; i++) polyArc(gfx, g.cx, g.cy, (radius + laneOffset(i)) * R, a0, a1); };
+    chargeGlow.visible = !!charge;
+    if (charge) {
+      // Aiming lines: they run out to the full reach in the first half of the charge and
+      // brighten until it fires; they follow the pilot, who is still free to aim.
+      const k = charge.k, a0 = screenAngle(.03), a1 = screenAngle(.03 + (charge.reach - .03) * Math.min(1, .15 + k * 1.7));
+      laneArcs(beamGfx, charge.radius, a0, a1);
+      beamGfx.stroke({ width: Math.max(5, lane * .7), color: SHOT_HOT, alpha: .08 + .2 * k, cap: 'round' });
+      laneArcs(overGfx, charge.radius, a0, a1);
+      overGfx.stroke({ width: 1.2 + 1.6 * k, color: SHOT_CORE, alpha: .3 + .6 * k, cap: 'round' });
+      // Light gathers at the ship: a glow that swells and quivers, rings closing in, sparks drawn inward.
+      const beat = settings.pulse ? .5 + .5 * Math.sin(t * 46) : 1;
+      chargeGlow.position.set(x, y); chargeGlow.width = chargeGlow.height = size * (1.6 + 2.2 * k) * (.92 + .08 * beat); chargeGlow.alpha = .35 + .6 * k;
+      for (const lag of [0, .5]) { const kk = (k + lag) % 1; shipGfx.circle(x, y, size * (1.3 - .9 * kk)).stroke({ width: 1.5 + kk, color: SHOT, alpha: (.2 + .7 * k) * kk }); }
+      if (!reduced && t - (m.chargeSpark ?? -1) > .025) {
+        m.chargeSpark = t;
+        const d = Math.random() * TAU, far = size * (1.1 + Math.random() * .7);
+        spark('streak', x + Math.cos(d) * far, y + Math.sin(d) * far, { vx: -Math.cos(d) * far * 5, vy: -Math.sin(d) * far * 5, life: .18, size: 5, color: SHOT_CORE });
+      }
+    }
     if (shot) {
-      const r0 = (shot.radius - SHOT_BAND) * R, r1 = (shot.radius + SHOT_BAND) * R, mid = shot.radius * R;
-      const a0 = screenAngle(-.06), a1 = screenAngle(-.06 + (shot.reach + .06) * shot.front);
-      sector(overGfx, g.cx, g.cy, r0, r1, a0, a1);
-      overGfx.fill({ color: SHOT, alpha: .2 * shot.alpha });
-      if (settings.fieldLines) openArc(overGfx, g.cx, g.cy, mid, a0, a1).stroke({ width: Math.max(6, R * .03), color: SHOT, alpha: .3 * shot.alpha });
-      openArc(overGfx, g.cx, g.cy, mid, a0, a1).stroke({ width: 2.5, color: SHOT_CORE, alpha: .95 * shot.alpha });
-      for (const rr of [r0, r1]) openArc(overGfx, g.cx, g.cy, rr, a0, a1);
-      overGfx.stroke({ width: 1, color: SHOT, alpha: .6 * shot.alpha });
+      const a0 = screenAngle(.02), a1 = screenAngle(.02 + (shot.reach - .02) * shot.front);
+      // One laser per lane: a wide halo of light (the halos meet, so together they fill
+      // the band the shot clears), a hot solid body and a white core that flickers; all
+      // of it thins as the beams burn out.
+      laneArcs(beamGfx, shot.radius, a0, a1);
+      beamGfx.stroke({ width: lane * 1.9, color: SHOT_HOT, alpha: (settings.fieldLines ? .3 : .2) * shot.alpha, cap: 'round' });
+      laneArcs(beamGfx, shot.radius, a0, a1);
+      beamGfx.stroke({ width: lane * 1.05 * shot.width, color: SHOT_HOT, alpha: .45 * shot.alpha, cap: 'round' });
+      laneArcs(overGfx, shot.radius, a0, a1);
+      overGfx.stroke({ width: Math.max(5, lane * .55) * shot.width, color: SHOT_HOT, alpha: Math.min(1, 1.5 * shot.alpha), cap: 'round' });
+      const flicker = settings.pulse ? .82 + .18 * Math.sin(t * 95) : 1;
+      laneArcs(overGfx, shot.radius, a0, a1);
+      overGfx.stroke({ width: Math.max(2.5, lane * .24) * shot.width * flicker, color: SHOT_CORE, alpha: Math.min(1, 2 * shot.alpha), cap: 'round' });
       if (m.shotSeen !== a.shot.t0) {
-        // Once per shot: a muzzle ring and a spray of sparks down the beam.
+        // Once per shot: a muzzle flash and ring, a flare at the end of each beam and
+        // sparks thrown off along them.
         m.shotSeen = a.shot.t0;
-        spark('ring', x, y, { life: .3, size: size * .5, grow: size * 1.2, color: SHOT });
-        const tip = polarPoint(g, shot.radius, shot.reach, scratch);
-        spark('glow', tip.x, tip.y, { life: .35, size: size * .5, grow: 1.2, color: SHOT_CORE });
-        if (!reduced) for (let i = 0; i < 6; i++) {
-          const p = polarPoint(g, shot.radius + (Math.random() - .5) * SHOT_BAND, shot.reach * (i + Math.random()) / 6, scratch);
-          spark('streak', p.x, p.y, { vx: (Math.random() - .5) * R * .3, vy: (Math.random() - .5) * R * .3, life: .3, size: 4, color: SHOT_CORE });
+        spark('glow', x, y, { life: .28, size: size * 2.2, grow: 1.5, color: SHOT_CORE });
+        spark('ring', x, y, { life: .4, size: size * .6, grow: size * 2.6, color: SHOT });
+        for (let i = 0; i < SHOT_LANES; i++) {
+          const tip = polarPoint(g, shot.radius + laneOffset(i), shot.reach, scratch);
+          spark('glow', tip.x, tip.y, { life: .4, size: size * .55, grow: 1.3, color: SHOT_CORE });
+        }
+        if (!reduced) for (let i = 0; i < 15; i++) {
+          const p = polarPoint(g, shot.radius + laneOffset(i % SHOT_LANES) + (Math.random() - .5) * SHOT_LANE * .5, shot.reach * (i + Math.random()) / 15, scratch);
+          spark('streak', p.x, p.y, { vx: (Math.random() - .5) * R * .35, vy: (Math.random() - .5) * R * .35, life: .32, size: 4, color: SHOT_CORE });
         }
       }
     }

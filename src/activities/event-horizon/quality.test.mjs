@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createQualityController, sampleFrame, level, configure, setBudget, ladderFor, LADDER, STALL_MS,
+import { createQualityController, sampleFrame, level, configure, setBudget, steadyPace, ladderFor, LADDER, FAST_FLOOR, STALL_MS,
   createRefreshMeter, sampleRefresh, resetRefresh, snapRefresh, frameDivisor, frameBudget, frameDue, gpuClass, isSoftwareRenderer } from './quality.mjs';
 import { pipeline, updatePipeline, onPipelineChange, tierFeatures, TIERS } from './pipeline.mjs';
 
@@ -226,6 +226,68 @@ test('the frame loop re-budgets when only the refresh rate changes (divisor unch
   setBudget(q, frameBudget(144, 1), 0);
   assert.ok(Math.abs(q.budgetMs - 1000 / 144) < 1e-9);
   const source = await readFile(new URL('./game.mjs', import.meta.url), 'utf8');
-  assert.match(source, /frameDivisorNow=divisor;if\(quality\)setBudget\(quality,frameBudget\(refreshMeter\.hz,divisor\),now\);/);
+  assert.match(source, /frameDivisorNow=divisor;if\(quality&&setBudget\(quality,frameBudget\(refreshMeter\.hz,targetDivisor\),now,frameBudget\(refreshMeter\.hz,steadyDivisor\)\)\)applyQuality\(\);/);
   assert.doesNotMatch(source, /if\(divisor!==frameDivisorNow\)/);
+});
+
+// ---- Sharpness before a frame rate above 60 ----
+
+// A 120 Hz display: frames land on its vsync at the fast pace, on every other one at the steady pace.
+const HZ120 = 1000 / 120;
+const paced = () => createQualityController({ budgetMs: HZ120, steadyMs: 2 * HZ120 });
+const gpu120 = cost => (now, rung) => {
+  const step = rung.steady ? 2 * HZ120 : HZ120, work = cost * TIER_COST[rung.tier] * rung.scale * rung.scale;
+  return Math.ceil(work / step - 1e-9) * step;
+};
+
+test('a target faster than 60 adds a second pace: sharp rungs at the fast pace, then every rung at the steady one', () => {
+  const ladder = ladderFor('auto', 'ultra', true), fast = ladder.filter(r => !r.steady), steady = ladder.filter(r => r.steady);
+  assert.deepEqual(fast, [{ tier: 'ultra', scale: 1 }, { tier: 'high', scale: 1 }, { tier: 'high', scale: .85 }]);
+  assert.ok(fast.every(r => r.scale >= FAST_FLOOR));
+  assert.deepEqual(steady.map(({ tier, scale }) => ({ tier, scale })), LADDER);
+  assert.ok(ladder.findIndex(r => r.steady) === fast.length, 'the fast pace is tried first');
+  assert.deepEqual(ladderFor('medium', 'ultra', true).map(r => `${r.scale}${r.steady ? 's' : ''}`), ['1', '0.85', '1s', '0.85s', '0.72s', '0.6s', '0.5s']);
+  assert.deepEqual(ladderFor('auto', 'ultra', false), ladderFor('auto', 'ultra'), 'one pace: the ladder is as before');
+  const q = paced();
+  assert.deepEqual(level(q), { tier: 'high', scale: 1 }); assert.equal(steadyPace(q), false);
+  assert.equal(steadyPace(createQualityController()), false);
+});
+
+test('a page that cannot hold 120 falls back to a steady 60 at full resolution instead of blurring', () => {
+  // 13 ms a frame on high: too slow for 8.3 ms even at 85%, comfortable at 16.7 ms.
+  const q = paced();
+  let sharp = 0, total = 0;
+  run(q, 120, (now, rung) => { const ms = gpu120(13)(now, rung); if (now > 10000) { total += ms; if (rung.scale === 1) sharp += ms; } return ms; });
+  assert.equal(steadyPace(q), true); assert.equal(level(q).scale, 1); assert.ok(['high', 'ultra'].includes(level(q).tier), level(q).tier);
+  assert.ok(sharp / total > .9, `at full resolution ${(sharp / total).toFixed(2)} of the time`);
+  // A GPU that can do 120 stays at the fast pace and climbs to ultra.
+  const strong = paced(); run(strong, 40, gpu120(4));
+  assert.deepEqual(level(strong), { tier: 'ultra', scale: 1 }); assert.equal(steadyPace(strong), false);
+  // One that cannot hold 60 on high still spends the steady rungs to get there.
+  const weak = paced(); run(weak, 60, gpu120(30));
+  assert.equal(steadyPace(weak), true); assert.ok(30 * TIER_COST[level(weak).tier] * level(weak).scale ** 2 <= 2 * HZ120 + 1e-9, JSON.stringify(level(weak)));
+});
+
+test('a page held back by something other than the GPU gets its sharpness back and keeps it', () => {
+  // Every frame takes 25 ms whatever the resolution (a throttled host, a busy processor).
+  const q = createQualityController();
+  let sharp = 0, total = 0;
+  const { changes } = run(q, 300, (now, rung) => { total += 25; if (rung.tier === 'high' && rung.scale === 1) sharp += 25; return 25; });
+  assert.deepEqual(level(q), { tier: 'high', scale: 1 });
+  assert.ok(sharp / total > .85, `sharp ${(sharp / total).toFixed(2)} of the time`);
+  assert.ok(changes.length <= 16, `${changes.length} changes in five minutes: each retry waits longer`);
+  // The same on a 120 Hz display: it ends at the steady pace, at full resolution.
+  const p = paced(); run(p, 300, 25);
+  assert.equal(level(p).scale, 1); assert.equal(steadyPace(p), true);
+});
+
+test('a second pace appearing keeps the rung; the level only reports a change when it changed', () => {
+  const q = createQualityController();
+  assert.equal(setBudget(q, 1000 / 60, 0, 1000 / 60), false);
+  assert.equal(setBudget(q, HZ120, 0, 2 * HZ120), false, 'high at full resolution exists at the fast pace too');
+  assert.equal(q.ladder.some(r => r.steady), true); assert.deepEqual(level(q), { tier: 'high', scale: 1 });
+  run(q, 60, gpu120(13)); assert.equal(steadyPace(q), true);
+  // Back on a 60 Hz display the steady rung becomes the plain one: the pace flag goes, the picture stays.
+  const before = level(q); assert.equal(setBudget(q, 1000 / 60, 0, 1000 / 60), true);
+  assert.equal(steadyPace(q), false); assert.equal(level(q).tier, before.tier); assert.equal(level(q).scale, before.scale);
 });

@@ -13,7 +13,7 @@ import { ENGINE, courseLook, laneMarks, screenAngle, polarPoint, polarDistance, 
   hotLaneRegion, flareEta, cometEta, wellPull, bentByWell, drawRadius, magnetReach, mirrorAlign, runKey } from './course-geometry.mjs';
 import { LANE_COPY } from './course-copy.mjs';
 import { TONES, gateTone, drawGate, drawPowerUp, drawMine, drawMineHalo, drawGravityWell, drawPortal, drawCometHead } from './entity-art.mjs';
-import { createAbilityMemo, trackAbilities, shotView, shatterAge, wardView, SHOT_BAND } from './ability-fx.mjs';
+import { createAbilityMemo, trackAbilities, chargeView, shotView, shatterAge, wardView, laneOffset, SHOT_BAND, SHOT_LANE, SHOT_LANES } from './ability-fx.mjs';
 
 const TAU = Math.PI * 2;
 const clamp = (n, a, b) => Math.max(a, Math.min(b, n));
@@ -285,13 +285,30 @@ function drawAbilities(ctx, g, run, m, t, reduced, ship, size) {
   const { cx, cy, r } = g;
   pointCamera = g;
   const a = trackAbilities(m.ability, run, t, toScreen, r), shot = shotView(a, t, reduced);
+  // One path with an arc in each of the shot's lanes (screen angles).
+  const lanes = (radius, a0, a1) => {
+    ctx.beginPath();
+    for (let i = 0; i < SHOT_LANES; i++) { const rr = (radius + laneOffset(i)) * r; ctx.moveTo(cx + Math.cos(a0) * rr, cy + Math.sin(a0) * rr); ctx.arc(cx, cy, rr, a0, a1); }
+  };
+  const charge = chargeView(run);
+  if (charge) {
+    // Charging: aiming lines along the three lanes and a core of light swelling at the ship.
+    const k = charge.k, a0 = screenAngle(0), a1 = screenAngle(charge.reach * Math.min(1, .15 + k * 1.7));
+    lanes(charge.radius, a0, a1);
+    ctx.strokeStyle = `rgba(255,179,92,${.2 + .55 * k})`; ctx.lineWidth = 1.5 + 1.5 * k; ctx.stroke();
+    ctx.strokeStyle = `rgba(255,179,92,${.3 + .6 * k})`; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(ship.x, ship.y, size * (1.25 - .85 * k), 0, TAU); ctx.stroke();
+    ctx.fillStyle = `rgba(255,241,214,${.35 + .5 * k})`;
+    ctx.beginPath(); ctx.arc(ship.x, ship.y, size * (.12 + .2 * k), 0, TAU); ctx.fill();
+  }
   if (shot) {
-    const a0 = screenAngle(-.06), a1 = screenAngle(-.06 + (shot.reach + .06) * shot.front);
+    const a0 = screenAngle(-.06), a1 = screenAngle(-.06 + (shot.reach + .06) * shot.front), lane = SHOT_LANE * r;
     annular(ctx, cx, cy, (shot.radius - SHOT_BAND) * r, (shot.radius + SHOT_BAND) * r, a0, a1);
-    ctx.fillStyle = `rgba(255,179,92,${.22 * shot.alpha})`; ctx.fill();
-    ctx.strokeStyle = `rgba(255,179,92,${.6 * shot.alpha})`; ctx.lineWidth = 1; ctx.stroke();
-    ctx.strokeStyle = `rgba(255,241,214,${.95 * shot.alpha})`; ctx.lineWidth = 2.5;
-    ctx.beginPath(); ctx.arc(cx, cy, shot.radius * r, a0, a1); ctx.stroke();
+    ctx.fillStyle = `rgba(255,179,92,${.16 * shot.alpha})`; ctx.fill();
+    lanes(shot.radius, a0, a1);
+    ctx.strokeStyle = `rgba(255,179,92,${.3 * shot.alpha})`; ctx.lineWidth = Math.max(6, lane * .95) * shot.width; ctx.stroke();
+    ctx.strokeStyle = `rgba(255,179,92,${.85 * shot.alpha})`; ctx.lineWidth = Math.max(3, lane * .4) * shot.width; ctx.stroke();
+    ctx.strokeStyle = `rgba(255,241,214,${Math.min(1, 1.6 * shot.alpha)})`; ctx.lineWidth = Math.max(1.5, lane * .14) * shot.width; ctx.stroke();
   }
   for (const s of a.shatters) {
     const k = shatterAge(s, t);

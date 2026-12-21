@@ -7,11 +7,11 @@ import { GATE_COPY, POWERUP_COPY, BOUNTY_COPY, gateKind, curseBonus, percent, po
 // Every v13 event this module answers (the v12 events stay in game.mjs).
 export const COURSE_EVENTS = Object.freeze(['course', 'gate-offer', 'gate-pass', 'gate-miss', 'powerup', 'powerup-end',
   'shield-break', 'crystal', 'portal', 'mine-near', 'flare-warn', 'jet-warn', 'comet', 'bounty', 'boss-defeated', 'finish',
-  'shot', 'shatter', 'ward', 'ward-break', 'burst', 'ward-end']);
+  'shot-charge', 'shot', 'shatter', 'ward', 'ward-break', 'burst', 'ward-end']);
 
 // Haptic patterns (ms). Short for pickups, longer and patterned for rewards.
 const HAPTIC = { pickup: 18, boon: [20, 30, 20], curse: [50], shield: [40, 30, 40], portal: [15, 20, 15], bounty: [30, 30, 60], boss: [40, 30, 40, 30, 120], finish: [40, 40, 40, 40, 200],
-  shot: 22, ward: [15, 20, 15], burst: [30, 20, 60] };
+  charge: 12, shot: [10, 20, 45], ward: [15, 20, 15], burst: [30, 20, 60] };
 // Particle and flash colours (presentation only).
 export const COLORS = { boon: '#8ff7ff', curse: '#ff7a8a', powerup: '#ffe08a', shield: '#9fd8ff', crystal: '#d9b8ff', portal: '#b48cff', bounty: '#ffd76a', finish: '#ffe7a3' };
 
@@ -21,6 +21,7 @@ export function jetHalf(e, run) {
   return (run?.rules?.whitehole ? !laneInner : laneInner) ? 'inner' : 'outer';
 }
 
+const MAX_SHATTER_SOUNDS = 6;
 // Which shatter of this tick an event is (0 for the first): each cracks a little later and higher.
 function shatterIndex(e, run) {
   let n = 0;
@@ -71,11 +72,14 @@ export function eventFeedback(e, run) {
     // Ship abilities. The beam, the shattered hazards and the shield are drawn by the
     // renderers from the run state (ability-fx.mjs), so spectators see them too; these
     // add the words, sounds and feel for the pilot.
+    // The press: a rising whine while it charges (the shot follows e.seconds later).
+    case 'shot-charge': return { sound: ['shotCharge', { seconds: e.seconds }], haptic: HAPTIC.charge };
     case 'shot': return {
       toast: { text: `${shipAbility(run).toUpperCase()}${e.hits > 0 ? ` · ${e.hits} SHATTERED` : ''}`, seconds: .9 }, sound: ['shot'], haptic: HAPTIC.shot,
-      juice: { flash: .14, color: [1, .74, .42], chroma: .45, trauma: .12, speedLines: .35 },
+      juice: { flash: .22, color: [1, .74, .42], chroma: .6, trauma: .22, speedLines: .5 },
     };
-    case 'shatter': return { sound: ['shatter', { index: shatterIndex(e, run) }], juice: { trauma: .06 } };
+    // A long shot can shatter many at once: the first few crack one after another, the rest only shake.
+    case 'shatter': { const index = shatterIndex(e, run); return index < MAX_SHATTER_SOUNDS ? { sound: ['shatter', { index }], juice: { trauma: .06 } } : { juice: { trauma: .03 } }; }
     case 'ward': return {
       toast: { text: `${shipAbility(run).toUpperCase()} UP · BLOCKS ONE HIT`, seconds: 1.2 }, sound: ['wardUp'], haptic: HAPTIC.ward,
       juice: { flash: .14, color: [.75, .92, 1], chroma: .3 },

@@ -6,6 +6,7 @@ import {resonanceReady} from './sim.mjs';
 import { debrisOpacity, tideStrength } from './tide-fx.mjs';
 import {createHeatMesh} from './pixi-heat.mjs';
 import {riderArt,RIDERS} from './rocket-art.mjs';
+import {shipPixels,resampleShip} from './ship-texture.mjs';
 import {createCapeMesh} from './pixi-cape.mjs';
 import {capeWind,createCapeMotion} from './cape-fx.mjs';
 import { Application, CanvasSource, Container, Graphics, ImageSource, Rectangle, Sprite, Texture } from 'pixi.js';
@@ -473,7 +474,7 @@ export async function createFlightRenderer(canvas,{onLost=()=>{},onRestored=()=>
     flame.update(reduced?0:t,.55+.45*boostLevel,run.phase>0?[.7,.55,1]:palette.flame);
     engineGlow.visible=flame.mesh.visible;engineGlow.width=engineGlow.height=size*(.45+.55*boostLevel)*flicker;engineGlow.alpha=.1+.28*boostLevel;
     rocketFallback.visible=!(rocket.complete&&rocket.naturalWidth);
-    if(rocket.complete&&rocket.naturalWidth){let texture=sourceImages.get(rocket);if(!texture){texture=new Texture({source:new ImageSource({resource:rocket})});textures.push(texture);sourceImages.set(rocket,texture);}rocketTexture=texture;rocketSprite.texture=texture;rocketSprite.width=rocketSprite.height=size;}
+    if(rocket.complete&&rocket.naturalWidth){rocketTexture=shipTexture(rocket,size);rocketSprite.texture=rocketTexture;rocketSprite.width=rocketSprite.height=size;}
     // The cape moves in the wind (cape-fx.mjs) from medium up; low tier, software renderers
     // and reduced effects keep the still sprite (no per-frame work at all).
     const flutter=!!rocketTexture&&!rocketFallback.visible&&!!rider.cape&&scene.tier!=='low'&&!caps.software&&!reduced;
@@ -527,6 +528,21 @@ export async function createFlightRenderer(canvas,{onLost=()=>{},onRestored=()=>
     rider=art;const [nx,ny]=rider.nozzle;
     engineGlow.position.set(nx*size,ny*size);flame.mesh.position.set(nx*size,ny*size);
     heat.setNose(rider.nose);cape.setCape((rider.cape?rider:RIDERS.rocket).cape);
+  }
+  // The ship's art resampled to the size it has on screen (ship-texture.mjs). A copy per
+  // size is kept until the scene is cleared: sizes are coarse (SHIP_STEP), so there are
+  // only a few, and sprites that still show an older one (afterimages) stay valid.
+  function shipTexture(image,size){
+    const px=shipPixels(size,pipe.resolution,image.naturalWidth);let copies=sourceImages.get(image);
+    if(!copies)sourceImages.set(image,copies=new Map());
+    let texture=copies.get(px);
+    if(!texture){
+      const copy=resampleShip(image,image.naturalWidth,image.naturalHeight,px,(w,h)=>{const c=document.createElement('canvas');c.width=w;c.height=h;return c;});
+      texture=copy?makeTexture(copy):new Texture({source:new ImageSource({resource:image})});
+      if(!copy)textures.push(texture);
+      copies.set(px,texture);
+    }
+    return texture;
   }
   function retire(texture){const index=textures.indexOf(texture);if(index>=0)textures.splice(index,1);texture.destroy(true);}
   const contextLost=e=>{e.preventDefault();lost=true;onLost();};

@@ -75,7 +75,7 @@ for (var i = 0; i < ${seeds}; i++) {
       else if (ev.type === 'powerup') reached['powerup=' + ev.kind] = 1;
       else if (ev.type === 'gate-pass') reached['gate=' + ev.effect] = 1;
       else if (ev.type === 'portal' || ev.type === 'boss-defeated' || ev.type === 'shield-break' || ev.type === 'bounty' || ev.type === 'finish'
-        || ev.type === 'shot' || ev.type === 'shatter' || ev.type === 'ward' || ev.type === 'ward-end' || ev.type === 'ward-break' || ev.type === 'burst') reached[ev.type] = 1;
+        || ev.type === 'shot-charge' || ev.type === 'shot' || ev.type === 'shatter' || ev.type === 'ward' || ev.type === 'ward-end' || ev.type === 'ward-break' || ev.type === 'burst') reached[ev.type] = 1;
     }
     if (s.tick % 600 === 0) hashes.push(fnv(JSON.stringify(s)));
   }
@@ -117,7 +117,7 @@ test(`V8 and JavaScriptCore agree on ${SEEDS} real flights through every phase, 
   const flights = a.split('\n').slice(0, -1).map(line => line.split(':'));
   assert.ok(flights.filter(f => +f[3] >= 9000).length > SEEDS * .8, 'too few long flights: ' + flights.map(f => f[3]).join(','));
   const reached = new Set(flights.flatMap(f => f[8].split(' ')));
-  const want = ['portal', 'boss-defeated', 'bounty', 'finish', 'shot', 'shatter', 'ward', 'ward-end'].concat(PHASE_KINDS.map(k => 'phase=' + k), POWERUPS.map(k => 'powerup=' + k),
+  const want = ['portal', 'boss-defeated', 'bounty', 'finish', 'shot-charge', 'shot', 'shatter', 'ward', 'ward-end'].concat(PHASE_KINDS.map(k => 'phase=' + k), POWERUPS.map(k => 'powerup=' + k),
     GATE_BOONS.concat(GATE_CURSES).map(k => 'gate=' + k));
   assert.deepEqual(want.filter(k => !reached.has(k)), [], 'reached: ' + [...reached].sort().join(' '));
 });

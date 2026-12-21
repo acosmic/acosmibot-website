@@ -8,6 +8,18 @@
 // frames are slow, steps up slowly when they are consistently fast, and every
 // failed step up makes the next attempt at that rung wait twice as long, so it
 // cannot oscillate.
+//
+// Sharpness comes before a frame rate above 60. When the target is faster than
+// the steady 60 fps pace (a 120 Hz display with the 120 target, say), the fast
+// pace may only cost the top rungs (down to FAST_FLOOR of the resolution). A
+// page that still misses it falls back to the steady pace at full quality, and
+// only that pace may spend the rest of the ladder. Steady rungs carry
+// `steady: true`; the frame loop reads steadyPace() to pick its frame divisor.
+//
+// Giving up resolution is only worth it while it buys frame time. If three
+// rungs in a row leave the frames no shorter (the page is held back by
+// something else: the processor, the host app, a throttled window), the
+// controller returns to where it started and holds there, for longer each time.
 
 import { TIERS } from './pipeline.mjs';
 
@@ -44,7 +56,16 @@ const UP_AFTER_MS = 5000;       // clean time needed before trying the next rung
 const COOLDOWN_MS = 15000;      // first wait after failing at a rung; doubles per failure
 const MAX_FAILURES = 4;         // then the rung stays closed until the settings or the screen change
 
-export function ladderFor(mode, maxTier = 'ultra') {
+// The fast pace never takes the resolution below this share of full.
+export const FAST_FLOOR = .85;
+const PACED_RATIO = 1.25;       // the steady budget must be this much longer to count as a second pace
+const IMPROVED = .93;           // a step down helped when the mean frame is at least 7% shorter
+const POINTLESS_STEPS = 3;      // rungs given up without that before the descent is undone
+const HOLD_MS = 30000;          // first hold after an undone descent; doubles up to MAX_HOLD_MS
+const MAX_HOLD_MS = 480000;
+const HOPELESS_FACTOR = 4;      // frames this far over budget need every rung: never undo
+
+function baseLadder(mode, maxTier) {
   const cap = TIERS.indexOf(maxTier);
   if (mode && mode !== 'auto') {
     const tier = TIERS[Math.min(TIERS.indexOf(mode), cap)] ?? 'high';
@@ -55,13 +76,23 @@ export function ladderFor(mode, maxTier = 'ultra') {
   if (ladder[0] && ladder[0].scale < 1) ladder.unshift({ tier: ladder[0].tier, scale: 1 });
   return ladder;
 }
+// `paced`: the target pace is faster than the steady one. The ladder is then the sharp
+// top rungs at the fast pace, followed by every rung again at the steady pace.
+export function ladderFor(mode, maxTier = 'ultra', paced = false) {
+  const base = baseLadder(mode, maxTier);
+  if (!paced) return base;
+  const fast = [];
+  for (const rung of base) { if (rung.scale < FAST_FLOOR) break; fast.push(rung); }
+  return [...fast, ...base.map(rung => ({ ...rung, steady: true }))];
+}
 
 // `start`: 'default' (high at full resolution, or the top of a pinned ladder)
 // or 'lightest' (software renderers begin at the bottom and only climb if the
 // frames prove they can).
-export function createQualityController({ mode = 'auto', maxTier = 'ultra', budgetMs = 1000 / 60, start = 'default', now = 0 } = {}) {
+export function createQualityController({ mode = 'auto', maxTier = 'ultra', budgetMs = 1000 / 60, steadyMs = budgetMs, start = 'default', now = 0 } = {}) {
   const q = {
-    mode, maxTier, budgetMs, start, ladder: [], index: 0,
+    mode, maxTier, budgetMs, steadyMs: Math.max(budgetMs, steadyMs), start, ladder: [], index: 0,
+    descent: null, holdUntil: 0, holdMs: HOLD_MS,
     blockedUntil: [], cooldown: [], failures: [], enteredAt: 0, steppedUpAt: -Infinity,
     settleUntil: now + SETTLE_MS, windowStart: now, windowFrames: 0, windowSlow: 0, windowMs: 0,
     cleanMs: 0, changes: 0,
@@ -81,23 +112,38 @@ function startIndex(q, start) {
 export function configure(q, { mode = q.mode, maxTier = q.maxTier, start = q.start } = {}, now = 0) {
   const previous = q.ladder[q.index];
   q.mode = mode; q.maxTier = maxTier; q.start = start;
-  q.ladder = ladderFor(mode, maxTier);
+  q.ladder = ladderFor(mode, maxTier, isPaced(q));
+  q.descent = null; q.holdUntil = 0; q.holdMs = HOLD_MS;
   q.blockedUntil = q.ladder.map(() => 0);
   q.cooldown = q.ladder.map(() => COOLDOWN_MS);
   q.failures = q.ladder.map(() => 0);
   q.index = startIndex(q, start);
   if (previous && start !== 'lightest') {
-    const same = q.ladder.findIndex(r => r.tier === previous.tier && r.scale === previous.scale);
+    const at = wanted => q.ladder.findIndex(r => r.tier === previous.tier && r.scale === previous.scale && !!r.steady === wanted);
+    const same = at(!!previous.steady) >= 0 ? at(!!previous.steady) : at(!previous.steady);
     if (same >= 0 && mode === 'auto') q.index = same;
   }
   restart(q, now);
   return level(q);
 }
 
-export function setBudget(q, budgetMs, now = 0) {
-  if (Math.abs(budgetMs - q.budgetMs) < .05) return;
-  q.budgetMs = budgetMs; restart(q, now);
+const isPaced = q => q.steadyMs > q.budgetMs * PACED_RATIO;
+// `budgetMs`: one frame at the target pace. `steadyMs`: one frame at the steady 60 fps
+// pace (the same when the target is no faster). A second pace appearing or going away
+// (another display, another target) rebuilds the ladder around the current rung.
+// Returns true when that changed the level (read it with level(q)).
+export function setBudget(q, budgetMs, now = 0, steadyMs = budgetMs) {
+  steadyMs = Math.max(budgetMs, steadyMs);
+  if (Math.abs(budgetMs - q.budgetMs) < .05 && Math.abs(steadyMs - q.steadyMs) < .05) return false;
+  const paced = isPaced(q), before = q.ladder[q.index];
+  q.budgetMs = budgetMs; q.steadyMs = steadyMs;
+  if (isPaced(q) === paced) { restart(q, now); return false; }
+  const after = configure(q, {}, now);
+  return !before || after.tier !== before.tier || after.scale !== before.scale || !!after.steady !== !!before.steady;
 }
+// True while the controller wants frames at the steady pace instead of the target's.
+export const steadyPace = q => !!q.ladder[q.index]?.steady;
+const rungBudget = q => q.ladder[q.index]?.steady ? q.steadyMs : q.budgetMs;
 
 // Forget the current measurement (resize, tab switch, pause, settings change).
 export function restart(q, now = 0) {
@@ -128,18 +174,31 @@ function move(q, to, now) {
 export function sampleFrame(q, intervalMs, now) {
   if (!(intervalMs > 0) || intervalMs > STALL_MS) { restart(q, now); return false; }
   if (now < q.settleUntil) { q.windowStart = now; return false; }
+  const budget = rungBudget(q);
   q.windowFrames++; q.windowMs += intervalMs;
-  if (intervalMs > q.budgetMs * SLOW_FACTOR) q.windowSlow++;
+  if (intervalMs > budget * SLOW_FACTOR) q.windowSlow++;
   const elapsed = now - q.windowStart;
   if (elapsed < DOWN_WINDOW_MS || q.windowFrames < DOWN_MIN_FRAMES) return false;
   const slowFraction = q.windowSlow / q.windowFrames, mean = q.windowMs / q.windowFrames;
   q.windowStart = now; q.windowFrames = q.windowSlow = q.windowMs = 0;
   if (slowFraction > DOWN_FRACTION) {
     q.cleanMs = 0;
-    // Far over budget (a weak GPU on the wrong settings): skip rungs.
-    const steps = mean > q.budgetMs * 4 ? 3 : mean > q.budgetMs * 2 ? 2 : 1;
+    if (now < q.holdUntil) return false; // lower rungs were shown not to help: keep the picture
+    // Is the descent buying frame time? (Not asked of a page far over budget: it needs every rung.)
+    const steady = steadyPace(q), d = q.descent;
+    if (mean > budget * HOPELESS_FACTOR) q.descent = null;
+    else if (!d || d.steady !== steady) q.descent = { from: q.index, mean, steps: 0, steady };
+    else if (mean < d.mean * IMPROVED) { d.from = q.index; d.mean = mean; d.steps = 0; }
+    else if (++d.steps >= POINTLESS_STEPS) {
+      q.descent = null; q.holdUntil = now + q.holdMs; q.holdMs = Math.min(MAX_HOLD_MS, q.holdMs * 2);
+      return move(q, d.from, now);
+    }
+    // Far over budget (a weak GPU on the wrong settings): skip rungs. Every frame taking two
+    // refreshes (a mean of exactly twice the budget) is one step's worth, not two.
+    const steps = mean > budget * 4 ? 3 : mean > budget * 2.2 ? 2 : 1;
     return move(q, Math.min(q.ladder.length - 1, q.index + steps), now);
   }
+  q.descent = null;
   if (slowFraction > UP_FRACTION) { q.cleanMs = 0; return false; }
   q.cleanMs += elapsed;
   if (q.cleanMs < UP_AFTER_MS || q.index === 0 || now < q.blockedUntil[q.index - 1]) return false;

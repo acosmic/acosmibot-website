@@ -23,6 +23,7 @@ test('score gains flare only from a meaningful jump', () => {
 
 test('Phase Shift button state comes from run state alone', () => {
   assert.equal(dashState({ phase: .3 }, true, false), 'active');
+  assert.equal(dashState({ phase: 0, charge: .3 }, false, false), 'active', 'a Breaker Shot charging up to fire');
   assert.equal(dashState({ phase: 0 }, true, true), 'pulse');
   assert.equal(dashState({ phase: 0 }, true, false), 'ready');
   assert.equal(dashState({ phase: 0 }, false, false), 'charging');

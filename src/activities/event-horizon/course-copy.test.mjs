@@ -99,7 +99,7 @@ test('an armoured hull re-arms its shield armor seconds after a hit', () => {
 });
 
 test('every ability fires at ENERGY_FULL energy; a Phase Shift or Cloak lasts its dash seconds', () => {
-  const fired = s => s.events.some(e => ['dash', 'shot', 'ward'].includes(e.type));
+  const fired = s => s.events.some(e => ['dash', 'shot-charge', 'ward'].includes(e.type));
   for (const ship of SHIPS) {
     const s = createRun(1, 0, { anomalies: [], ship: ship.id, format: 'endless' });
     s.energy = ENERGY_FULL - 1e-6; step(s, { dash: true }); assert.equal(fired(s), false, `${ship.id} below full`);
@@ -162,7 +162,7 @@ test('ship taglines and ability lines agree with the measured stats and the engi
   // The rule sentence states only what the engine does.
   assert.match(abilityRule(0), /^Passes through hazards for 1\.25 s and vents heat\.$/);
   assert.match(abilityRule(3), new RegExp(`for ${SHIPS[3].dash.toFixed(1)} s`));
-  assert.match(abilityRule(1), /lane ahead/); assert.match(abilityRule(1), /does not protect/); assert.match(abilityRule(1), /score nothing/);
+  assert.match(abilityRule(1), /Charges for 0\.5 s, then fires three laser beams/); assert.match(abilityRule(1), /your lane and the lane either side/); assert.match(abilityRule(1), /does not protect/); assert.match(abilityRule(1), /score nothing/);
   assert.equal(/vents heat/.test(abilityRule(1)), SHIPS[1].vent > 0);
   assert.match(abilityRule(2), /absorbs one hit/); assert.equal(/Ice burst/.test(abilityRule(2)), SHIPS[2].burst > 0); assert.equal(/vents heat/.test(abilityRule(2)), SHIPS[2].vent > 0);
   for (const ship of SHIPS) {

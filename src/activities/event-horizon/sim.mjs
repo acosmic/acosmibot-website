@@ -43,7 +43,8 @@
 //   run {version int[13,13], seed uint32, flags int[0,15], course obj, plan obj, mods obj, rules obj,
 //     rng uint32, time s[0,600.1], tick int[0,36000], clock fs[0,600.1], fieldUnits int[0,1e9],
 //     radius lane[.458,1.065], velocity num[-.46,.46], heat num[0,100], energy num[0,100],
-//     phase s[0,3], ward s[0,4], guard s[0,.6], shield int[0,1], shieldClock s[0,60], score num[0,1e9],
+//     phase s[0,3], ward s[0,4], charge s[0,.5], guard s[0,.6], shield int[0,1], shieldClock s[0,60],
+//     score num[0,1e9],
 //     multiplier num[1,5], combo int[0,1e5], comboClock s[0,9], maxCombo int[0,1e5],
 //     shards int[0,1e6], nearMisses int[0,1e6], phaseThroughs int[0,1e6], crystals int[0,1e6],
 //     shattered int[0,1e6], deepTime s[0,600.1], objects list, crossers list, attacks list, specials list,
@@ -62,8 +63,8 @@
 //     combo: every stack comes from a distinct hazard (two at most: razor, crystal), and a
 //     600 s flight spawns well under 5e4 of them.
 //     phase: Phase Shift (or the Resonance Pulse) seconds left; ward: seconds left on a raised
-//     ward (the `ward` ability's shield); shattered: hazards a Breaker Shot or an Ice burst
-//     has shattered.
+//     ward (the `ward` ability's shield); charge: seconds before a pressed Breaker Shot fires
+//     (0 when none is charging); shattered: hazards a Breaker Shot or an Ice burst has shattered.
 //   course {version int[13,13], daily bool, weekday int[0,6]|null, sector int[0,7], mirror bool,
 //     format FORMATS, ship int[0,3], anomalies ANOMALIES[], scoreBonus num[0,1], deck PHASE_KINDS[],
 //     patterns FORMATIONS[], bounties list, bossAt fs|null}            (= describeCourse)
@@ -75,7 +76,7 @@
 //   mods {magnet int[0,2], shield int[0,2], overcharge int[0,2], coolant int[0,2], longchain int[0,2],
 //     lens int[0,2], glass int[0,1], overdrive int[0,1], blinddive int[0,1], ballast int[0,1]}
 //   rules {ability ABILITIES, thrust num[.95,1.07], dive num[0,.07], vmax num[.31,.46], drag num[1.1,1.55], dash s[0,3],
-//     shot rad[0,.35], ward s[0,4], burst geo[0,.2], vent num[0,35], recharge num[0,9.375],
+//     shot rad[0,1.2], ward s[0,4], burst geo[0,.2], vent num[0,35], recharge num[0,9.375],
 //     shardEnergy num[2.5,12], heatGain num[.3,1.6], heatEdge lane[.66,.74], heatMax num[67.5,100],
 //     jetSplit lane[.7,.85], gravity num[.7,1.5], field num[1,1.4], waveGap num[.8,1],
 //     spawnAngle rad[1.8,2.6], inverted bool, whitehole bool, magnet num[0,.1], closeGap lane[.1,.14],
@@ -140,9 +141,11 @@
 //   course {type, format FORMATS, ship int[0,3], anomalies ANOMALIES[]}      (tick 1)
 //   dash {type} | phase-through {type} | graze {type, combo int[0,1e5]} | storm-start {type}
 //     dash: a Phase Shift or the Resonance Pulse starts (phase > 0 from this tick)
-//   shot {type, radius geo[.4,1.1], reach rad[0,.35], hits int[0,48]}   a Breaker Shot fires from the
-//     pilot's radius along the orbit ahead; hits = hazards it shattered (one shatter event each)
-//   shatter {type, kind str, id id, radius geo[.39,1.14], angle rad[-.45,.45]}   kind 'rock'|'plasma'|
+//   shot-charge {type, seconds s[0,.5]}   the Breaker Shot was pressed: it fires in `seconds`
+//   shot {type, radius geo[.4,1.1], reach rad[0,1.2], hits int[0,132]}   the charged Breaker Shot
+//     fires from the pilot's radius along the orbit ahead, SHOT_LANES lanes wide; hits = hazards
+//     it shattered (one shatter event each while the tick's event list has room)
+//   shatter {type, kind str, id id, radius geo[.39,1.14], angle rad[-.45,1.2]}   kind 'rock'|'plasma'|
 //     'crystal'|'mine'|'comet'; the hazard is gone and pays nothing (no close call, no graze)
 //   ward {type, seconds s[0,4]} | ward-end {type}   a ward is raised | it ran out unused
 //   ward-break {type, radius geo[.4,1.1]}   the ward absorbed a hit (then .6 s of guard)
@@ -229,12 +232,14 @@ const BOUNTY_REWARDS = [[6000, 10000, 16000], [6000, 10000, 16000], [6000, 10000
 // the button over on every ship while it is ready).
 //   phase  Phase Shift: pass through every hazard for rules.dash s; each one grazed pays
 //          points and a chain stack, a crystal pays more (see touchObject).
-//   shot   Breaker Shot: instantly shatters the debris (rocks, plasma, crystals), mines and
-//          comets (once their warning is over) in the pilot's lane, from SHOT_BACK rad behind
-//          the ship to rules.shot rad ahead: those whose edge is within SHOT_HALF of the
-//          pilot's radius, i.e. that would touch the hull if it held its lane. A shattered
-//          hazard is gone and pays nothing. It cannot touch asteroids crossing the orbit,
-//          beams, jets, flares, wells or Darkn1de's attacks, and gives no protection.
+//   shot   Breaker Shot: the press starts a SHOT_CHARGE s charge (s.charge); when it runs out
+//          the shot fires from wherever the pilot then is, so the charge is time to aim. It
+//          shatters the debris (rocks, plasma, crystals), mines and comets (once their warning
+//          is over) in SHOT_LANES lanes side by side, centred on the pilot, from SHOT_BACK rad
+//          behind the ship to rules.shot rad ahead: those whose edge is within SHOT_HALF *
+//          SHOT_LANES of the pilot's radius. A shattered hazard is gone and pays nothing. It
+//          cannot touch asteroids crossing the orbit, beams, jets, flares, wells or Darkn1de's
+//          attacks, and gives no protection: a pilot who dies while charging never fires.
 //   ward   Ice Shield: raises a ward for rules.ward s that absorbs the first hit of any kind
 //          (like a shield, then SHIELD_GUARD s of guard). The hit that breaks it sets off an
 //          Ice burst at the end of that tick: with the Breaker Shot's rules, it shatters every
@@ -261,7 +266,7 @@ export const ABILITIES = ['phase', 'shot', 'ward'];
 //   shards   ability energy per shard
 export const SHIPS = [
   { id: 0, ability: 'phase', thrust: .99, dive: 0, vmax: .34, drag: 1.55, heat: 1, heatCap: 1, dash: 1.25, shot: 0, ward: 0, burst: 0, vent: 35, recharge: 5, armor: 0, shards: 5 },     // Wayfarer: balanced
-  { id: 1, ability: 'shot', thrust: 1.07, dive: .07, vmax: .46, drag: 1.1, heat: 1.2, heatCap: .9, dash: 0, shot: .35, ward: 0, burst: 0, vent: 0, recharge: 2.5, armor: 0, shards: 2.5 }, // Kestrel: fast, hot, Breaker Shot
+  { id: 1, ability: 'shot', thrust: 1.07, dive: .07, vmax: .46, drag: 1.1, heat: 1.2, heatCap: .9, dash: 0, shot: 1.2, ward: 0, burst: 0, vent: 0, recharge: 2.5, armor: 0, shards: 2.5 }, // Kestrel: fast, hot, Breaker Shot
   { id: 2, ability: 'ward', thrust: .96, dive: 0, vmax: .31, drag: 1.55, heat: .9, heatCap: 1, dash: 0, shot: 0, ward: 4, burst: .15, vent: 35, recharge: 6.25, armor: 22, shards: 5 }, // Glacier: armoured, cool, slower, Ice Shield and Ice burst
   { id: 3, ability: 'phase', thrust: .95, dive: 0, vmax: .32, drag: 1.55, heat: 1.25, heatCap: 1, dash: 3, shot: 0, ward: 0, burst: 0, vent: 35, recharge: 5.5, armor: 0, shards: 5 }, // Wraith: long Shift (Cloak), hot
 ];
@@ -295,7 +300,9 @@ const INVERSION = 45, RUSH_INVERSION = 20, RUSH_RETURN = 30;
 const GATE_SPREAD = .17, GATE_SIZE = .05, GATE_LEAD = 1.8, GATE_TRAIL = 2;
 const PU_SPREAD = .04, PU_SIZE = .035, MAGNET_POWERUP = .06;
 const SHIELD_GUARD = .6, CRYSTAL_POINTS = 220, CRYSTAL_ENERGY = 25;
-export const SHOT_HALF = .03; // Breaker Shot: clears a hazard whose edge is within this of the pilot's lane (geo)
+export const SHOT_HALF = .03; // Breaker Shot: one lane clears a hazard whose edge is within this of its centre (geo)
+export const SHOT_LANES = 3; // lanes side by side, centred on the pilot: the band is SHOT_HALF * SHOT_LANES either side
+export const SHOT_CHARGE = .5; // s between the press and the shot
 const SHOT_BACK = .06; // and reaches this far behind the nose (rad)
 const BURST_ARC = .45; // an Ice burst reaches no further ahead or behind than this (rad)
 const PULSAR_BASE = .40, PULSAR_RATE = .07, PULSAR_SWEEP = 6.5, BEAM_HALF = .046;
@@ -407,7 +414,7 @@ export function describeCourse(seed = 1, flags = 0) { return deriveCourse(seed, 
 // able to hold objects.
 function asDoubles(o, keys) { for (let i = 0; i < keys.length; i++) { const k = keys[i], v = o[k]; o[k] = .5; o[k] = v; } return o; }
 function list() { const a = [null]; a.pop(); return a; }
-const RUN_DOUBLES = ['time', 'clock', 'radius', 'velocity', 'heat', 'energy', 'phase', 'ward', 'guard', 'shieldClock', 'score', 'multiplier',
+const RUN_DOUBLES = ['time', 'clock', 'radius', 'velocity', 'heat', 'energy', 'phase', 'ward', 'charge', 'guard', 'shieldClock', 'score', 'multiplier',
   'comboClock', 'deepTime', 'nextWave', 'waveDelay', 'nextCrosser', 'nextGate', 'nextPowerup', 'nextWell', 'nextComet', 'slotAt',
   'darkArrivedAt', 'darkDefeatedAt', 'nextBoss', 'breachAt', 'nextAttack', 'rng'];
 const RULE_DOUBLES = ['thrust', 'dive', 'vmax', 'drag', 'dash', 'shot', 'ward', 'burst', 'vent', 'recharge', 'shardEnergy', 'heatGain', 'heatEdge', 'heatMax', 'jetSplit', 'gravity',
@@ -447,7 +454,7 @@ export function createRun(seed = 1, flags = 0, override = null) {
   const s = {
     version: VERSION, seed: seed >>> 0 || 1, flags: canonicalFlags(flags), course, plan, mods: newMods(), rules: null,
     rng: plan.fieldSeed, time: 0, tick: 0, clock: 0, fieldUnits: 0,
-    radius: .8, velocity: 0, heat: 0, energy: 100, phase: 0, ward: 0, guard: 0, shield: 0, shieldClock: 0,
+    radius: .8, velocity: 0, heat: 0, energy: 100, phase: 0, ward: 0, charge: 0, guard: 0, shield: 0, shieldClock: 0,
     score: 0, multiplier: 1, combo: 0, comboClock: 0, maxCombo: 0, shards: 0, nearMisses: 0,
     phaseThroughs: 0, crystals: 0, shattered: 0, deepTime: 0,
     objects: list(), crossers: list(), attacks: list(), specials: list(), pending: list(),
@@ -1496,6 +1503,8 @@ function tickTimers(s) {
 function handleDash(s, input) {
   if (input.dash && !s.dashHeld && (s.energy >= 100 || resonanceReady(s))) {
     const pulse = resonanceReady(s), r = s.rules;
+    // A Breaker Shot already charging is not started again (the Pulse still fires).
+    if (!pulse && s.charge > 0) { s.dashHeld = true; return; }
     if (pulse) defeatBoss(s);
     s.energy = 0;
     if (pulse || r.ability === 'phase') {
@@ -1504,17 +1513,17 @@ function handleDash(s, input) {
       emit(s, { type: 'dash' });
     } else {
       s.heat = clamp(s.heat - r.vent, 0, 100);
-      if (r.ability === 'shot') fireShot(s);
+      if (r.ability === 'shot') { s.charge = SHOT_CHARGE; emit(s, { type: 'shot-charge', seconds: SHOT_CHARGE }); }
       else { s.ward = r.ward; emit(s, { type: 'ward', seconds: r.ward }); }
     }
   }
   s.dashHeld = !!input.dash;
 }
-// Breaker Shot: every hazard whose body overlaps the pilot's lane band, from SHOT_BACK rad
-// behind the nose to rules.shot rad ahead, is shattered. It never reaches crossers, beams,
-// jets, flares, wells or Darkn1de's attacks.
+// Breaker Shot: every hazard whose body overlaps the band of SHOT_LANES lanes centred on the
+// pilot, from SHOT_BACK rad behind the nose to rules.shot rad ahead, is shattered. It never
+// reaches crossers, beams, jets, flares, wells or Darkn1de's attacks.
 function inShot(s, R, radius, angle, size) {
-  return angle > -SHOT_BACK && angle < s.rules.shot && Math.abs(radius - R) < SHOT_HALF + size;
+  return angle > -SHOT_BACK && angle < s.rules.shot && Math.abs(radius - R) < SHOT_HALF * SHOT_LANES + size;
 }
 function shatter(s, kind, id, radius, angle) {
   s.shattered++;
@@ -1645,6 +1654,8 @@ export function step(s, input) {
   s.phase = Math.max(0, s.phase - DT);
   if (s.ward > 0 && (s.ward = Math.max(0, s.ward - DT)) === 0) emit(s, { type: 'ward-end' });
   s.guard = Math.max(0, s.guard - DT);
+  // A charging Breaker Shot fires SHOT_CHARGE s after its press, from where the pilot is now.
+  if (s.charge > 0 && (s.charge -= DT) < DT / 2) { s.charge = 0; fireShot(s); }
   handleDash(s, input);
   s.energy = Math.min(100, s.energy + DT * s.rules.recharge);
   const prevLane = s.radius, prevR = pilotRadius(s);

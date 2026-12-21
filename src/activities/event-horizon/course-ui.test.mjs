@@ -90,6 +90,13 @@ test('ability events speak the flight ship\'s ability name and never claim point
   assert.equal(shot.toast.text, 'BREAKER SHOT · 3 SHATTERED'); assert.equal(shot.sound[0], 'shot');
   assert.equal(eventFeedback({ type: 'shot', ...sample.shot, hits: 0 }, kestrel).toast.text, 'BREAKER SHOT');
   assert.equal(eventFeedback({ type: 'shatter', ...sample.shatter }, kestrel).sound[0], 'shatter');
+  // The press: a charging sound as long as the charge, and no toast until it fires.
+  const charging = eventFeedback({ type: 'shot-charge', seconds: .5 }, kestrel);
+  assert.deepEqual(charging.sound, ['shotCharge', { seconds: .5 }]); assert.equal(charging.toast, undefined);
+  // A long shot can shatter many hazards in one tick: only the first few make a sound.
+  const many = Array.from({ length: 12 }, (_, i) => ({ type: 'shatter', ...sample.shatter, id: 100 + i }));
+  const sounds = many.map(e => eventFeedback(e, { ...kestrel, events: many }).sound);
+  assert.equal(sounds.filter(Boolean).length, 6); assert.deepEqual(sounds[5], ['shatter', { index: 5 }]); assert.equal(sounds[6], undefined);
   assert.equal(eventFeedback({ type: 'ward', ...sample.ward }, glacier).toast.text, 'ICE SHIELD UP · BLOCKS ONE HIT');
   // The Glacier's shield bursts when it breaks: the burst's toast speaks for both.
   assert.equal(eventFeedback({ type: 'ward-break', ...sample['ward-break'] }, glacier).toast, undefined);

@@ -1,11 +1,13 @@
-// Ship abilities on screen: the Breaker Shot's beam and shattered hazards, and the Ice
+// Ship abilities on screen: the Breaker Shot's charge, its three beams and shattered hazards, and the Ice
 // Shield's raise, hold, and break with its Ice burst. Shared by the WebGL course layer (pixi-course.mjs) and
 // the Canvas 2D fallback (canvas-course.mjs).
 //
 // Everything is derived from the (interpolated) run state alone, so a spectator (snapshots
 // carry no events), the pilot and the crash replay see the same picture:
-//   a shot      the ability energy falls from full while no Phase Shift starts (a Breaker
-//               Shot ship; the Resonance Pulse sets phase, so it is never mistaken for one)
+//   a charge    run.charge > 0 on a living pilot: the Breaker Shot was pressed and fires
+//               when it reaches 0 (the charge's progress is read straight from the state)
+//   a shot      run.charge reaches 0 from just above it while the pilot lives (a new flight
+//               resets it from anywhere; a pilot who died charging keeps it)
 //   shattered   a hazard that vanishes ahead of the ship within SHATTER_WINDOW s of a shot
 //   the shield  run.ward > 0; it ends broken when guard starts with it, else it ran out
 //   Ice burst   a broken shield on a ship with rules.burst > 0; hazards that vanish near the
@@ -14,21 +16,25 @@
 // No per-frame allocation: the memo, its fixed shatter pool and the per-hazard records
 // are created once (records when a hazard first appears) and mutated in place.
 
-import { SHOT_HALF } from './sim.mjs';
-export { SHOT_HALF };
+import { SHOT_HALF, SHOT_LANES, SHOT_CHARGE } from './sim.mjs';
+export { SHOT_HALF, SHOT_LANES, SHOT_CHARGE };
 
-const SHOT_LIFE = .42, SHOT_GROW = .1, SHATTER_LIFE = .55, SHATTER_WINDOW = .25, WARD_RAISE = .35, WARD_BREAK = .6, BURST_LIFE = .55, BURST_GROW = .16;
+const SHOT_LIFE = .6, SHOT_GROW = .12, SHATTER_LIFE = .55, SHATTER_WINDOW = .25, WARD_RAISE = .35, WARD_BREAK = .6, BURST_LIFE = .55, BURST_GROW = .16;
+const FIRED_BELOW = .25; // a charge that ends from above this was reset (a new flight), not fired
 const BURST_ARC = .45; // as sim BURST_ARC: the burst reaches no further ahead or behind (rad)
-const MAX_SHATTERS = 12;
+const MAX_SHATTERS = 24;
 export const ABILITY_FX = Object.freeze({ SHOT_LIFE, SHOT_GROW, SHATTER_LIFE, WARD_RAISE, WARD_BREAK, BURST_LIFE, BURST_GROW, MAX_SHATTERS });
-// The beam's half-width (geometric units): the engine clears hazards whose edge is within
-// sim SHOT_HALF of the pilot's lane, so the drawn band is SHOT_HALF plus a typical hazard
-// radius either side (the band that actually clears).
-export const SHOT_BAND = SHOT_HALF + .036;
+// The shot is SHOT_LANES beams side by side, SHOT_LANE apart, centred on the pilot. The
+// engine clears hazards whose edge is within SHOT_HALF * SHOT_LANES of the pilot's radius, so
+// the whole drawn band is that plus a typical hazard radius either side (what actually clears).
+export const SHOT_LANE = SHOT_HALF * 2;
+export const SHOT_BAND = SHOT_HALF * SHOT_LANES + .036;
+// Radial offset of beam i (0..SHOT_LANES-1) from the pilot's radius.
+export const laneOffset = i => (i - (SHOT_LANES - 1) / 2) * SHOT_LANE;
 
 export function createAbilityMemo() {
   return {
-    fresh: true, energy: 0, ward: 0,
+    fresh: true, energy: 0, ward: 0, charge: 0,
     shot: { t0: -1e9, radius: 0, reach: 0 },
     wardUp: -1e9, wardBreak: -1e9, wardEnd: -1e9, wardMax: 0, burst: { t0: -1e9, radius: 0, reach: 0 },
     debris: new Map(), gen: 0, shooting: 0, shatterT0: -1e9, point: null, R: 0,
@@ -39,14 +45,14 @@ export function createAbilityMemo() {
 // Call once per drawn frame with the run being drawn and the visual clock. `point` maps
 // (radius, angle) to screen {x, y}; `R` is the hole's radius in px (hazard sizes).
 export function trackAbilities(m, run, t, point, R) {
-  const rules = run.rules ?? null, ability = rules?.ability ?? 'phase', energy = run.energy ?? 0, ward = run.ward ?? 0;
+  const rules = run.rules ?? null, ability = rules?.ability ?? 'phase', energy = run.energy ?? 0, ward = run.ward ?? 0, charge = run.charge ?? 0;
   if (m.fresh) {
     // A flight joined mid-way (or a replay): what is already spent is not a new event.
-    m.fresh = false; m.energy = energy; m.ward = ward; m.wardMax = rules?.ward ?? 0;
+    m.fresh = false; m.energy = energy; m.ward = ward; m.charge = charge; m.wardMax = rules?.ward ?? 0;
     m.gen++; collect(m, run, point, R, false);
     return m;
   }
-  if (ability === 'shot' && m.energy >= 99.99 && energy < m.energy - 30 && !((run.phase ?? 0) > 0)) {
+  if (ability === 'shot' && m.charge > 0 && m.charge < FIRED_BELOW && charge === 0 && run.alive !== false) {
     m.shot.t0 = t; m.shot.radius = pilotRadiusOf(run); m.shot.reach = rules?.shot ?? 0;
   }
   if (ward > 0 && !(m.ward > 0)) { m.wardUp = t; m.wardMax = Math.max(ward, rules?.ward ?? ward); }
@@ -56,7 +62,7 @@ export function trackAbilities(m, run, t, point, R) {
       if ((rules?.burst ?? 0) > 0) { m.burst.t0 = t; m.burst.radius = pilotRadiusOf(run); m.burst.reach = rules.burst; }
     } else m.wardEnd = t;
   }
-  m.energy = energy; m.ward = ward;
+  m.energy = energy; m.ward = ward; m.charge = charge;
   m.gen++;
   // Hazards that vanish now were shattered by a fresh shot (1) or Ice burst (2).
   const mode = ability === 'shot' && t - m.shot.t0 < SHATTER_WINDOW ? 1 : t - m.burst.t0 < SHATTER_WINDOW ? 2 : 0;
@@ -95,13 +101,23 @@ function sweep(rec, id, map) {
   s.t0 = this.shatterT0; s.x = p.x; s.y = p.y; s.size = rec.size * this.R; s.kind = rec.kind; s.ice = this.shooting === 2;
 }
 
-// The beam this frame, or null: k runs 0..1 over its life; `front` is how far along its
-// reach the beam has grown (0..1; at once with reduced motion); alpha fades it out.
+// The charge this frame, or null: k runs 0..1 from the press to the shot; radius is where
+// the beams would fire from now (the pilot aims while it charges) and reach how far.
+const CHARGE = { k: 0, radius: 0, reach: 0 };
+export function chargeView(run) {
+  const charge = run.charge ?? 0, reach = run.rules?.shot ?? 0;
+  if (!(charge > 0) || !(reach > 0) || run.alive === false) return null;
+  CHARGE.k = Math.min(1, Math.max(0, 1 - charge / SHOT_CHARGE)); CHARGE.radius = pilotRadiusOf(run); CHARGE.reach = reach;
+  return CHARGE;
+}
+// The beams this frame, or null: k runs 0..1 over their life; `front` is how far along
+// their reach they have grown (0..1; at once with reduced motion); alpha fades them out
+// and `width` thins them (1..0). Draw one beam per lane at radius + laneOffset(i).
 export function shotView(m, t, reduced) {
   const age = t - m.shot.t0;
   if (!(age >= 0 && age < SHOT_LIFE) || m.shot.reach <= 0) return null;
   const k = age / SHOT_LIFE, front = reduced ? 1 : Math.min(1, age / SHOT_GROW);
-  return { k, front, alpha: (1 - k) * (1 - k), radius: m.shot.radius, reach: m.shot.reach };
+  return { k, front, alpha: (1 - k) * (1 - k), width: 1 - k * k, radius: m.shot.radius, reach: m.shot.reach };
 }
 // A shatter burst's progress (0..1), or -1 when it is not showing.
 export function shatterAge(s, t) {

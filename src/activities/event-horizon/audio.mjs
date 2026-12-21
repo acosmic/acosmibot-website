@@ -216,14 +216,23 @@ export function createAudio() {
       voice({ type: 'sine', freq: 1200, end: 300, duration: .3, gain: .045 });
       bell(1567.98, { gain: .03, duration: .4, when: .03 });
     },
-    // Ship abilities. Breaker Shot: a hard, bright zap down the lane; each hazard it
-    // shatters cracks (higher with each one). Ice Shield: a glassy rising chime when it
+    // Ship abilities. Breaker Shot: a whine that climbs for the whole charge, then a wide
+    // laser (a bright falling zap in two detuned voices, a sub thump and a long tearing
+    // hiss down the lanes); each hazard it shatters cracks (higher with each one). Ice Shield: a glassy rising chime when it
     // rises, a brittle crack when it takes a hit, a soft falling chime when it runs out.
     // Ice burst: a deep thump under a glassy explosion and a falling cascade of ice bells.
+    shotCharge({ seconds = .5 } = {}) {
+      const d = Math.min(2, Math.max(.1, seconds));
+      voice({ type: 'sawtooth', freq: 140, end: 1100, duration: d + .04, attack: d * .9, gain: .05, filter: { type: 'lowpass', freq: 3800 } });
+      voice({ type: 'sine', freq: 420, end: 3300, duration: d + .04, attack: d * .9, gain: .035, vibrato: { rate: 28, depth: 30 } });
+      hiss({ duration: d, gain: .025, freq: 900, end: 7000, q: 3 });
+    },
     shot() {
-      voice({ type: 'square', freq: 1400, end: 260, duration: .16, gain: .04, filter: { type: 'lowpass', freq: 4200 } });
-      voice({ type: 'sawtooth', freq: 90, end: 55, duration: .22, gain: .07, filter: { type: 'lowpass', freq: 600 } });
-      hiss({ duration: .22, gain: .08, freq: 5200, end: 1200, q: 1.6 });
+      voice({ type: 'square', freq: 2600, end: 180, duration: .32, gain: .05, filter: { type: 'lowpass', freq: 6500 } });
+      voice({ type: 'sawtooth', freq: 1900, end: 140, duration: .38, gain: .04, detune: 14, when: .015, filter: { type: 'lowpass', freq: 5200 } });
+      voice({ type: 'sine', freq: 120, end: 38, duration: .5, gain: .12 });
+      hiss({ duration: .5, gain: .1, freq: 8000, end: 700, q: 1.2 });
+      hiss({ duration: .12, gain: .12, type: 'highpass', freq: 4500 });
     },
     shatter({ index = 0 } = {}) {
       const f = 520 * 2 ** (Math.min(index, 6) * 2 / 12);

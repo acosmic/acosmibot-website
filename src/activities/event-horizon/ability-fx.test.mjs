@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createRun, step, SHIPS, pilotRadius } from './sim.mjs';
-import { createAbilityMemo, trackAbilities, shotView, shatterAge, wardView, ABILITY_FX, SHOT_HALF } from './ability-fx.mjs';
+import { createAbilityMemo, trackAbilities, chargeView, shotView, shatterAge, wardView, laneOffset, ABILITY_FX, SHOT_HALF, SHOT_LANE, SHOT_LANES, SHOT_BAND, SHOT_CHARGE } from './ability-fx.mjs';
 
 const SHOT = SHIPS.findIndex(s => s.ability === 'shot'), WARD = SHIPS.findIndex(s => s.ability === 'ward');
 const point = (radius, angle) => ({ x: Math.sin(angle) * radius * 100, y: -Math.cos(angle) * radius * 100 });
@@ -22,16 +22,39 @@ test('the shot beam and its shatters come from state alone (spectator snapshots)
   let t = 0;
   for (let i = 0; i < 10; i++) { step(s, { boost: s.radius < .8 }); trackAbilities(m, snapshot(s), t += 1 / 60, point, 100); }
   assert.equal(shotView(m, t, false), null);
-  const R = pilotRadius(s);
-  s.objects.push(rock(s, R, .2), rock(s, R + .3, .2));
+  // One rock in the outer lane far ahead, one well outside the three lanes.
+  s.objects.push(rock(s, pilotRadius(s) + SHOT_LANE, .9), rock(s, pilotRadius(s) + .3, .9));
   trackAbilities(m, snapshot(s), t += 1 / 60, point, 100);
+  assert.equal(chargeView(snapshot(s)), null, 'nothing charging before the press');
   step(s, { dash: true, boost: s.radius < .8 });
   trackAbilities(m, snapshot(s), t += 1 / 60, point, 100);
-  const v = shotView(m, t, false);
-  assert.ok(v, 'beam showing'); assert.ok(Math.abs(v.radius - R) < .01, 'drawn where the pilot is (within one tick of travel)'); assert.equal(v.reach, s.rules.shot);
+  // The charge: its progress comes straight from the state and climbs to the shot.
+  let last = chargeView(snapshot(s)).k, frames = 0;
+  assert.ok(last >= 0 && last < .1, 'the charge starts empty'); assert.equal(shotView(m, t, false), null, 'no beam while it charges');
+  while (s.charge > 0) {
+    step(s, { boost: s.radius < .8 }); trackAbilities(m, snapshot(s), t += 1 / 60, point, 100); frames++;
+    const c = chargeView(snapshot(s));
+    if (c) { assert.ok(c.k > last, 'the charge only grows'); last = c.k; assert.equal(c.reach, s.rules.shot); assert.ok(Math.abs(c.radius - pilotRadius(s)) < 1e-9, 'aimed from where the pilot is'); }
+  }
+  assert.equal(frames, Math.round(SHOT_CHARGE * 60)); assert.ok(last > .9, 'nearly full on the last charging frame');
+  const R = pilotRadius(s), v = shotView(m, t, false);
+  assert.ok(v, 'beams showing'); assert.ok(Math.abs(v.radius - R) < .01, 'drawn where the pilot is (within one tick of travel)'); assert.equal(v.reach, s.rules.shot);
+  assert.ok(v.width > .9 && v.alpha > .9, 'at full strength as they fire');
   const showing = m.shatters.filter(x => shatterAge(x, t) >= 0);
   assert.equal(showing.length, 1, 'one hazard shattered, the far one kept');
   assert.equal(showing[0].kind, 'rock');
+  // Three beams side by side, centred on the pilot, together as wide as the band that clears.
+  assert.deepEqual(Array.from({ length: SHOT_LANES }, (_, i) => +laneOffset(i).toFixed(6)), [-SHOT_LANE, 0, SHOT_LANE]);
+  assert.ok(Math.abs(SHOT_BAND - (SHOT_HALF * SHOT_LANES + .036)) < 1e-12); assert.equal(SHOT_LANE, SHOT_HALF * 2);
+  // A pilot who dies while charging shows no charge and never a beam; a new flight (the
+  // charge resets from high) is not a shot either.
+  const dead = quiet(SHOT), n = createAbilityMemo(); let u = 0;
+  step(dead, {}); trackAbilities(n, snapshot(dead), u += 1 / 60, point, 100);
+  step(dead, { dash: true }); trackAbilities(n, snapshot(dead), u += 1 / 60, point, 100);
+  dead.alive = false; assert.equal(chargeView(snapshot(dead)), null);
+  trackAbilities(n, snapshot(dead), u += 1 / 60, point, 100);
+  trackAbilities(n, snapshot(quiet(SHOT)), u += 1 / 60, point, 100);
+  assert.equal(shotView(n, u, false), null);
   // Reduced motion: the beam is at full reach at once; it is gone after its life.
   assert.equal(shotView(m, t + .01, true).front, 1);
   assert.equal(shotView(m, t + ABILITY_FX.SHOT_LIFE + .01, false), null);
@@ -41,9 +64,11 @@ test('the shot beam and its shatters come from state alone (spectator snapshots)
 test('a joined-mid-flight memo does not replay what was already spent', () => {
   const s = quiet(SHOT);
   step(s, { dash: true });
+  while (s.charge > 0) step(s, {});
   const m = createAbilityMemo();
   trackAbilities(m, snapshot(s), 1, point, 100);
-  assert.equal(shotView(m, 1, false), null);
+  step(s, {}); trackAbilities(m, snapshot(s), 1 + 1 / 60, point, 100);
+  assert.equal(shotView(m, 1 + 1 / 60, false), null);
   // Rocks passing behind the ship normally are never shatters.
   const t = quiet(SHOT), n = createAbilityMemo();
   t.objects.push(rock(t, .5, -2.65));
