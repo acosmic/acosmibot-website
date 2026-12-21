@@ -1,4 +1,5 @@
 export interface Change {
+  label?: string;
   path: string;
   before: unknown;
   after: unknown;

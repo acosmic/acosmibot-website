@@ -34,7 +34,7 @@ export function Changes({ changes }: {changes: Change[]}) {
   }
   return <dl className="setup-changes">
     {changes.map(c => <div key={c.path}>
-      <dt>{label(c.path)}</dt>
+      <dt>{c.label ?? label(c.path)}</dt>
       <dd><span>{display(c.before,c.path)}</span> → {display(c.after,c.path)}</dd>
     </div>)}
   </dl>;
