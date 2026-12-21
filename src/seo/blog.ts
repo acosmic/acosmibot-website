@@ -19,8 +19,8 @@ export const DASHBOARD = {
   date: '2026-12-21',
   uploadDate: '2026-12-21',
   image: '/images/blog/dashboard.jpg',
-  video: 'uX1vuUrfiOw',
-  duration: '1:18',
+  video: 'sdXOXgGQeAg',
+  duration: '1:19',
 };
 
 export const POSTS = [INTRO, DASHBOARD];
