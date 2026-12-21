@@ -53,8 +53,8 @@ const INTERVAL_NOUN: Record<BillingInterval, string> = {
 
 const TIER_DESCRIPTIONS: Record<PremiumTier, string> = {
   free: 'Core community systems, starter limits, and basic AI chat.',
-  plus: 'Higher automation limits with basic AI chat.',
-  pro: 'Plus limits with AI tools, memory, and customization.',
+  plus: 'Higher automation limits, analytics, and AI custom emotes.',
+  pro: 'Everything in Plus with AI memory, personalities, and ambient replies.',
   max: 'Higher AI limits for active AI servers.',
 };
 

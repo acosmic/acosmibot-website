@@ -37,11 +37,11 @@ function loadAiModule(name: string): Record<string, any> {
   return load(name);
 }
 
-const { basicAiPayload, advancedAiPayload, AI_TOOL_CATALOG, BASIC_AI_TOOLS } = loadAiModule('useAiConfig.ts');
+const { basicAiPayload, advancedAiPayload, AI_TOOL_CATALOG, BASIC_AI_TOOLS, editableAiTools } = loadAiModule('useAiConfig.ts');
 
 test('AI tool categories expose every available switch once and omit empty categories', () => {
   const all = AI_TOOL_CATALOG.map(({ name }: { name: string }) => name);
-  for (const tools of [all, BASIC_AI_TOOLS]) {
+  for (const tools of [all, BASIC_AI_TOOLS, editableAiTools('plus')]) {
     const groups = groupTools(tools);
     assert.ok(groups.every((group) => group.tools.length > 0));
     assert.equal(new Set(groups.map((group) => group.title)).size, groups.length);
@@ -80,7 +80,20 @@ const baseForm = () => ({
   timezone: 'UTC',
 });
 
-test('a Free or Plus save sends only the keys every plan may change', () => {
+test('Plus adds just the two emote controls to the basic tool list', () => {
+  assert.deepEqual(editableAiTools('free'), BASIC_AI_TOOLS);
+  assert.deepEqual(editableAiTools('unknown'), BASIC_AI_TOOLS);
+  for (const tier of ['plus', 'premium']) {
+    assert.deepEqual(editableAiTools(tier), [...BASIC_AI_TOOLS, 'create_emote', 'emote_info']);
+  }
+  for (const tier of ['pro', 'max', 'premium_plus_ai']) {
+    assert.deepEqual(editableAiTools(tier), AI_TOOL_CATALOG.map(({ name }: { name: string }) => name));
+  }
+  const tools = { ...baseForm().tools, create_emote: false, emote_info: true, member_memory: false };
+  assert.deepEqual(basicAiPayload({ ...baseForm(), tools }).tools, tools);
+});
+
+test('a Free or Plus save sends chat, tools and channel scope only', () => {
   assert.deepEqual(basicAiPayload(baseForm()), {
     enabled: false,
     tools: { web_search: false, image_search: true },

@@ -1,16 +1,17 @@
 import { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, ArrowRight, Compass, X } from 'lucide-react';
 import { PremiumTierIcon, PREMIUM_TIER_LABELS } from '@/components/ui/PremiumTierIcon';
-import { planFor, planQuestions, type Answers } from './planQuestions';
+import { aiChoice, planFor, planQuestions, type Answers } from './planQuestions';
 import type { Task } from './tasks';
 
 function explanation(answers: Answers) {
   switch (planFor(answers)) {
     case 'max': return 'Max includes every AI feature and the highest usage limits.';
-    case 'pro': return answers.ai === 1
+    case 'pro': return answers.ai === aiChoice.personality
       ? 'Pro adds AI memory, custom personalities and ambient replies.'
       : 'Pro lets you follow up to three X accounts.';
     case 'plus':
+      if (answers.ai === aiChoice.emotes) return 'Plus lets you create custom server emotes using your monthly image allowance.';
       if ((answers.roles ?? 0) > 1) return 'Plus runs up to 10 role messages together. Free lets you switch between them one at a time.';
       if ((answers.embeds ?? 0) > 5) return 'Plus supports 100 active embeds. Free supports five.';
       if ((answers.commands ?? 0) > 1) return 'Plus supports up to 25 active custom commands.';

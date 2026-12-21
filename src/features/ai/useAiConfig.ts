@@ -116,8 +116,8 @@ export const AI_TOOL_CATALOG: { name: AiToolName; label: string; description: st
   { name: 'ai_credit_settings', label: 'AI Credit Settings', description: 'Show members their own AI Credit status and preferences.' },
   { name: 'image_analysis', label: 'Image Analysis', description: 'Analyze trusted images attached to this conversation.' },
   { name: 'image_generation', label: 'Image Generation', description: 'Create or edit images after confirmation.' },
-  { name: 'create_emote', label: 'Emote Creation', description: 'Create a Discord emote after confirmation.' },
-  { name: 'emote_info', label: 'Emote Inspection', description: 'Show custom emote artwork and details.' },
+  { name: 'create_emote', label: 'Emote Creation', description: 'Create a server emote after confirmation on Plus, Pro, or Max.' },
+  { name: 'emote_info', label: 'Emote Inspection', description: 'Inspect custom emotes on Plus, Pro, or Max.' },
   { name: 'bird_of_the_day', label: 'Bird of the Day', description: 'Show today’s featured bird.' },
   { name: 'bird_audio', label: 'Bird Audio', description: 'Find and attach bird calls.' },
   { name: 'clip_generation', label: 'Clip Generation', description: 'Generate short looping video clips after confirmation.' },
@@ -164,6 +164,14 @@ export const BASIC_AI_TOOLS: AiToolName[] = [
   'image_search',
   'channel_summary',
 ];
+
+const hasAdvancedAi = (tier: string) => tier === 'pro' || tier === 'max' || tier === 'premium_plus_ai';
+
+export function editableAiTools(tier: string): AiToolName[] {
+  if (hasAdvancedAi(tier)) return AI_TOOL_CATALOG.map(tool => tool.name);
+  if (tier === 'plus' || tier === 'premium') return [...BASIC_AI_TOOLS, 'create_emote', 'emote_info'];
+  return BASIC_AI_TOOLS;
+}
 
 const DEFAULT_AI: AiConfig = {
   enabled: true,
@@ -302,9 +310,9 @@ function normalizeAiConfig(raw?: Partial<AiConfig>, tier = 'free'): AiConfig {
 }
 
 /**
- * The save body for a Free or Plus server: only the keys every plan may
- * change. The API rejects the whole save with 403 if any Pro/Max key changes,
- * so this stays an explicit allow-list.
+ * Free and Plus can change chat, scope and eligible tool switches.
+ * Echo the full tool map to preserve saved switches outside this tier.
+ * The API checks the changed switches against the server entitlement.
  */
 export function basicAiPayload(form: AiConfig): Partial<AiConfig> {
   return {
@@ -365,7 +373,7 @@ export function useAiConfig(guildId: string) {
     onSettled: () => queryClient.invalidateQueries({ queryKey: ['guild', guildId, 'config-hybrid'] }),
   });
   const tier = query.data?.data?.premium_tier || 'free';
-  const hasAccess = tier === 'pro' || tier === 'max' || tier === 'premium_plus_ai';
+  const hasAccess = hasAdvancedAi(tier);
 
   const data = useMemo<AiConfig | undefined>(
     () => query.data ? normalizeAiConfig(raw || {}, tier) : undefined,

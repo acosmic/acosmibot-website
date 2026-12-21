@@ -52,7 +52,16 @@ test('documentation reflects current commercial and product contracts', () => {
   const plans = readDoc('subscription-plans');
   assert.match(plans, /20% off the first two monthly payments/i);
   assert.match(plans, /December 31, 2026/i);
-  assert.match(plans, /Max.*emote awareness/is);
+  const emoteRow = plans.match(/<tr><td>Custom server-emote awareness and creation<\/td>(.*?)<\/tr>/s);
+  assert.ok(emoteRow);
+  assert.deepEqual(Array.from(emoteRow[1].matchAll(/<td[^>]*>(.*?)<\/td>/g), cell => cell[1]),
+    ['Not included', 'Included', 'Included', 'Included']);
+  for (const doc of [plans, readDoc('ai')]) {
+    assert.match(doc, /one image with up to five reference pictures, or two images with six or more/i);
+    assert.match(doc, /unchanged uses zero images/i);
+  }
+  assert.match(readDoc('introduction'), /Plus, Pro, and Max[^.]*custom emotes/);
+  assert.match(FEATURE_LANDINGS['ai-discord-bot'].availability, /Plus, Pro, and Max include custom server emotes/);
   assert.match(plans, /Basic AI chat.*10\/day.*200\/month.*30\/day.*600\/month/is);
   assert.match(plans, /Fresh channel summaries.*3\/month.*10\/month.*100\/month.*300\/month/is);
   assert.match(plans, /AI web searches.*10\/month.*30\/month.*200\/month.*500\/month/is);
@@ -79,7 +88,7 @@ test('documentation reflects current commercial and product contracts', () => {
   assert.match(commands, /ai summary/);
   assert.match(commands, /<code>\/ai personality<\/code>/);
   assert.doesNotMatch(commands, /ai style|Personality Shop/);
-  assert.match(commands, /ai-admin emote/);
+  assert.match(commands, /ai-admin emote[^]*?custom server emote on Plus, Pro, or Max\./);
   assert.match(commands, /confirmation for 350 AI Credits/);
   assert.doesNotMatch(commands, /350-Acosmicoin/i);
   assert.doesNotMatch(commands, /ai memory &lt;add/);

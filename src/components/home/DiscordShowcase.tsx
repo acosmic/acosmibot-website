@@ -629,7 +629,7 @@ const AI_SLIDES: AiSlide[] = [
   { id: 'search', label: 'Web search', detail: 'Looks things up on the live web when a question needs current facts.', View: AiSearchScene },
   { id: 'reminders', label: 'Reminders', detail: 'Saves a reminder from plain language and DMs the member when it is due.', View: AiReminderScene },
   { id: 'images', label: 'Images', detail: 'Generates an image once the requester approves the prompt and the cost.', View: AiImageScene },
-  { id: 'emotes', label: 'Emotes', detail: 'Turns an image into a custom emote and adds it to your server.', View: AiEmoteScene },
+  { id: 'emotes', label: 'Emotes', detail: 'On Plus, Pro, and Max, turn a picture into a custom server emote.', View: AiEmoteScene },
 ];
 
 // Mirrors the result embed built in Cogs/Slots.py. Four gems pay 15 × the rare
