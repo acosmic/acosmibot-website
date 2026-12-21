@@ -1,10 +1,9 @@
 import { SavedSettings } from '@/features/setup/SavedSettings';
 import { Guide, step, toggle } from '@/features/setup/Guide';
 import { AiChannelScopeSection, AiToolSwitches } from './BehaviorTab';
-import { AI_TOOL_CATALOG, BASIC_AI_TOOLS } from './useAiConfig';
 import React, { useMemo } from 'react';
 import { useParams, useSearchParams } from 'react-router-dom';
-import { useAiConfig, AiConfig, advancedAiPayload, basicAiPayload } from './useAiConfig';
+import { useAiConfig, AiConfig, advancedAiPayload, basicAiPayload, editableAiTools } from './useAiConfig';
 import { resolveAiTab } from './aiTabs';
 import { AiStatusStrip } from './AiStatusStrip';
 import { PersonalityTab } from './PersonalityTab';
@@ -34,13 +33,12 @@ export const AiPage: React.FC = () => {
   if (form.personalities.length === 0) return <div>No AI personalities found.</div>;
 
   const locked = !hasAccess;
-  // Free and Plus send only the keys every plan may change; Pro and Max send the whole editable config.
   const saveAiConfig = () => save(locked ? basicAiPayload(form) : advancedAiPayload(form));
   // Free and Plus never send takeover keys, so only Pro and Max validate them.
   const takeoverProblems = locked ? {} : takeoverErrors(form);
   const takeoverInvalid = Object.keys(takeoverProblems).length > 0;
 
-  const tools = locked ? BASIC_AI_TOOLS : AI_TOOL_CATALOG.map((t) => t.name);
+  const tools = editableAiTools(tier);
   const enabledTools = tools.filter((name) => form.tools[name]);
   const channelList = (ids: string[]) =>
     ids.map((id) => '#' + (textChannels.find((c) => c.id === id)?.name ?? 'unavailable')).join(', ') || 'None';
@@ -138,7 +136,7 @@ export const AiPage: React.FC = () => {
           ),
           step(
             'Which tools can AI use?',
-            'Choose tools for AI replies. Slash commands keep their own settings.',
+            'Choose which tools Acosmibot can use in chat.',
             `${enabledTools.length} of ${tools.length} tools enabled`,
             <AiToolSwitches form={form} setForm={setForm} available={tools} />,
           ),

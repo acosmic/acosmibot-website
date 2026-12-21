@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { planFor, planQuestions } from '../src/features/setup/planQuestions.ts';
+import { aiChoice, planFor, planQuestions } from '../src/features/setup/planQuestions.ts';
 
 test('the plan finder follows the tier cards and uses compact choices in a dialog', () => {
   const page = readFileSync(new URL('../src/pages/PremiumPage.tsx', import.meta.url), 'utf8');
@@ -44,5 +44,13 @@ test('a higher AI allowance or multiple X accounts can change the suggested tier
   assert.equal(planFor({ roles: 1, embeds: 5, ai: 0 }), 'free');
   assert.equal(planFor({ roles: 2, ai: 0 }), 'plus');
   assert.equal(planFor({ accounts: 2, analytics: 1 }), 'pro');
-  assert.equal(planFor({ accounts: 3, ai: 2 }), 'max');
+  assert.equal(planFor({ accounts: 3, ai: aiChoice.highest }), 'max');
+});
+
+test('AI emotes require Plus and do not override a higher requirement', () => {
+  const ai = planQuestions().steps.find(step => step.field === 'ai')!;
+  assert.deepEqual(ai.options.map(({ value }) => planFor({ ai: value })), ['free', 'plus', 'pro', 'max']);
+  const emotes = ai.options.find(option => option.label.includes('emotes'))!;
+  assert.equal(planFor({ ai: emotes.value }), 'plus');
+  assert.equal(planFor({ ai: emotes.value, accounts: 2 }), 'pro');
 });

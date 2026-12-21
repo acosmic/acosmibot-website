@@ -47,7 +47,7 @@
       <h3>Role permission answers</h3>
       <p>Explicit questions about a role's permissions or which roles grant a permission read the live base server-role flags. Results include <code>@everyone</code> and managed roles and distinguish a direct permission grant from effective access through <strong>Administrator</strong>. Channel overwrites and a member's other roles can change that member's final permissions, so this is not presented as a complete member permission audit.</p>
     </div>
-    <p>Managers can independently enable or disable model-facing tools in AI settings: every plan controls image generation, image analysis, web search, image search, and channel summaries, and Pro and Max control every tool. A tool switch affects natural-language AI use only and does not disable the corresponding slash command. Final text still crosses Acosmibot's output-screening, trusted-link, and Discord-mention boundaries before delivery.</p>
+    <p>Every plan lets managers control image generation, image analysis, web search, image search, and channel summaries. Plus adds switches for creating and inspecting emotes. Pro and Max let managers control every AI tool. Acosmibot screens replies, checks links, and limits Discord mentions before delivery.</p>
   </section>
 
   <section class="docs-section">
@@ -277,7 +277,8 @@
       <div class="command-card">
         <div class="command-signature">/ai-admin emote name:&lt;name&gt; description:&lt;prompt&gt;</div>
         <div class="command-description">
-          Generate and install a transparent custom server emote after an editable confirmation. This is Max-only and requires Manage Server plus the requester's and bot's relevant expression permissions and an available static emote slot.
+          Generate and install a custom server emote on Plus, Pro, or Max. This command requires Manage Server and runs immediately.
+          You and Acosmibot each need Create Expressions or Manage Expressions, and the server needs a free static emoji slot.
         </div>
         <div class="command-examples">
           <h4>Example:</h4>
@@ -285,6 +286,13 @@
         </div>
       </div>
 
+    </div>
+
+    <div class="info-card info-card-info">
+      <h3>Custom server emotes in AI chat</h3>
+      <p>On Plus, Pro, and Max, Acosmibot can recognize your server’s custom emotes and create new ones. In Discord, mention Acosmibot and ask it to draw a new emote, or reply to a picture and ask it to add the picture unchanged. Check the name and artwork instructions before you confirm.</p>
+      <p>Open <strong>Conversation → AI chat → Edit AI settings</strong> on the server dashboard. In <strong>All steps</strong>, choose <strong>Which tools can AI use?</strong> Under <strong>Media</strong>, turn <strong>Emote Creation</strong> and <strong>Emote Inspection</strong> on or off separately. Review your changes and select <strong>Save AI settings</strong>. Check that Emote Creation is on before running <code>/ai-admin emote</code>. The bot checks this setting before uploading.</p>
+      <p>Emotes share your server's monthly image allowance with AI art. Generating an emote uses one image with up to five reference pictures, or two images with six or more. Uploading an existing picture unchanged uses zero images.</p>
     </div>
 
     <div class="info-card info-card-info">
@@ -320,14 +328,14 @@
 
   <section class="docs-section">
     <h2>Personalities and the AI Customization Page</h2>
-    <p>Open your server in the <a href="/servers" target="_blank">server dashboard</a> and choose <strong>AI Customization</strong> in the sidebar's AI group. A status strip at the top shows whether AI Chat is on, the personality you chose for the server and its intensity, any member takeover that is running and how long it has left, and a link to the server's AI allowance and credits. On Pro and Max, <strong>End early</strong> stops a takeover right away; Acosmicoins are not refunded.</p>
-    <p>Below the strip are three tabs: <strong>Personality</strong>, <strong>Memory</strong>, and <strong>Behavior</strong>. Changes on every tab are kept until you press <strong>Save Changes</strong>.</p>
+    <p>Open your server in the <a href="/servers" target="_blank">server dashboard</a> and choose <strong>AI chat</strong> under <strong>Conversation</strong> to open <strong>AI Customization</strong>. A status strip at the top shows whether AI Chat is on, the personality you chose for the server and its intensity, any member takeover that is running and how long it has left, and a link to the server's AI allowance and credits. On Pro and Max, <strong>End early</strong> stops a takeover right away; Acosmicoins are not refunded.</p>
+    <p>Select <strong>Edit AI settings</strong> and open <strong>All steps</strong> to jump to a setting. Review your changes and select <strong>Save AI settings</strong>.</p>
 
     <div class="info-card info-card-info">
-      <h3>Personality tab</h3>
+      <h3>Server personality</h3>
       <ul>
         <li>All built-in personalities are listed, followed by <strong>Your personalities</strong> for the ones your server made. Click a card to preview it with a short description and a written example conversation.</li>
-        <li>A <strong>Live</strong> badge marks the personality saved for your server. A button such as <strong>Use Cowboy for this server</strong> chooses that personality; it goes live when you press Save Changes. During a member takeover you can still choose; your choice goes live when the takeover ends.</li>
+        <li>A <strong>Live</strong> badge marks the personality saved for your server. A button such as <strong>Use Cowboy for this server</strong> chooses that personality; it goes live when you select <strong>Save AI settings</strong>. During a member takeover you can still choose; your choice goes live when the takeover ends.</li>
         <li>Intensity, from 1 (Subtle) to 5 (Full character), is one setting for the whole server, shown under <strong>Server voice</strong>. It applies to whichever personality is live. It starts at 3 when you move from Acosmibot to another personality, and Acosmibot's own voice has no intensity setting.</li>
         <li><strong>Customize</strong> makes an editable copy of a built-in personality, and <strong>Create a personality</strong> starts a blank one. A server can have up to 12 of its own. If you customize the personality your server uses, the copy becomes the server's choice and goes live when you save.</li>
         <li>In the editor you set a name, reply length, a short description, a backstory, a motivation, a comedic quirk, style choices such as mood and attitude, and optional catchphrases, recurring themes, and names for the audience.</li>
@@ -341,14 +349,14 @@
       <p>Free and Plus servers always use Acosmibot's own voice. They can still open the Personality tab to browse every built-in personality and its written examples, and move the <strong>Example strength</strong> slider to compare the five intensity levels. Nothing there is saved. Choosing, customizing, or creating a personality, Try it, member takeovers, Memory, and ambient chat need Pro or Max.</p>
     </div>
 
-    <p>The <strong>Memory</strong> tab turns member memory on or off, picks channels where the AI does not learn, and lets managers review or clear memories. The <strong>Behavior</strong> tab holds the AI tool switches, channel restrictions, the server timezone, and ambient chat.</p>
+    <p>On Pro and Max, open <strong>All steps</strong> to change memory and ambient replies. You can choose where the bot learns and review or clear saved memories.</p>
 
     <div class="info-card info-card-success">
       <h3>What personality can and cannot change</h3>
       <ul>
         <li>Personality changes the wording and presentation of a finished answer.</li>
         <li>It cannot grant Discord permissions, change verified facts, select unavailable tools, override safety, or bypass quotas.</li>
-        <li>Each model-facing AI tool has its own switch. Disabling AI tool use does not disable the tool's normal slash command.</li>
+        <li>Changing the personality leaves the server’s tool settings in place.</li>
         <li>Older free-form personality prompts are not used. The editor asks you to describe that personality's voice again to update it.</li>
       </ul>
     </div>

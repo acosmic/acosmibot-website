@@ -83,6 +83,7 @@ const TIERS: TierCardDef[] = [
       { text: '25 custom commands' },
       { text: '10 reaction role messages' },
       { text: '100 custom embeds' },
+      { text: 'AI custom server emotes' },
       { text: 'Priority support' },
       { text: 'No AI memory, custom personalities, or ambient replies', disabled: true },
     ],
@@ -310,7 +311,7 @@ export const PricingPage: React.FC = () => {
               <span>Plan trajectory</span>
               <h2 id="pricing-plans-title">Every tier keeps the same connected core.</h2>
             </div>
-            <p>Capacity grows along the path. AI tools, memory, and personalities enter the system at Pro.</p>
+            <p>Every plan includes AI art. Plus adds custom server emotes. Pro adds memory, personalities, and ambient replies. Max raises AI limits.</p>
           </div>
 
           <div className="pricing-plan-track" aria-hidden="true">
@@ -336,12 +337,12 @@ export const PricingPage: React.FC = () => {
           <div className="pricing-briefing__intro">
             <span>Signal briefing</span>
             <h2 id="pricing-briefing-title">Pick the pressure point you need to relieve.</h2>
-            <p>Plus adds community intelligence and raises operating limits. Pro activates the complete AI layer. Max expands AI capacity.</p>
+            <p>Choose a plan based on the features you need and how often your members use them.</p>
           </div>
           <div className="pricing-briefing__signals">
             <PremiumNote icon={<Radio />} title="Creator growth" text="Plus expands Twitch, YouTube, and Kick tracking to five per platform and adds one X account. Pro and Max raise X tracking to three." />
             <PremiumNote icon={<ShieldCheck />} title="Community operations" text="Plus adds 7, 30, and 90-day analytics, configurable weekly recaps, Better Social Embeds reporting, and higher automation limits." />
-            <PremiumNote icon={<Sparkles />} title="AI systems" text="Every plan can try AI images, vision, web search, and channel summaries within monthly allowances. Pro adds memory, personalities, and ambient replies; Max raises the usage ceilings." />
+            <PremiumNote icon={<Sparkles />} title="AI art and emotes" text="Plus, Pro, and Max include custom emotes. Generating one uses one image from your monthly allowance, or two with six or more reference pictures. Uploading a picture unchanged uses zero images." />
             <PremiumNote
               icon={<BarChart3 />}
               title="Billing control"

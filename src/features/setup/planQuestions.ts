@@ -18,6 +18,8 @@ function counts(...limits: number[]) {
   });
 }
 
+export const aiChoice = { basic: 0, emotes: 1, personality: 2, highest: 3 } as const;
+
 const questions: Question[] = [
   {
     field: 'creators', title: 'How many creators will you track per platform?',
@@ -51,11 +53,12 @@ const questions: Question[] = [
   },
   {
     field: 'ai', title: 'What do you want from AI?',
-    hint: 'Every plan includes AI chat with usage limits.',
+    hint: 'Every plan includes AI chat and image generation within usage limits.',
     options: [
-      { value: 0, label: 'Basic AI chat' },
-      { value: 1, label: 'Memory, personalities and ambient replies' },
-      { value: 2, label: 'All AI features with the highest limits' },
+      { value: aiChoice.basic, label: 'AI chat and images' },
+      { value: aiChoice.emotes, label: 'Create custom server emotes' },
+      { value: aiChoice.personality, label: 'Memory, personalities and ambient replies' },
+      { value: aiChoice.highest, label: 'All AI features with the highest limits' },
     ],
   },
 ];
@@ -70,10 +73,12 @@ export function planQuestions(task?: Task, capacity = 0) {
   const field = task && taskFields[task];
   const first = questions.find(q => q.field === field);
   if (!first) return { steps: questions, initial: {} as Answers };
-  const initial: Answers = { [first.field]: capacity || 1 };
+  const initial: Answers = { [first.field]: first.field === 'ai' ? aiChoice.personality : capacity || 1 };
   return { steps: [first, ...questions.filter(q => q !== first)], initial };
 }
 
 export function planFor({ creators = 0, commands = 0, roles = 0, embeds = 0, accounts = 0, analytics, ai }: Answers) {
-  return ai === 2 ? 'max' : suggestedPlan(creators, commands, accounts, !!analytics, ai === 1, roles, embeds);
+  if (ai === aiChoice.highest) return 'max';
+  const tier = suggestedPlan(creators, commands, accounts, !!analytics, ai === aiChoice.personality, roles, embeds);
+  return tier === 'free' && ai === aiChoice.emotes ? 'plus' : tier;
 }
