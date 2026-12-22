@@ -5,7 +5,7 @@ import { createPreview } from './guide-scenes.mjs';
 import { buildReference } from './guide-reference.mjs';
 import { riderArt } from './rocket-art.mjs';
 import { seasonTheme } from './seasonal.mjs';
-import { drawGate, drawPowerUp } from './entity-art.mjs';
+import { drawGate } from './entity-art.mjs';
 
 const pad = (i) => String(i).padStart(2, '0');
 export function mountGuide({ root, instructions, panels, riderImage, reduced, hangar }) {
@@ -169,11 +169,10 @@ export function mountGuide({ root, instructions, panels, riderImage, reduced, ha
       paint(ctx, view, art, image, Math.max(0.01, (elapsed - trigger) / 1000));
     } else paint(ctx, view, art, image, dt / 1000);
     const id = items[active].id;
-    if (id.startsWith('gate-') || id.startsWith('pu-')) {
+    if (id.startsWith('gate-')) {
       ctx.save();
       ctx.translate(82, 455);
-      if (id.startsWith('gate-')) drawGate(ctx, 122, id.slice(5));
-      else drawPowerUp(ctx, 122, id.slice(3));
+      drawGate(ctx, 122, id.slice(5));
       ctx.restore();
     }
     $('cue').textContent = view.label;

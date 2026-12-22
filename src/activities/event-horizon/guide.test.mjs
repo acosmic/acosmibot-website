@@ -26,3 +26,23 @@ test('each clip has isolated state and rewinds to its initial frame', () => {
     assert.deepEqual(sample(0), start, item.id);
   }
 });
+
+test('power-ups have stable numeric IDs for lighting and rotation up to collection', () => {
+  for (const kind of S.POWERUPS) {
+    const sample = createPreview(items.find(item => item.id === 'pu-' + kind));
+    const { id } = sample(0).run.powerups[0];
+    assert.ok(Number.isFinite(id));
+    assert.equal(sample(1.1).run.powerups[0].id, id);
+    assert.equal(sample(1.9).run.powerups.length, 0);
+  }
+});
+
+test('Magnet draws shards from both sides of the lane after collection', () => {
+  const sample = createPreview(items.find(item => item.id === 'pu-magnet'));
+  const radii = t => sample(t).run.objects.map(o => o.radius);
+  const before = radii(1.1);
+  assert.deepEqual(radii(1.82), before);
+  const after = radii(2.1);
+  assert.ok(after[0] > before[0] && after[1] < before[1]);
+  assert.deepEqual(radii(3.8), []);
+});

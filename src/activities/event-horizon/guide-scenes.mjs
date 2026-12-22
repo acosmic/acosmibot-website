@@ -254,13 +254,21 @@ export function createPreview(item) {
     }
     if (k.startsWith('pu-')) {
       let kind = k.slice(3);
-      if (t < 1.83) r.powerups = [{ kind, angle: a, size: 0.045, radius: 0.793 }];
+      if (t < 1.83) r.powerups = [{ id: 1, kind, angle: a, size: 0.035, radius: 0.793 }];
       else {
         label = item.name.toUpperCase();
         if (kind === 'shield') r.shield = +(t < 3);
         else r.timers[kind] = (kind === 'slow' ? 5 : 8) + 1.83 - t;
       }
-      if (kind === 'magnet' && t < 3.03) rock(0.6 + 0.193 * ease((t - 1.8) / 1.14), a + 0.64, 'shard', 0.028);
+      if (kind === 'magnet') {
+        // Mirror moveObjects: shards within one radian approach the pilot at 0.3 radii/s.
+        const pull = Math.max(0, t - 1.83) * 0.3;
+        for (const [id, offset, lane] of [[2, 0.54, 0.65], [3, 0.94, 1.01]]) {
+          const angle = a + offset;
+          const radius = lane + Math.sign(y - lane) * Math.min(pull, Math.abs(y - lane));
+          if (angle > 0.145) rock(radius, angle, 'shard', 0.028, id);
+        }
+      }
       if (kind === 'shield') {
         rock(0.79, a + 0.61);
         if (t >= 3) {
