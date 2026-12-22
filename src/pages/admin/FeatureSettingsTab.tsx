@@ -1,3 +1,4 @@
+import { offerPeriod } from '@/utils/offer';
 import { EventHorizonSeasons } from './EventHorizonSeasons';
 import { EventHorizonPerf } from './EventHorizonPerf';
 import React, { useEffect, useState } from 'react';
@@ -381,7 +382,7 @@ export const FeatureSettingsTab: React.FC = () => {
                         }}
                       >
                         {status.promotion.status === 'valid'
-                          ? `${status.promotion.percent_off}% off · first ${status.promotion.duration_in_months} months · through ${formatPromotionEnd(status.promotion.redeem_by)}`
+                          ? `${status.promotion.percent_off}% off · first ${offerPeriod(status.promotion.duration_in_months)} · ${status.promotion.redeem_by ? `through ${formatPromotionEnd(status.promotion.redeem_by)}` : 'No end date set'}`
                           : status.promotion.status === 'ended'
                             ? 'offer ended · full monthly price active'
                             : status.promotion.reasons.map(readableReadinessReason).join(', ') || status.promotion.status}

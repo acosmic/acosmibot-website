@@ -1162,6 +1162,32 @@ body:has(.plan-finder__dialog[open]) { overflow: hidden; }
     line-height: 1.6;
 }
 
+.pricing-partner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 16px 32px;
+    margin-top: 36px;
+    padding: 28px 0;
+    border-block: 1px solid var(--pricing-border);
+}
+
+.pricing-partner h2 { font-size: 1.45rem; margin: 0; }
+.pricing-partner p { max-width: 70ch; margin: 8px 0 0; color: var(--pricing-secondary); }
+.pricing-partner a {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 44px;
+    font-weight: 700;
+    color: var(--pricing-cyan-bright);
+    text-underline-offset: 4px;
+}
+.pricing-partner a:hover { color: var(--pricing-text); }
+.pricing-partner a:focus-visible { outline: 2px solid currentColor; outline-offset: 4px; }
+.pricing-partner svg { width: 18px; }
+
 .pricing-close {
     position: relative;
     display: grid;
