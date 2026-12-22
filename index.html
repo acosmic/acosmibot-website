@@ -26,13 +26,25 @@
     <meta name="twitter:description" content="Add one Discord bot for agentic AI, leveling, economy, games, rank cards, stream alerts, moderation, reaction roles, giveaways, and more." />
     <meta name="twitter:image" content="https://acosmibot.com/images/acosmibot-og.png?v=2" />
     <meta name="theme-color" content="#00D9FF" />
-    <script src="/scripts/config.js"></script>
+    <script defer src="/scripts/config.js"></script>
+    <!-- page-load-style -->
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700;800&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
   </head>
   <body>
+    <div id="page-wait" hidden data-actions="false">
+      <img alt="" width="66" height="66" src="/images/blog/acowave.png" />
+      <span id="page-wait-message" role="status">Loading Acosmibot…</span>
+      <span class="wait-signal" aria-hidden="true"></span>
+      <div class="wait-actions">
+        <button type="button">Retry</button>
+        <a href="/status" target="_blank" rel="noopener">System status</a>
+      </div>
+    </div>
+    <!-- initial-content -->
     <div id="root"></div>
+    <!-- page-load-script -->
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

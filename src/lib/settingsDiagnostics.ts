@@ -70,6 +70,10 @@ export function reportSetupIssue(kind: 'validation' | 'conflict' | 'draft' | 'sa
   if (context) report({ ...context, step }, kind, reason);
 }
 
+export function reportRouteTimeout() {
+  report(current(), 'chunk', navigator.onLine === false ? 'offline' : 'timeout');
+}
+
 export function reportSettingsError(kind: 'render' | 'runtime' | 'promise' | 'chunk', error?: unknown) {
   if (error instanceof DOMException && error.name === 'AbortError') return;
   const reason = kind === 'chunk' ? 'stale' : error instanceof TypeError ? 'type_error' :

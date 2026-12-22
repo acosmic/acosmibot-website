@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { reloadOnce } from '../src/lib/pageLoad.ts';
 import assert from 'node:assert/strict';
 
 import { isChunkLoadError, recoverChunk, reloadForNewDeploy } from '../src/lib/versionSkew.ts';
@@ -12,7 +13,8 @@ Object.assign(globalThis, {
     getItem: (key: string) => storage.get(key) ?? null,
     setItem: (key: string, value: string) => storage.set(key, value),
   },
-  window: { location: { reload: () => { reloads += 1; } } },
+  document: { visibilityState: 'visible' },
+  window: { pageLoad: { recover: () => reloadOnce(() => false) }, location: { reload: () => { reloads += 1; } } },
 });
 
 const staleChunk = () => Promise.reject(
@@ -55,4 +57,14 @@ test('errors that are not chunk failures propagate untouched', async () => {
   const boom = new Error('Cannot read properties of undefined');
   await assert.rejects(recoverChunk(() => Promise.reject(boom))(), /Cannot read properties/);
   assert.equal(reloads, 1);
+});
+
+test('a late failure from an abandoned route cannot reload the next page', async () => {
+  let attempts = 0;
+  window.pageLoad.recover = () => { attempts++; return false; };
+  window.location.href = 'https://acosmibot.com/blog';
+  const chunk = recoverChunk(staleChunk)();
+  window.location.href = 'https://acosmibot.com/pricing';
+  await assert.rejects(chunk, /Failed to fetch/);
+  assert.equal(attempts, 0);
 });

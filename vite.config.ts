@@ -2,7 +2,7 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { BlogContent } from './src/pages/blog/BlogContent';
 import { BLOG_PATHS } from './src/seo/blog';
-import { defineConfig } from 'vite';
+import { defineConfig, transformWithEsbuild } from 'vite';
 import type { Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import path from 'path';
@@ -161,9 +161,30 @@ const applyHead = (source: string, pathname: string, indexable = true) => {
   return html;
 };
 
+// The first-paint UI must not wait on any of the resources it monitors.
+// Keep build-time public content outside the React mount until a route commits.
+const pageLoadShell = (): Plugin => ({
+  name: 'acosmibot-page-load-shell',
+  async transformIndexHtml(html, context) {
+    if (context.filename !== path.resolve(__dirname, 'index.html')) return html;
+    const file = path.resolve(__dirname, 'src/lib/pageLoad.ts');
+    const source = readFileSync(file, 'utf8') + '\nwindow.pageLoad = installPageLoad();';
+    const { code } = await transformWithEsbuild(source, file, { format: 'iife', minify: true, target: 'es2020' });
+    const css = ['page-load', 'seo-prerender']
+      .map(name => readFileSync(path.resolve(__dirname, 'src/styles/' + name + '.css'), 'utf8')).join('\n');
+    return html.replace('<!-- page-load-style -->', () => `<style>${css}</style>`)
+      .replace('<!-- page-load-script -->', () => `<script>${code}</script>`)
+      // Fetch the main style immediately, without blocking the static shell.
+      .replace(/<link rel="stylesheet" crossorigin href="([^"]+)">/g, (_, href) =>
+        `<link rel="preload" as="style" crossorigin href="${href}">\n` +
+        `<link rel="stylesheet" crossorigin href="${href}" data-app-style media="print" onload="this.media='all'">\n` +
+        `<noscript><link rel="stylesheet" crossorigin href="${href}"></noscript>`);
+  },
+});
+
 const injectRoot = (source: string, body: string) => source.replace(
-  '<div id="root"></div>',
-  `<div id="root">${body}</div>`,
+  '<!-- initial-content -->',
+  () => `<div id="initial-page">${body}</div>`,
 );
 
 const seoStaticPages = (): Plugin => ({
@@ -193,8 +214,7 @@ const seoStaticPages = (): Plugin => ({
       writeFileSync(destination, html);
     }
 
-    const appShell = applyHead(shell, '/dashboard', false)
-      .replace('<div id="root"></div>', '<div id="root"></div>');
+    const appShell = applyHead(shell, '/dashboard', false);
     writeFileSync(path.join(outputDir, 'app-shell.html'), appShell);
 
     const notFoundBody = `
@@ -244,7 +264,7 @@ const eventHorizonEngineHash = createHash('sha256')
   .digest('hex');
 
 export default defineConfig({
-  plugins: [react(), seoStaticPages()],
+  plugins: [react(), pageLoadShell(), seoStaticPages()],
   define: { __EH_ENGINE_HASH__: JSON.stringify(eventHorizonEngineHash) },
   base: '/',
   server: {
@@ -273,6 +293,12 @@ export default defineConfig({
     // Event Horizon's display font is inlined: the Activity gateway serves only JS/CSS/images.
     assetsInlineLimit: (filePath: string) => (filePath.includes('@fontsource/chakra-petch') ? true : undefined),
     rollupOptions: {
+      output: {
+        // Keep Lucide's tree-shaken icon modules together, including Play.
+        manualChunks(id) {
+          if (id.includes('/node_modules/lucide-react/')) return 'icons';
+        },
+      },
       input: {
         main: path.resolve(__dirname, 'index.html'),
         'event-horizon': path.resolve(__dirname, 'activities/event-horizon/index.html'),

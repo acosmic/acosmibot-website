@@ -1,0 +1,30 @@
+/* Inline these essentials so recovery doesn't depend on a second download. */
+html:not([data-page-state="ready"]) body { margin: 0; background: #050a10; color: #f4fbff; }
+#initial-page { font: 16px/1.6 system-ui, sans-serif; overflow-wrap: anywhere; }
+html[data-page-state="failed"] #initial-page + #root { display: none; }
+#initial-page a { color: #67ecff; }
+#initial-page img { max-width: 100%; height: auto; }
+#page-wait[hidden], #page-wait button[hidden], #page-wait[data-actions="false"] .wait-actions { display: none; }
+#page-wait {
+  color: #f4fbff; background: #08111a; font: 600 16px/1.45 Poppins, system-ui, sans-serif;
+  display: flex; align-items: center; justify-content: center; text-align: center;
+  flex-direction: column; gap: 14px; padding: 24px; min-height: 100svh; box-sizing: border-box;
+  background-image: radial-gradient(ellipse at 50% 45%, #10334788, transparent 58%);
+}
+#page-wait img { width: 66px; height: 66px; object-fit: contain; }
+#page-wait img, #page-wait .wait-signal { animation: wait-breathe 2s ease-in-out infinite alternate; }
+#page-wait .wait-signal { width: 40px; height: 3px; background: #67ecff; border-radius: 2px; }
+#page-wait[data-actions="true"] * { animation: none; }
+#page-wait .wait-actions { display: flex; align-items: center; flex-wrap: wrap; justify-content: center; gap: 16px; }
+#page-wait button, #page-wait a { font: inherit; display: inline-flex; align-items: center; min-height: 44px; }
+#page-wait button { cursor: pointer; background: #67ecff; color: #071622; border: 0; border-radius: 10px; padding: 8px 18px; }
+#page-wait a { color: #67ecff; text-underline-offset: 3px; }
+#page-wait:is(:has(+ #initial-page), [data-transition="true"]) {
+  position: sticky; top: 0; z-index: 100; flex-direction: row; flex-wrap: wrap;
+  padding: 8px 16px; gap: 8px 16px; min-height: 60px; font-size: 14px; border-bottom: 1px solid #294253;
+}
+#page-wait:is(:has(+ #initial-page), [data-transition="true"]) img { width: 38px; height: 38px; }
+#page-wait:is(:has(+ #initial-page), [data-transition="true"]) .wait-signal { display: none; }
+#page-wait[data-transition="true"] { position: fixed; inset: 0 0 auto; z-index: 1100; }
+@keyframes wait-breathe { from { opacity: .68 } to { opacity: 1 } }
+@media (prefers-reduced-motion: reduce) { #page-wait * { animation: none !important; } }

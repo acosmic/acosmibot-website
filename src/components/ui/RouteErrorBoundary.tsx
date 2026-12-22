@@ -23,6 +23,7 @@ export class RouteErrorBoundary extends Component<Props, State> {
   }
 
   public componentDidCatch(error: Error, errorInfo: ErrorInfo) {
+    window.pageLoad.finish(true);
     reportSettingsError(isChunkLoadError(error) ? 'chunk' : 'render', error);
     console.error('Route failed to render:', error, errorInfo);
   }
@@ -36,15 +37,16 @@ export class RouteErrorBoundary extends Component<Props, State> {
       <div className="container" style={{ paddingTop: '40px' }}>
         <CenteredMessage
           icon={stale ? <RefreshCw aria-hidden="true" size={32} /> : <TriangleAlert aria-hidden="true" size={32} />}
-          title={stale ? 'Acosmibot has been updated' : 'Something went wrong'}
+          title={stale ? 'This page couldn’t load' : 'Something went wrong'}
           subtitle={stale
-            ? 'This tab is running an older version of the site. Reload to pick up the latest.'
+            ? 'Check your connection and try again.'
             : error.message}
         />
         <div style={{ textAlign: 'center' }}>
           <button className="btn primary" onClick={() => window.location.reload()}>
-            Reload page
+            Retry
           </button>
+          <a className="btn" href="/status" target="_blank" rel="noopener">System status</a>
         </div>
       </div>
     );

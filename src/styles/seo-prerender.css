@@ -91,3 +91,14 @@
   max-width: 100%;
   height: auto;
 }
+
+.seo-prerender .blog-main :is(.meta, .launch) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+.seo-prerender .blog-main .poster {
+  margin: 20px 0;
+}
