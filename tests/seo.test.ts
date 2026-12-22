@@ -50,8 +50,9 @@ test('documentation reflects current commercial and product contracts', () => {
   const readDoc = (slug: string) => readFileSync(`${testDir}../public/docs/views/${slug}-view.html`, 'utf8');
 
   const plans = readDoc('subscription-plans');
-  assert.match(plans, /20% off the first two monthly payments/i);
-  assert.match(plans, /December 31, 2026/i);
+  assert.match(plans, /50% off the first month/i);
+  assert.match(plans, /Limited time only/i);
+  assert.doesNotMatch(plans, /December 31, 2026/i);
   const emoteRow = plans.match(/<tr><td>Custom server-emote awareness and creation<\/td>(.*?)<\/tr>/s);
   assert.ok(emoteRow);
   assert.deepEqual(Array.from(emoteRow[1].matchAll(/<td[^>]*>(.*?)<\/td>/g), cell => cell[1]),

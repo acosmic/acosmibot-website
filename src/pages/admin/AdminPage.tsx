@@ -1,3 +1,4 @@
+import { PartnerRequests } from '@/features/partners/PartnerRequests';
 /**
  * THESIS: Owner administration is a subsystem console, not a long strip of interchangeable tabs.
  * OWN-WORLD: Restrained observatory shell, persistent module rail, dense ledgers, and literal status signals.
@@ -58,6 +59,7 @@ const ADMIN_TABS = [
   { id: 'live', label: 'Live Activity', group: 'Now', description: 'Watch commands, AI routes, tools, and website actions as they happen.', icon: Activity },
   { id: 'signins', label: 'Sign-In Log', group: 'Security', description: 'Review recent website authentication events and reveal network details only when needed.', icon: Fingerprint },
   { id: 'servers', label: 'Servers', group: 'Network', description: 'Inspect every connected Discord server, its status, subscription, and stored configuration.', icon: Server },
+  { id: 'partners', label: 'Partner Requests', group: 'Network', description: 'Review server applications, trial decisions and notification delivery.', icon: Send },
   { id: 'grants', label: 'Premium Grants', group: 'Network', description: 'Issue, schedule, extend, revoke, and restore audited complimentary server access.', icon: BadgeCheck },
   { id: 'botstats', label: 'Bot Stats', group: 'Telemetry', description: 'Observe bot health, runtime signals, and system-wide operating totals.', icon: Activity },
   { id: 'aitraces', label: 'AI Traces', group: 'Telemetry', description: 'Follow content-free AI routing, provider, tool, safety, delivery, and settlement spans.', icon: Waypoints },
@@ -471,6 +473,7 @@ export const AdminPage: React.FC = () => {
           </div>
         )}
 
+        {tab === 'partners' && <div className="admin-surface"><PartnerRequests /></div>}
         {tab === 'grants' && (
           <div className="admin-surface">
             <PremiumGrantsTab />

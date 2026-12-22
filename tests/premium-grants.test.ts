@@ -36,3 +36,19 @@ test('admin mutations invalidate both grant and guild entitlement queries', () =
   assert.match(grants, /invalidateQueries\(\{ queryKey: \['guilds'\] \}\)/);
   assert.match(grants, /invalidateQueries\(\{ queryKey: \['user', 'guilds'\] \}\)/);
 });
+
+test('partner applications and owner approvals use the same trial terms', async () => {
+  const pricing = await readFile(new URL('../src/pages/PremiumPage.tsx', import.meta.url), 'utf8');
+  assert.match(pricing, /one free month of Plus, Pro, or Max/);
+  assert.match(pricing, /mailto:support@acosmibot.com\?subject=Community%20Partner/);
+  const review = await readFile(new URL('../src/features/partners/PartnerRequests.tsx', import.meta.url), 'utf8');
+  assert.match(review, /useState\(item.recommended\)/);
+  assert.match(review, /review.mutate\('approve'\)/);
+  assert.match(pricing, /Apply for a trial/);
+});
+
+test('the launch offer labels a single month and supports older catalogs', async () => {
+  const { offerPeriod } = await import('../src/utils/offer.ts');
+  assert.equal(offerPeriod(1), 'month');
+  assert.equal(offerPeriod(2), '2 months');
+});

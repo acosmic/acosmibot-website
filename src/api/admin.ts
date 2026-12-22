@@ -348,7 +348,7 @@ export interface AdminStripeReadiness {
     active: boolean;
     percent_off: number;
     duration_in_months: number;
-    redeem_by: string;
+    redeem_by: string | null;
     eligible_cadences: string[];
     status: 'valid' | 'missing' | 'mismatched' | 'unavailable' | 'ended';
     reasons: string[];

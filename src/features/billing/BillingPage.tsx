@@ -1,3 +1,4 @@
+import { offerPeriod } from '@/utils/offer';
 import { SavedChannel, SavedSettings } from '@/features/setup/SavedSettings';
 import { useDirtyState } from '@/hooks/useDirtyState';
 import { Guide, step, toggle, choice, RoleNames } from '@/features/setup/Guide';
@@ -1039,12 +1040,12 @@ export const BillingPage: React.FC = () => {
             <div className="d-flex justify-content-between align-items-center mb-4 gap-3 flex-wrap">
               <div>
                 <h3 className="mb-0">Plans</h3>
-                {tier === 'free' && launchPromotionActive && (
+                {tier === 'free' && planInterval === 'monthly' && launchPromotionActive && (
                   <p className="billing-launch-offer mb-0 mt-1">
                     <Sparkles aria-hidden="true" />
                     <span>
                       <strong>{launchPromotion?.percent_off}% off</strong> the first{' '}
-                      {launchPromotion?.duration_in_months} monthly payments. Applied automatically.
+                      {offerPeriod(launchPromotion?.duration_in_months)}. Limited time only. Applied automatically.
                     </span>
                   </p>
                 )}
@@ -1110,7 +1111,7 @@ export const BillingPage: React.FC = () => {
                         </div>
                         {launchPrice && (
                           <div className="billing-plan-launch-copy">
-                            First {launchPromotion?.duration_in_months} months, then{' '}
+                            First {offerPeriod(launchPromotion?.duration_in_months)}, then{' '}
                             {priceFor('monthly', plan)}/month
                           </div>
                         )}

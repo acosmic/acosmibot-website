@@ -76,7 +76,7 @@ export interface SubscriptionLaunchPromotion {
   active: boolean;
   percent_off: number;
   duration_in_months: number;
-  redeem_by: string;
+  redeem_by: string | null;
   eligible_cadences: BillingInterval[];
   discounted_monthly_amounts_cents: Partial<Record<Exclude<PremiumTier, 'free'>, number>>;
 }

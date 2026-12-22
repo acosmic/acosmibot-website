@@ -1,3 +1,5 @@
+import { Application } from '@/features/partners/Application';
+import { offerPeriod } from '@/utils/offer';
 import { PlanFinder } from '@/features/setup/PlanFinder';
 import '@/features/setup/setup.css';
 import { pricingContext, setupUrl, taskFrom, taskTitle } from '@/features/setup/tasks';
@@ -177,6 +179,13 @@ export const PricingPage: React.FC = () => {
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
   const [searchParams, setSearchParams] = useSearchParams();
 
+  const [applying, setApplying] = useState(false);
+  useEffect(() => {
+    if (isAuthenticated && sessionStorage.getItem('partner-return')) {
+      sessionStorage.removeItem('partner-return');
+      setApplying(true);
+    }
+  }, [isAuthenticated]);
   const [pickerTier, setPickerTier] = useState<Exclude<PremiumTier, 'free'> | null>(null);
   const [billingInterval, setBillingInterval] = useState<BillingInterval>('monthly');
   const context = pricingContext(searchParams);
@@ -272,7 +281,7 @@ export const PricingPage: React.FC = () => {
               <i />
               <span>Monthly or annual</span>
               <i />
-              <span>{launchPromotionActive ? `${launchPromotion?.percent_off}% launch offer` : 'Free core included'}</span>
+              <span>{launchPromotionActive && billingInterval === 'monthly' ? 'Limited time only' : 'Free core included'}</span>
             </div>
           </div>
           <PricingOrbit interval={billingInterval} plans={displayTiers} />
@@ -284,7 +293,7 @@ export const PricingPage: React.FC = () => {
             <span className="pricing-control-deck__label">Billing frequency</span>
             <strong>{billingInterval === 'monthly'
               ? launchPromotionActive
-                ? `${launchPromotion?.percent_off}% off your first ${launchPromotion?.duration_in_months} months`
+                ? `${launchPromotion?.percent_off}% off your first ${offerPeriod(launchPromotion?.duration_in_months)}`
                 : 'Flexible monthly orbit'
               : 'Annual orbit · save up to 18%'}</strong>
           </div>
@@ -329,6 +338,22 @@ export const PricingPage: React.FC = () => {
               />
             ))}
           </div>
+        </section>
+
+        <section className="pricing-partner" aria-labelledby="partner-title">
+          <div>
+            <h2 id="partner-title">Community Partner Program</h2>
+            <p>Own a Discord server with 100+ members? Apply for one free month of Plus, Pro, or Max.
+              We review every application. We recommend Plus for 100–999 members, Pro for 1,000–4,999 and Max for 5,000 or more.</p>
+            <p>Free servers only. One trial per server. No card required or automatic renewal.</p>
+          </div>
+          <div className="partner-contact">
+            <button className="partner-action" onClick={() => setApplying(true)}>Apply for a trial</button>
+            <a href="mailto:support@acosmibot.com?subject=Community%20Partner%20Program&body=Discord%20server%20name%3A%20%0D%0AServer%20ID%3A%20%0D%0AMember%20count%3A%20">
+              Email support <ArrowRight aria-hidden="true" />
+            </a>
+          </div>
+          {applying && <Application close={() => setApplying(false)} />}
         </section>
 
         <PlanFinder key={context.toString()} task={task} capacity={capacity} />
@@ -460,7 +485,7 @@ const TierCard: React.FC<{
         <span className="pricing-tier__launch-copy">
           <strong>{def.launchOfferPercent}% off</strong>
           <span>Launch offer</span>
-          <small>First {def.launchOfferMonths} months</small>
+          <small>First {offerPeriod(def.launchOfferMonths)}</small>
         </span>
       </div>
     )}
@@ -485,7 +510,7 @@ const TierCard: React.FC<{
         </div>
         {hasLaunchOffer && (
           <small>
-            First {def.launchOfferMonths} months, then {def.monthlyPrice}/month
+            First {offerPeriod(def.launchOfferMonths)}, then {def.monthlyPrice}/month
           </small>
         )}
       </div>
@@ -871,7 +896,7 @@ const ServerPickerModal: React.FC<{
                 <div>
                   <dt>Launch offer</dt>
                   <dd>
-                    First {selectedPlan?.launchOfferMonths} months, then {selectedPlan?.monthlyPrice}/month
+                    First {offerPeriod(selectedPlan?.launchOfferMonths)}, then {selectedPlan?.monthlyPrice}/month
                   </dd>
                 </div>
               )}
