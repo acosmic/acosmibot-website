@@ -1,3 +1,6 @@
+import { useQuery } from '@tanstack/react-query';
+import { api } from '@/api/client';
+import { useAuthStore } from '@/store/auth';
 import { PartnerRequests } from '@/features/partners/PartnerRequests';
 /**
  * THESIS: Owner administration is a subsystem console, not a long strip of interchangeable tabs.
@@ -334,7 +337,15 @@ const SettingsCell: React.FC<{ json: string | null }> = ({ json }) => {
 };
 
 export const AdminPage: React.FC = () => {
-  const [tab, setTab] = useState<AdminTab>('live');
+  const [tab, setTab] = useState<AdminTab>(() => window.location.hash === '#partners' ? 'partners' : 'live');
+  const userId = useAuthStore(s => s.user?.id);
+  const { data: count } = useQuery({
+    queryKey: ['admin', 'partners', 'pending-count', userId],
+    queryFn: () => api.fetch<{ pending: number }>('/api/partners/admin/pending-count', { cache: 'no-store' }),
+    refetchInterval: 30_000,
+    retry: false,
+  });
+  const pending = count?.pending ?? 0;
   const activeTab = ADMIN_TABS.find((item) => item.id === tab) ?? ADMIN_TABS[0];
   const ActiveIcon = activeTab.icon;
 
@@ -415,7 +426,9 @@ export const AdminPage: React.FC = () => {
             >
                     <Icon aria-hidden="true" />
                     <span><strong>{item.label}</strong><small>{item.group}</small></span>
-                    <i aria-hidden="true" />
+                    {item.id === 'partners' && pending > 0
+                      ? <b className="partner-count" aria-label={`${pending} pending requests`}>+{pending}</b>
+                      : <i aria-hidden="true" />}
             </button>
                 );
               })}

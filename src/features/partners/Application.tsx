@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { useMutation, useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowUpRight, X } from 'lucide-react';
 import { api } from '@/api/client';
 import { DISCORD_INVITE_URL } from '@/seo/publicRoutes';
@@ -16,6 +16,7 @@ const questions = [
 ];
 
 export function Application({ close }: { close: () => void }) {
+  const client = useQueryClient();
   const dialog = useRef<HTMLDialogElement>(null);
   const user = useAuthStore(s => s.user);
   const [selected, select] = useState('');
@@ -52,6 +53,10 @@ export function Application({ close }: { close: () => void }) {
     enabled: !!guild && !!user, retry: false,
   });
   const apply = useMutation({
+    onSuccess: () => {
+      void client.invalidateQueries({ queryKey: ['notifications'] });
+      void client.invalidateQueries({ queryKey: ['admin', 'partners'] });
+    },
     mutationFn: (fields: FormData) => api.fetch('/api/partners/requests', {
       method: 'POST', body: JSON.stringify({ ...Object.fromEntries(fields), guild_id: guild }),
     }),

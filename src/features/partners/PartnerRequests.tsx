@@ -26,7 +26,7 @@ function Review({ item }: { item: Application }) {
     }),
     onSuccess: (_, decision) => {
       showToast(decision === 'approve' ? 'Trial granted. Discord message queued.' : 'Request declined. Discord message queued.', 'success');
-      for (const key of [['admin', 'partners'], ['admin', 'premium-grants'], ['guild'], ['guilds'], ['partner-check']]) {
+      for (const key of [['admin', 'partners'], ['notifications'], ['admin', 'premium-grants'], ['guild'], ['guilds'], ['partner-check']]) {
         void client.invalidateQueries({ queryKey: key });
       }
     },
@@ -75,6 +75,7 @@ function Review({ item }: { item: Application }) {
 }
 
 export function PartnerRequests() {
+  const client = useQueryClient();
   const [status, setStatus] = useState('pending');
   const [offset, setOffset] = useState(0);
   const inbox = useQuery({
@@ -86,7 +87,7 @@ export function PartnerRequests() {
     <div className="grant-filters" aria-label="Request status" role="group">
       {['pending', 'approved', 'rejected', 'all'].map(filter => <button key={filter} aria-pressed={status === filter}
         onClick={() => { setStatus(filter); setOffset(0); }}>{title(filter)}</button>)}
-      <button onClick={() => void inbox.refetch()}>Refresh</button>
+      <button onClick={() => void client.invalidateQueries({ queryKey: ['admin', 'partners'] })}>Refresh</button>
     </div>
     {inbox.isLoading && <p>Loading applications…</p>}
     {inbox.isError && <p role="alert">{inbox.error.message}</p>}
