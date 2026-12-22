@@ -9,7 +9,12 @@ import { EmojiPicker } from '@/features/slots/EmojiPicker';
 import { EmojiDisplay } from '@/components/ui/EmojiDisplay';
 import { useGuildEmojis } from '@/hooks/useGuildEmojis';
 import { EmojiPickerField, LoadingSpinner, RoleMultiSelect } from '@/components/ui';
-// Keep this list aligned with the Discord command API, separate from Twitch chat.
+// Keep in sync with YO_EMOTES in the bot's CustomCommands cog.
+const yoEmotes = [
+  'acowave', 'acohandshake', 'acohappy', 'acoez', 'acohmm',
+  'acolove', 'acothumbsup', 'acosalute', 'acolurk',
+];
+
 const prefixes = ['!', '.', '&', '$', '?'];
 
 // ── helpers ──────────────────────────────────────────────────────────────────
@@ -270,16 +275,25 @@ export const CustomCommandsPage: React.FC = () => {
       )}
 
       {yo && (
-        <section className="card mb-4 p-3 d-flex flex-row align-items-center justify-content-between gap-3">
-          <div>
-            <h3 className="fs-5 mb-1">Yo <span className="badge bg-secondary">Free · Built in</span></h3>
-            <p className="mb-0">Say <strong>Yo</strong> in any capitalization. Acosmibot reacts with one of nine random emotes.</p>
-            <small className="text-muted">Uses no command slots. {yo.overridden
-              ? 'Paused while your server has a command named Yo.'
-              : 'Saving your own command named Yo pauses this greeting.'}</small>
+        <section className="card mb-4 p-3" aria-label="Built-in Yo greeting">
+          <div className="d-flex align-items-center justify-content-between gap-2 mb-2">
+            <h3 className="fs-5 mb-0">Yo <span className="badge bg-secondary">Free · Built in</span></h3>
+            <SavedFeatureToggle name="Built-in Yo" active={yo.enabled && !yo.overridden}
+              busy={isChangingYo || yo.overridden} full={false} onChange={() => setYo(!yo.enabled)} />
           </div>
-          <SavedFeatureToggle name="Built-in Yo" active={yo.enabled && !yo.overridden}
-            busy={isChangingYo || yo.overridden} full={false} onChange={() => setYo(!yo.enabled)} />
+          <p className="mb-0">Say <strong>Yo</strong> in any capitalization. Acosmibot picks one of these emotes at random.</p>
+          <ul className="list-unstyled my-3" aria-label="Possible Yo reactions"
+            style={{ display: 'grid', gridTemplateColumns: 'repeat(9, minmax(0, 1fr))', gap: '2%', width: '100%', maxWidth: 514 }}>
+            {yoEmotes.map(name => (
+              <li key={name}>
+                <img src={`/images/yo/${name}.png`} width={48} height={48} alt={`:${name}:`} title={`:${name}:`}
+                  style={{ display: 'block', width: '100%', height: 'auto' }} />
+              </li>
+            ))}
+          </ul>
+          <small className="text-muted">Uses no command slots. {yo.overridden
+            ? 'Paused while your server has a command named Yo.'
+            : 'Saving your own command named Yo pauses this greeting.'}</small>
         </section>
       )}
 
