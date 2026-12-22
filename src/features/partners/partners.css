@@ -37,7 +37,8 @@
 }
 .partner-dialog header button { min-width: 44px; padding: 6px; border: none; }
 button.partner-action { background: #00d9ff; color: #04121d; font-weight: 700; border-color: transparent; }
-button.partner-action:hover { background: #67ecff; }
+button.partner-action:disabled { opacity: .55; cursor: not-allowed; }
+button.partner-action:enabled:hover { background: #67ecff; }
 .partner-dialog p, .partner-list p { color: #bbccd9; margin: 12px 0; }
 .partner-dialog .partner-verified, .partner-review a, .partner-record b { color: #67ecff; }
 :is(.partner-dialog,.partner-review) fieldset { min-width: 0; border: 0; margin: 0; padding: 0; }
