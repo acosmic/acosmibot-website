@@ -399,9 +399,20 @@ export async function createFlightRenderer(canvas,{onLost=()=>{},onRestored=()=>
     }
     for(let i=particles.length;i<particlePool.length;i++)particlePool[i].visible=false;
   }
-  function render({run,mode,watching,boost,flying,t,dt,frameMs=16.7,phase,particles,comboUntil,comboText,comboTitle='CLOSE CALL',rocket,rider:art=null,hitstop=false,darkImages,juice,death,season='classic'}){
+  let previewRun=null,previewTick=0;
+  function render({run,mode,preview=false,watching,boost,flying,t,dt,frameMs=16.7,phase,particles,comboUntil,comboText,comboTitle='CLOSE CALL',rocket,rider:art=null,hitstop=false,darkImages,juice,death,season='classic'}){
     if(season!==theme&&config&&!lost&&!destroyed)resize({...config,season});
     if(lost||destroyed||!scene)return;frame++;
+    // Isolate the lobby demonstrations from each other and from live flight effects.
+    if(preview || previewRun){
+      if(!preview || run!==previewRun || run.tick<previewTick){
+        course.resetPreview();
+        objectFx.resetPreview();
+        boostLevel=0;
+      }
+      previewRun=preview?run:null;
+      previewTick=run.tick;
+    }
     const {camera:g,width,height,reduced}=config;
     if(mode==='ready'&&(prevMode==='intro'||prevMode==='dead'))diveStart=t;
     prevMode=mode;

@@ -1098,6 +1098,13 @@ export function createCourseLayer({ scene, world, ui, overlay, objects, holeGlow
 
   return {
     frameStart,
+    resetPreview() {
+      // A cut can interrupt an absorb animation before its sprite retires.
+      for (const effect of memo?.effects ?? []) effect.sprite?.destroy();
+      memo = null;
+      for (const p of sparkPool) { p.life = 0; p.s.visible = false; }
+      chargeGlow.visible = false;
+    },
     update,
     get look() { return look; },
     stats() {

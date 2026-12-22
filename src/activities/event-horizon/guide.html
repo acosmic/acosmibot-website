@@ -1,0 +1,146 @@
+<div class="guide-nav" role="group" aria-label="Game Guide">
+  <button data-page="watch" aria-pressed="true">Clips</button
+  ><button data-page="fleet" aria-pressed="false">Ships</button
+  ><button data-page="stats" aria-pressed="false">Stats</button
+  ><button data-page="courses" aria-pressed="false">Courses</button
+  ><button data-page="controls" aria-pressed="false">Controls</button>
+</div>
+<div id="guide-watch">
+  <aside>
+    <label class="eyebrow" for="guide-q" id="guide-count"></label>
+    <input
+      type="search"
+      id="guide-q"
+      placeholder="Search clips and abilities"
+      aria-label="Find a clip or ability"
+      autocomplete="off"
+    />
+    <div id="guide-list"></div>
+    <select id="guide-pick" aria-label="Choose a clip"></select>
+  </aside>
+  <article>
+    <div class="guide-head">
+      <div>
+        <p class="eyebrow" id="guide-category"></p>
+        <h2 id="guide-name" aria-live="polite"></h2>
+      </div>
+      <strong id="guide-tag"></strong>
+    </div>
+    <div class="guide-player">
+      <div class="guide-picture">
+        <canvas id="guide-demo" width="960" height="540" role="img"></canvas><span id="guide-cue"></span>
+      </div>
+      <div class="guide-tools">
+        <button id="guide-toggle">Pause</button
+        ><button id="guide-reset" aria-label="Replay from start">↺</button>
+        <input
+          type="range"
+          id="guide-seek"
+          min="0"
+          max="4000"
+          step="20"
+          value="0"
+          aria-label="Preview position"
+        />
+        <span id="guide-time"></span
+        ><select id="guide-speed" aria-label="Playback speed">
+          <option value=".25">¼×</option>
+          <option value=".5">½×</option>
+          <option value="1" selected>1×</option>
+        </select>
+      </div>
+    </div>
+    <h3 id="guide-tip"></h3>
+    <p id="guide-more"></p>
+    <div id="guide-detail"></div>
+    <div class="guide-head guide-step">
+      <button id="guide-previous">← Previous</button><button id="guide-next">Next →</button>
+    </div>
+    <p class="guide-note">
+      Practice previews use game graphics with staged paths and timing. No score or Daily attempt is recorded.
+    </p>
+  </article>
+</div>
+<section id="guide-fleet" hidden>
+  <span class="eyebrow">Hangar</span>
+  <h2>Compare the ships</h2>
+  <p>
+    Select a ship to see its ability. All four launch with 100 energy. Press Shift or tap the ability button
+    at full charge. The Hangar draws purchases from your bank and unlocks them across servers.
+  </p>
+  <div class="ships" id="guide-models"></div>
+  <div class="scroll" tabindex="0"><table id="guide-shiptable"></table></div>
+  <p>
+    Climb and dive times cover radius 0.50 to 1.00 from rest on a standard course. Recharge assumes no pickups
+    or modifiers. Movement values use orbit units and seconds. Current prices appear in the Hangar when
+    connected.
+  </p>
+  <details>
+    <summary>Movement and ability parameters</summary>
+    <div class="scroll" tabindex="0"><table id="guide-raw"></table></div>
+    <p>
+      Drag resists velocity. Dive assist adds to the inward pull on release. Breaker Shot travels along the
+      tangent and covers a band 0.09 units on either side. Burst reach measures to the near edge of the
+      target.
+    </p>
+  </details>
+</section>
+<section id="guide-stats" hidden>
+  <span class="eyebrow">Scoring</span>
+  <h2>How points build up</h2>
+  <p>
+    Move the slider toward the hole to see the score tradeoff for a standard Wayfarer. These rates assume an
+    opening flight with no chain, gates or anomalies.
+  </p>
+  <div class="meter">
+    <div class="split"><label for="guide-radius">Orbit radius</label><output id="guide-value"></output></div>
+    <input type="range" id="guide-radius" min="465" max="1065" value="780" aria-label="Orbit radius" />
+    <div class="split"><span>Inner limit</span><span>Outer lane</span></div>
+    <p id="guide-rates"></p>
+  </div>
+  <dl id="guide-terms"></dl>
+  <details>
+    <summary>Score calculation and thresholds</summary>
+    <p>
+      Depth is 1 + 4 × clamp((0.94 − radius) ÷ 0.45, 0, 1). Survival starts at 32 base points per second and
+      gains 0.1 per second elapsed. Multiply by depth and the chain factor. A regular pass adds 120 base
+      points, or 160 for a mine or crossing asteroid, before the same depth and chain factors. A razor earns
+      1.5× that pass bonus.
+    </p>
+    <br />
+    <p>
+      Running points use a further factor of 0.55 × min(1.1, 0.85 + elapsed seconds ÷ 600), then the course
+      and curse bonuses and any Double Score effect. The chain adds 8% per stack through 12, then adds 30% ×
+      (√chain − √12) above 96%. Fixed bonuses bypass these factors. The score caps at one billion.
+    </p>
+  </details>
+  <h3>Bounty targets and rewards</h3>
+  <p>
+    Each flight offers two objectives. Read each cell as target → fixed points. The phase objective is
+    available to Wayfarer and Wraith.
+  </p>
+  <div class="scroll"><table id="guide-bounties"></table></div>
+  <h3>Records and rankings</h3>
+  <dl id="guide-records"></dl>
+</section>
+<section id="guide-courses" hidden>
+  <span class="eyebrow">Flight formats</span>
+  <h2>Read the course</h2>
+  <dl id="guide-modes"></dl>
+  <h3>Anomalies</h3>
+  <p>Multiple modifiers can apply together. Choose a name to play its demonstration.</p>
+  <div id="guide-modifiers"></div>
+  <h3>Daily Challenge</h3>
+  <p>
+    One ranked attempt per server per UTC day on a common course. Starting uses the attempt. Daily scores also
+    count toward all-time standings. Weekly league totals add Daily scores from Monday through Sunday UTC.
+  </p>
+  <br />
+  <p>
+    At 00:00 UTC the top five earn 250,000, 150,000, 100,000, 60,000 and 40,000 Acosmicoins respectively. With
+    fewer than five pilots, multiply each award by the number of pilots divided by five. Ordinary flight
+    points do not pay currency.
+  </p>
+  <h3>Sector colors</h3>
+  <p id="guide-sectors"></p>
+</section>

@@ -115,6 +115,7 @@ export function createObjectFx({ scene, world, objects, ui, ship, shipTurn, rock
 
   return {
     get settings() { return settings; },
+    resetPreview() { motion.reset(); },
     begin({ t: time, tier, run }) {
       frame++; t = time;
       settings = objectFxSettings(tier, config.reduced);
