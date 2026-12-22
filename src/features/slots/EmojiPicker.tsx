@@ -9,6 +9,7 @@ interface EmojiPickerProps {
   onSelect: (emoji: string) => void;
   serverEmojis: GuildEmoji[];
   applicationEmojis?: SlotCatalogEmoji[];
+  applicationStatus?: string;
   usedEmojis: string[];
 }
 
@@ -27,9 +28,10 @@ const customEmojiUrl = (e: GuildEmoji, ext: string): string =>
   `https://cdn.discordapp.com/emojis/${e.id}.${ext}${ext === 'webp' && e.animated ? '?animated=true' : ''}`;
 
 export const EmojiPicker: React.FC<EmojiPickerProps> = ({
-  open, onClose, onSelect, serverEmojis, applicationEmojis = [], usedEmojis,
+  open, onClose, onSelect, serverEmojis, applicationEmojis = [], applicationStatus, usedEmojis,
 }) => {
-  const [tab, setTab] = useState<Tab>(applicationEmojis.length > 0 ? 'acosmibot' : 'standard');
+  const hasApplication = applicationEmojis.length > 0 || !!applicationStatus;
+  const [tab, setTab] = useState<Tab>(hasApplication ? 'acosmibot' : 'standard');
   const [query, setQuery] = useState('');
   const dialogRef = useRef<HTMLDivElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
@@ -138,7 +140,7 @@ export const EmojiPicker: React.FC<EmojiPickerProps> = ({
           style={{ display: 'flex', flexWrap: 'wrap', gap: 8, padding: '12px 20px', borderBottom: '1px solid var(--border-light)' }}
         >
           {([
-            ...(applicationEmojis.length > 0 ? ['acosmibot' as Tab] : []),
+            ...(hasApplication ? ['acosmibot' as Tab] : []),
             'standard' as Tab,
             'custom' as Tab,
           ]).map(t => (
@@ -181,7 +183,7 @@ export const EmojiPicker: React.FC<EmojiPickerProps> = ({
 
         <div style={{ overflowY: 'auto', padding: 12, flex: 1 }}>
           {tab === 'acosmibot' ? (
-            <ApplicationGrid
+            applicationStatus ? <p role="status">{applicationStatus}</p> : <ApplicationGrid
               emojis={filteredApplication}
               usedSet={usedSet}
               onSelect={onSelect}
@@ -218,7 +220,7 @@ const ApplicationGrid: React.FC<ApplicationGridProps> = ({ emojis, usedSet, onSe
     </div>;
   }
   return (
-    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, minmax(0, 1fr))', gap: 8 }}>
+    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(78px, 1fr))', gap: 8 }}>
       {emojis.map(emoji => {
         const used = usedSet.has(emoji.value);
         return (
@@ -236,8 +238,8 @@ const ApplicationGrid: React.FC<ApplicationGridProps> = ({ emojis, usedSet, onSe
               color: 'var(--text-secondary)', fontSize: 10,
             }}
           >
-            <img src={emoji.image} alt="" width={34} height={34} style={{ objectFit: 'contain' }} />
-            <span>{emoji.name}</span>
+            <img loading="lazy" src={emoji.image} alt="" width={34} height={34} style={{ objectFit: 'contain' }} />
+            <span style={{ overflowWrap: 'anywhere', maxWidth: '100%' }}>{emoji.name}</span>
           </button>
         );
       })}

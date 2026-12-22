@@ -4,8 +4,11 @@ import { Guide, step, choice, RoleNames } from '@/features/setup/Guide';
 import { SavedFeaturePlan, SavedFeatureToggle } from '@/components/ui/SavedFeaturePlan';
 import React, { useState, useRef } from 'react';
 import { useParams, useSearchParams } from 'react-router-dom';
-import { useCustomCommands, CustomCommand, CommandPayload, EmbedConfig } from './useCustomCommands';
-import { LoadingSpinner, RoleMultiSelect } from '@/components/ui';
+import { useCommandEmojis, useCustomCommands, CustomCommand, CommandPayload, EmbedConfig } from './useCustomCommands';
+import { EmojiPicker } from '@/features/slots/EmojiPicker';
+import { EmojiDisplay } from '@/components/ui/EmojiDisplay';
+import { useGuildEmojis } from '@/hooks/useGuildEmojis';
+import { EmojiPickerField, LoadingSpinner, RoleMultiSelect } from '@/components/ui';
 // Keep this list aligned with the Discord command API, separate from Twitch chat.
 const prefixes = ['!', '.', '&', '$', '?'];
 
@@ -32,6 +35,7 @@ function CommandSummary({ command }: { command: CustomCommand }) {
   return (
     <>
       {command.description || 'No description yet'}
+      {command.case_sensitive && <small className="d-block text-muted">Case sensitive</small>}
       {!!timers.length && <small className="d-block text-muted">Delete {timers.join(' · ')}</small>}
     </>
   );
@@ -46,9 +50,11 @@ const MAX_AUTO_DELETE_SECONDS = 300;
 interface FormState {
   command: string;
   prefix: string;
+  case_sensitive: boolean;
   description: string;
   allowed_role_ids: string[];
-  response_type: 'text' | 'embed';
+  response_type: 'text' | 'embed' | 'reaction';
+  reaction: string;
   response_text: string;
   // flattened embed fields for easier binding
   embed_title: string;
@@ -65,9 +71,11 @@ function emptyForm(): FormState {
   return {
     command: '',
     prefix: '!',
+    case_sensitive: false,
     description: '',
     allowed_role_ids: [],
     response_type: 'text',
+    reaction: '',
     response_text: '',
     embed_title: '',
     embed_description: '',
@@ -84,10 +92,12 @@ function formFromCommand(cmd: CustomCommand): FormState {
   return {
     command: cmd.command,
     prefix: cmd.prefix,
+    case_sensitive: cmd.case_sensitive ?? true,
     description: cmd.description ?? '',
     allowed_role_ids: cmd.allowed_role_ids ?? [],
     response_type: cmd.response_type,
-    response_text: cmd.response_text ?? '',
+    reaction: cmd.response_type === 'reaction' ? cmd.response_text ?? '' : '',
+    response_text: cmd.response_type === 'text' ? cmd.response_text ?? '' : '',
     embed_title: cmd.embed_config?.title ?? '',
     embed_description: cmd.embed_config?.description ?? '',
     embed_color: intToHex(cmd.embed_config?.color),
@@ -103,12 +113,16 @@ function buildPayload(form: FormState): CommandPayload {
   const base = {
     command: form.command.trim(),
     prefix: form.prefix,
+    case_sensitive: form.case_sensitive,
     description: form.description.trim(),
     allowed_role_ids: form.allowed_role_ids,
     response_type: form.response_type,
     auto_delete_input_seconds: Number(form.auto_delete_input_seconds),
     auto_delete_output_seconds: Number(form.auto_delete_output_seconds),
   };
+  if (form.response_type === 'reaction') {
+    return { ...base, response_text: form.reaction, auto_delete_output_seconds: 0 };
+  }
   if (form.response_type === 'text') {
     return { ...base, response_text: form.response_text };
   }
@@ -128,6 +142,7 @@ function buildPayload(form: FormState): CommandPayload {
 export const CustomCommandsPage: React.FC = () => {
   const { guildId } = useParams<{ guildId: string }>();
   const {
+    yo, setYo, isChangingYo,
     commands,
     maxCommands,
     stats,
@@ -141,6 +156,9 @@ export const CustomCommandsPage: React.FC = () => {
     deleteCommand,
   } = useCustomCommands(guildId!);
 
+  const [picking, setPicking] = useState(false);
+  const emotes = useCommandEmojis(guildId!, picking);
+  const { data: serverEmojis = [] } = useGuildEmojis(guildId!);
   const [form, setForm] = useState<FormState>(emptyForm());
   const [editingId, setEditingId] = useState<string | null>(null); // null = create mode
   const [params] = useSearchParams();
@@ -204,6 +222,7 @@ export const CustomCommandsPage: React.FC = () => {
       return 'Command name can only contain letters, numbers, hyphens, and underscores.';
     if (!form.description.trim()) return 'Description is required.';
     if (form.description.trim().length > 100) return 'Description must be 100 characters or less.';
+    if (form.response_type === 'reaction' && !form.reaction) return 'Choose a reaction emoji.';
     if (form.response_type === 'text' && !form.response_text.trim()) return 'Response text is required.';
     if (form.response_type === 'embed' && !form.embed_title.trim() && !form.embed_description.trim())
       return 'Embed must have at least a title or description.';
@@ -250,6 +269,20 @@ export const CustomCommandsPage: React.FC = () => {
         />
       )}
 
+      {yo && (
+        <section className="card mb-4 p-3 d-flex flex-row align-items-center justify-content-between gap-3">
+          <div>
+            <h3 className="fs-5 mb-1">Yo <span className="badge bg-secondary">Free · Built in</span></h3>
+            <p className="mb-0">Say <strong>Yo</strong> in any capitalization. Acosmibot reacts with one of nine random emotes.</p>
+            <small className="text-muted">Uses no command slots. {yo.overridden
+              ? 'Paused while your server has a command named Yo.'
+              : 'Saving your own command named Yo pauses this greeting.'}</small>
+          </div>
+          <SavedFeatureToggle name="Built-in Yo" active={yo.enabled && !yo.overridden}
+            busy={isChangingYo || yo.overridden} full={false} onChange={() => setYo(!yo.enabled)} />
+        </section>
+      )}
+
       {/* Create / Edit form */}
       {formVisible && (
         <Guide
@@ -272,9 +305,10 @@ export const CustomCommandsPage: React.FC = () => {
               {form.prefix}
               {form.command}
               <br />
+              {form.response_type === 'reaction' ? <EmojiDisplay emoji={form.reaction} /> :
               <TemplateText variables={VARIABLES} value={form.response_type === 'text'
                 ? form.response_text
-                : form.embed_title + ' ' + form.embed_description} />
+                : form.embed_title + ' ' + form.embed_description} />}
             </>
           }
           note="Saving makes an active command available to eligible members. A command over the active limit stays paused."
@@ -298,6 +332,18 @@ export const CustomCommandsPage: React.FC = () => {
                       data-problem={!/^[a-zA-Z0-9_-]+$/.test(form.command.trim())}
                       onChange={(e) => set('command', e.target.value)} placeholder="rules" />
                   </label>
+                </div>
+                <div className="form-check form-switch my-3">
+                  <input id="command-case" type="checkbox" role="switch" className="form-check-input"
+                    checked={form.case_sensitive} aria-describedby="command-case-help"
+                    onChange={(event) => {
+                      const checked = event.target.checked;
+                      setForm(current => ({ ...current, case_sensitive: checked }));
+                    }} />
+                  <label className="form-check-label" htmlFor="command-case">Case sensitive</label>
+                  <small id="command-case-help" className="d-block text-muted">
+                    {form.case_sensitive ? 'Members must match the capitalization shown below.' : 'Any capitalization works.'}
+                  </small>
                 </div>
                 {/* Live preview */}
                 <div className="mb-3" style={{ fontSize: '13px', color: 'var(--text-secondary)' }}>
@@ -329,13 +375,28 @@ export const CustomCommandsPage: React.FC = () => {
             ),
             step(
               'How should the bot answer?',
-              'Choose plain text or a Discord embed.',
+              'Send a message or react to the member’s command.',
               form.response_type,
               <>
                 {choice(form.response_type, (v) => set('response_type', v), [
                   ['text', 'Text'],
                   ['embed', 'Embed'],
+                  ['reaction', 'Reaction'],
                 ])}
+                {form.response_type === 'reaction' && (
+                  <div className="mb-4" data-problem={!form.reaction}>
+                    <p>Choose an Acosmibot emote, standard emoji or server emote. The bot needs permission to add reactions.</p>
+                    <EmojiPickerField value={form.reaction} onPick={() => setPicking(true)}
+                      onClear={() => set('reaction', '')} />
+                    <EmojiPicker open={picking} onClose={() => setPicking(false)}
+                      onSelect={(emoji) => { set('reaction', emoji); setPicking(false); }}
+                      applicationEmojis={emotes.data ?? []}
+                      applicationStatus={emotes.isPending ? 'Loading Acosmibot emotes…'
+                        : emotes.isError && !emotes.data ? 'Could not load emotes. Reopen the picker to retry.'
+                        : !emotes.data?.length ? 'No Acosmibot emotes installed.' : undefined}
+                      serverEmojis={serverEmojis} usedEmojis={[]} />
+                  </div>
+                )}
                 {/* ── Text section ─────────────────────────────────── */}
                 {form.response_type === 'text' && (
                   <div className="mb-4">
@@ -472,7 +533,7 @@ export const CustomCommandsPage: React.FC = () => {
                   </div>
                 )}
               </>,
-              (
+              form.response_type === 'reaction' ? (form.reaction ? undefined : 'Choose an emoji.') : (
                 form.response_type === 'text'
                   ? !form.response_text.trim()
                   : !form.embed_title.trim() && !form.embed_description.trim()
@@ -504,9 +565,11 @@ export const CustomCommandsPage: React.FC = () => {
             step(
               'When should messages disappear?',
               'Set each timer in seconds, up to 300. Use 0 to keep a message.',
+              form.response_type === 'reaction' ? form.auto_delete_input_seconds + 's input' :
               form.auto_delete_input_seconds + 's input · ' + form.auto_delete_output_seconds + 's reply',
               <div className="guide-timers">
                 {(['input', 'output'] as const).map((kind) => {
+                  if (kind === 'output' && form.response_type === 'reaction') return null;
                   const key = `auto_delete_${kind}_seconds` as const;
                   return <label key={kind}>
                     <span className="required-label">{kind === 'input' ? 'Member command' : 'Bot reply'}</span>
@@ -570,7 +633,7 @@ export const CustomCommandsPage: React.FC = () => {
                         </td>
                         <td className="p-3 align-middle">
                           <div className="text-truncate" style={{ maxWidth: '300px' }}>
-                            <TemplateText variables={VARIABLES} value={cmd.response_type === 'embed' ? embedPreview(cmd.embed_config) : cmd.response_text ?? ''} />
+                            {cmd.response_type === 'reaction' ? <EmojiDisplay emoji={cmd.response_text ?? ''} /> : <TemplateText variables={VARIABLES} value={cmd.response_type === 'embed' ? embedPreview(cmd.embed_config) : cmd.response_text ?? ''} />}
                           </div>
                         </td>
                         <td className="p-3 align-middle text-end">
@@ -632,7 +695,7 @@ export const CustomCommandsPage: React.FC = () => {
                     <div className="admin-mobile-field">
                       <span className="admin-mobile-label">Response</span>
                       <span className="admin-mobile-value">
-                        <TemplateText variables={VARIABLES} value={cmd.response_type === 'embed' ? embedPreview(cmd.embed_config) : cmd.response_text ?? ''} />
+                        {cmd.response_type === 'reaction' ? <EmojiDisplay emoji={cmd.response_text ?? ''} /> : <TemplateText variables={VARIABLES} value={cmd.response_type === 'embed' ? embedPreview(cmd.embed_config) : cmd.response_text ?? ''} />}
                       </span>
                     </div>
                     <div className="d-flex gap-2 mt-2">
