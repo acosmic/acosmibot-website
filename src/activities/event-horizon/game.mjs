@@ -148,6 +148,7 @@ const courseHud=createCourseHud({root:$('course-hud'),feed:$('course-feed'),redu
 const flightHud=createFlightHud({root:$('game'),reduced:()=>reduced});
 // Ships other than the Wayfarer are bought from the bank on their cards (ship-shop.mjs);
 // the server also refuses a ranked ticket for a ship the pilot does not own.
+let guide,guideLoading=false;
 const shipPicker=createShipPicker({root:$('ship-picker'),storage:(()=>{try{return localStorage;}catch{return null;}})(),onChange:ship=>{sound.play('click');syncAbilityCopy(ship);syncFreeCard(ship);},onHangar:syncBankChip,
   shop:{load:()=>api('/ships'),buy:({ship,price})=>api('/ships/purchase',{ship,price,version:ENGINE_VERSION})}});
 let particles = [], stars = [], backdrop;
@@ -168,7 +169,56 @@ let watching=false, watchedStatus='connecting', watchedInput=0, lastWatchFrame=0
 let liveFlights=[], liveStatus='connecting';
 const playback=new SnapshotPlayback();
 // ---- Menus: lobby tabs, the Settings dialog and the small standings cards --------------------------
-const lobbyTabs=createTabs({list:$('lobby-tabs'),attr:'data-tab',onSelect:(tab,previous)=>{if(tab!==previous)$('lobby-panels').scrollTop=0;if(tab==='boards')syncRecords();}});
+async function openGuide(){
+  if(guide){guide.refresh();return;}
+  if(guideLoading)return;
+  $('instructions').hidden=true;
+  guideLoading=true;
+  try{
+    const {mountGuide}=await import('./guide.mjs');
+    guide=mountGuide({root:$('game-guide'),instructions:$('instructions'),panels:$('lobby-panels'),riderImage,reduced:()=>reduced,hangar:()=>shipPicker.hangar});
+  }catch(error){
+    console.error('Guide unavailable',error);
+    $('game-guide').textContent='Could not load previews. Reopen Game Guide to retry.';
+    $('instructions').hidden=false;
+  }finally{guideLoading=false;}
+}
+function paintGuide(target,view,art,image,dt){
+  const {run:demo,phase,season:theme,boost,boss}=view;
+  const g=camera;
+  visualTime+=dt;
+  const t=visualTime;
+  if(usePixi){
+    gpu.render({run:demo,preview:true,mode:'playing',watching:!demo.alive,boost,flying:true,t,dt,phase,
+      particles:[],comboUntil:0,rocket:image,rider:art,darkImages,season:theme});
+  }else{
+    ctx.save();
+    ctx.setTransform(ratio,0,0,ratio,0,0);
+    ctx.drawImage(backdrop,0,0,width,height);
+    const look=beginCanvasWorld(ctx,g,demo,'playing');
+    drawBlackHole(ctx,t,g,reduced,{}, {lane:false},tideStrength(demo,reduced),demo.time,seasonTheme(theme).hole);
+    drawCourseLanes(ctx,g,look);
+    for(const o of demo.objects)object(o,theme);
+    for(const o of demo.crossers)object(o,theme);
+    drawCourseCanvas(ctx,g,demo,'playing',t,reduced);
+    drawDarkn1de(ctx,g,demo,darkImages,reduced);
+    drawSpecial(ctx,g,demo,phase,reduced,false,theme);
+    const size=rocketSize(g.r);
+    ctx.translate(g.cx,g.cy-pilotRadius(demo)*g.r);
+    if(demo.phase){ctx.strokeStyle='#beacff';ctx.beginPath();ctx.arc(0,0,size*.48,0,2*Math.PI);ctx.stroke();}
+    ctx.rotate(Math.PI*.23);
+    if(demo.alive)ctx.drawImage(image,-size/2,-size/2,size,size);
+    ctx.restore();
+  }
+  // Copy the active game surface before the WebGL drawing buffer is discarded.
+  // Widen the view for the boss and keep the incoming side in view on small screens.
+  const w=Math.min(width,g.r*(boss?2.12:1.64)),h=w*target.canvas.height/target.canvas.width;
+  const x=clamp(g.cx-w*(boss?.5:view.run.course.anomalies.includes('retro')?.61:.39),0,width-w);
+  const y=clamp(g.cy-g.r*(boss?1.13:1.22),0,height-h);
+  const sx=canvas.width/width,sy=canvas.height/height;
+  target.drawImage(canvas,x*sx,y*sy,w*sx,h*sy,0,0,target.canvas.width,target.canvas.height);
+}
+const lobbyTabs=createTabs({list:$('lobby-tabs'),attr:'data-tab',onSelect:(tab,previous)=>{if(tab!==previous)$('lobby-panels').scrollTop=0;if(tab==='boards')syncRecords();if(tab==='howto')openGuide();}});
 const settingsTabs=createTabs({list:$('settings-tabs'),attr:'data-stab'});
 const settings=createDialog({layer:$('settings'),dialog:$('settings-dialog'),inert:[$('overlay')],initial:()=>settingsTabs.button});
 $('open-settings').addEventListener('click',()=>settings.open($('open-settings')));
@@ -347,6 +397,7 @@ function syncFreeCard(ship){
   $('free-art').querySelector('img').src=ART_DIR+shipArtSrc(ship);
 }
 function syncBankChip(hangar){
+  guide?.updatePrices(hangar);
   const chip=bankChip(hangar);setProp('bank-chip','hidden',!chip);
   if(chip){setText('bank-value',chip.text);setAttr('bank-chip','aria-label',chip.label);setAttr('bank-chip','title',chip.label);}
 }
@@ -1013,7 +1064,7 @@ function blackHole(t,holeText=null) {
   drawBlackHole(ctx,t,geo(),reduced,holeCache??={},{lane:false},tideStrength(run,reduced),run.time,seasonTheme(season).hole);
   drawCourseLanes(ctx,geo(),look,{arc:holeText?.arc??true});
 }
-function object(o) {
+function object(o,theme=season) {
   const g=geo();
   const p=o.type==='crosser'?{x:g.cx+o.x*g.r,y:g.cy+o.y*g.r}:point(o.radius,o.angle);
   const rr=obstacleSize(g.r,o.size);
@@ -1037,8 +1088,8 @@ function object(o) {
   }
   ctx.save();ctx.globalAlpha=debrisOpacity(o);ctx.translate(p.x,p.y);
   if(o.type==='shard'||o.type==='resonance'){const halo=ctx.createRadialGradient(0,0,0,0,0,rr*2.4);halo.addColorStop(0,'rgba(111,236,255,.5)');halo.addColorStop(1,'rgba(111,236,255,0)');ctx.fillStyle=halo;ctx.beginPath();ctx.arc(0,0,rr*2.4,0,Math.PI*2);ctx.fill();}
-  ctx.rotate(hazardRotation(o,season));
-  drawObjectArt(ctx,o,rr,reduced,season);
+  ctx.rotate(hazardRotation(o,theme));
+  drawObjectArt(ctx,o,rr,reduced,theme);
   ctx.restore();
 }
 function ship(t) {
@@ -1218,6 +1269,15 @@ function frame(now) {
     intensity:clamp((run.multiplier-1)/4,0,1),boost:mode==='playing'&&thrustActive(run,boosting())});
   // Draw a blend between the last two ticks. Spectators already get smoothed
   // snapshots from playback.mjs and the lobby animates its own dummy run.
+  if(mode==='intro'&&!watching&&!killcam&&lobbyTabs.current==='howto'&&guide&&!settings.isOpen&&(!usePixi||gpu&&!gpu.lost)){
+    try{if(guide.frame(now,paintGuide))return;}
+    catch(error){
+      console.error('Preview unavailable',error);
+      $('game-guide').textContent='Could not draw preview. Reopen Game Guide to retry.';
+      $('instructions').hidden=false;
+      guide=null;
+    }
+  }
   const sim=run;
   if(!watching&&mode!=='intro')run=interp.view(run,simAlpha);
   if(import.meta.env.DEV)devAlphas.push(simAlpha)>240&&devAlphas.shift();

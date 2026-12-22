@@ -1,0 +1,366 @@
+#panel-howto {
+  max-width: 1140px;
+  margin: auto;
+  --guide-ink: #c3d5e7;
+}
+#game-guide {
+  line-height: 1.5;
+  color: var(--guide-ink);
+  font-size: 15px;
+}
+#game-guide button,
+#game-guide input,
+#game-guide select {
+  font: inherit;
+  touch-action: manipulation;
+  min-height: 44px;
+  min-width: 0;
+}
+#game-guide button {
+  background: none;
+  color: inherit;
+  padding: 8px 12px;
+  border: 0;
+  border-radius: 7px;
+  font-weight: 600;
+}
+#game-guide button:hover,
+#game-guide button[aria-current] {
+  background: #14314a;
+  color: #abf5ff;
+}
+#game-guide :is(input, select) {
+  border: 1px solid var(--line-2);
+  background: #091724;
+  color: white;
+  border-radius: 8px;
+  padding: 8px 10px;
+  max-width: 100%;
+  accent-color: var(--cyan);
+}
+#game-guide :focus-visible {
+  outline: 2px solid white;
+  outline-offset: -2px;
+}
+.guide-nav,
+.guide-head,
+.guide-tools {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.guide-nav {
+  justify-content: start;
+  gap: 3px;
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 8px;
+  margin-bottom: 18px;
+}
+#game-guide .guide-nav button[aria-pressed='true'],
+#game-guide #guide-next {
+  background: #a5f3ff;
+  color: #051621;
+}
+#guide-watch {
+  display: grid;
+  grid-template-columns: 230px minmax(0, 1fr);
+  gap: clamp(18px, 3vw, 34px);
+}
+#guide-watch aside {
+  min-width: 0;
+  position: sticky;
+  top: 0;
+  align-self: start;
+}
+#guide-q {
+  width: 100%;
+  margin: 10px 0;
+}
+#guide-list {
+  overflow: auto;
+  max-height: max(190px, calc(100svh - 290px));
+  scrollbar-width: thin;
+  scrollbar-color: #426080 transparent;
+}
+#game-guide summary {
+  font: 600 16px var(--display);
+  color: white;
+  cursor: pointer;
+  padding: 13px 5px;
+  min-height: 44px;
+  border-top: 1px solid var(--line);
+}
+#guide-list summary span {
+  float: right;
+  color: var(--dim);
+  font-size: 14px;
+}
+#game-guide #guide-list button {
+  display: flex;
+  text-align: left;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  font-size: 14px;
+  font-weight: 500;
+}
+#guide-list button span {
+  font: 12px monospace;
+  color: var(--dim);
+}
+#guide-pick {
+  display: none;
+}
+#guide-watch article,
+#game-guide > section {
+  min-width: 0;
+  max-width: 860px;
+  margin: 0 auto;
+  width: 100%;
+}
+#game-guide h2 {
+  color: #fff;
+  font: 700 clamp(24px, 3.4vw, 36px) / 1.15 var(--display);
+  margin: 4px 0 0;
+}
+#guide-tag {
+  color: var(--menu-gold);
+  font: 600 15px var(--display);
+  text-align: right;
+}
+.guide-player {
+  overflow: hidden;
+  border: 1px solid var(--line-2);
+  border-radius: 12px;
+  background: #081222;
+  margin: 14px 0;
+}
+.guide-picture {
+  position: relative;
+  margin: auto;
+}
+.guide-player {
+  max-width: min(100%, max(490px, 85svh));
+  margin-inline: auto;
+}
+#guide-demo {
+  display: block;
+  position: static;
+  width: 100%;
+  height: auto;
+  pointer-events: none;
+  touch-action: pan-y;
+}
+#guide-cue {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  background: #050d1fe8;
+  color: #b3f7ff;
+  border-radius: 5px;
+  padding: 5px 8px;
+  font: 600 clamp(11px, 1.2vw, 14px) var(--display);
+  letter-spacing: 0.04em;
+}
+#guide-cue:empty {
+  display: none;
+}
+.guide-tools {
+  padding: 2px 10px;
+  font-size: 14px;
+  border-top: 1px solid var(--line);
+}
+#game-guide .guide-tools button {
+  padding: 6px;
+  min-width: 44px;
+}
+#guide-toggle {
+  width: 60px;
+}
+#game-guide #guide-seek {
+  width: 100%;
+  padding: 0;
+}
+#guide-time {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+#game-guide #guide-speed {
+  padding: 4px;
+  min-width: 65px;
+  border: 0;
+}
+#game-guide h3 {
+  font: 600 20px/1.32 var(--display);
+  color: white;
+  margin: 24px 0 8px;
+}
+#game-guide #guide-tip {
+  margin-top: 0;
+}
+.guide-step {
+  margin-top: 12px;
+  flex-wrap: wrap;
+}
+.guide-note {
+  margin-top: 14px !important;
+  font-size: 13px;
+  color: var(--dim);
+}
+#game-guide > section h2 {
+  margin-bottom: 12px;
+}
+#game-guide > section p {
+  max-width: 74ch;
+}
+#game-guide .ships {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 12px;
+}
+#game-guide .ships button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  background: linear-gradient(#17345077, #0a1627);
+  font: 700 19px var(--display);
+  color: white;
+}
+#game-guide .ships img {
+  width: min(155px, 100%);
+  aspect-ratio: 1;
+  object-fit: contain;
+}
+#game-guide .ships small {
+  color: var(--cyan);
+  font-size: 14px;
+}
+#game-guide .scroll {
+  overflow: auto;
+  margin: 15px 0;
+}
+#game-guide table {
+  width: 100%;
+  border-collapse: collapse;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+#game-guide :is(td, th) {
+  text-align: left;
+  padding: 9px 13px;
+  border-bottom: 1px solid var(--line);
+}
+#game-guide :is(td, th):first-child {
+  position: sticky;
+  left: 0;
+  background: var(--panel);
+  color: white;
+}
+#game-guide th,
+#guide-value {
+  color: var(--cyan);
+}
+#game-guide dl {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 20px 32px;
+  margin: 18px 0;
+}
+#game-guide dt {
+  font-weight: 700;
+  color: white;
+}
+#game-guide dd {
+  margin: 4px 0 0;
+}
+#game-guide .meter {
+  margin: 14px 0;
+  padding: 14px;
+  background: var(--panel);
+  border-radius: 10px;
+}
+#guide-radius {
+  width: 100%;
+}
+#game-guide .split {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+#guide-modifiers {
+  margin-top: 10px;
+  color: var(--cyan);
+}
+#game:has(#overlay[data-screen='lobby']:not([hidden]) #panel-howto:not([hidden]) #guide-watch:not([hidden]))
+  #space {
+  opacity: 0;
+}
+@media (max-width: 760px) {
+  #guide-watch {
+    display: block;
+  }
+  #guide-watch aside {
+    position: static;
+  }
+  #guide-list,
+  #guide-count,
+  #guide-q,
+  #guide-reset {
+    display: none !important;
+  }
+  #guide-pick {
+    display: block;
+    width: 100%;
+    margin-bottom: 15px;
+  }
+  #game-guide .ships {
+    grid-template-columns: 1fr 1fr;
+  }
+  #game-guide dl {
+    grid-template-columns: 1fr;
+  }
+  .guide-nav {
+    margin-bottom: 12px;
+    gap: 1px;
+    justify-content: space-between;
+  }
+  #game-guide .guide-nav button {
+    padding: 6px 4px;
+    font-size: clamp(12px, 3.4vw, 15px);
+  }
+  .guide-tools {
+    padding: 2px 5px;
+    gap: 4px;
+    font-size: 13px;
+  }
+  #guide-tag {
+    font-size: 13px;
+  }
+  #game-guide #guide-tip {
+    font-size: 18px;
+  }
+  #game-guide .guide-step button {
+    font-size: 14px;
+    padding: 8px;
+  }
+}
+@media (min-width: 761px) {
+  #guide-watch article {
+    max-width: min(100%, max(490px, 85svh));
+  }
+}
+@media (max-width: 425px) {
+  .tabs.main [role='tab'] {
+    padding: 8px 4px;
+    font-size: 12px;
+    letter-spacing: 0;
+  }
+}
+
+@media (min-width: 761px) {
+  .guide-boss .guide-player {
+    max-width: max(400px, 65svh);
+  }
+}
