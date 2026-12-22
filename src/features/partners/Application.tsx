@@ -56,6 +56,7 @@ export function Application({ close }: { close: () => void }) {
       method: 'POST', body: JSON.stringify({ ...Object.fromEntries(fields), guild_id: guild }),
     }),
   });
+  const canSubmit = Boolean(guild) && verified.isSuccess && !verified.isFetching && !apply.isPending;
   return <dialog className="partner-dialog" ref={dialog} aria-labelledby="apply-title" onCancel={close}>
     <header><h2 id="apply-title">Community Partner Program</h2>
       <button type="button" aria-label="Close application" onClick={close}><X /></button></header>
@@ -68,7 +69,7 @@ export function Application({ close }: { close: () => void }) {
         startLogin();
       }}>Sign in with Discord</button> : <form onSubmit={event => {
         event.preventDefault();
-        if (guild && verified.isSuccess && !apply.isPending) apply.mutate(new FormData(event.currentTarget));
+        if (canSubmit) apply.mutate(new FormData(event.currentTarget));
       }}>
         <label>Server you own
           <select required value={guild} disabled={servers.isLoading || apply.isPending}
@@ -88,16 +89,16 @@ export function Application({ close }: { close: () => void }) {
             before ? <p>Waiting for installation. This form updates automatically when you return.</p> :
               options?.length === 0 && <p>No installed servers found for this account.</p>}
           {guild && (verified.isFetching ? <p>Checking ownership and membership…</p> :
-            verified.isError ? <p>{verified.error.message}</p> :
+            verified.isError ? <p>{verified.error.message} You can type your answers now, but you’ll need an eligible server to submit.</p> :
               verified.data && <p className="partner-verified">Verified · {verified.data.members.toLocaleString()} members · Suggested plan: {verified.data.recommended.toUpperCase()}</p>)}
         </div>
-        <fieldset disabled={!guild || !verified.isSuccess || apply.isPending}>
+        <fieldset disabled={apply.isPending}>
           {questions.map(([key, label]) => <label key={key}>{label}
             <textarea name={key} required maxLength={1000} rows={2} /></label>)}
           <label>Discord invite link (optional)<input name="invite" type="url" maxLength={160} placeholder="https://discord.gg/…" /></label>
           <p>We’ll keep your application and decision in our review history and email a copy to support. Decisions and trial reminders arrive by Discord DM.</p>
           {apply.isError && <p role="alert">{apply.error.message}</p>}
-          <button className="partner-action" disabled={verified.isFetching}>{apply.isPending ? 'Submitting…' : 'Submit application'}</button>
+          <button className="partner-action" disabled={!canSubmit}>{apply.isPending ? 'Submitting…' : 'Submit application'}</button>
         </fieldset>
       </form>}
     </>}
