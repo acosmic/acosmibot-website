@@ -89,10 +89,10 @@ export function Application({ close }: { close: () => void }) {
             before ? <p>Waiting for installation. This form updates automatically when you return.</p> :
               options?.length === 0 && <p>No installed servers found for this account.</p>}
           {guild && (verified.isFetching ? <p>Checking ownership and membership…</p> :
-            verified.isError ? <p>{verified.error.message} You can type your answers now, but you’ll need an eligible server to submit.</p> :
+            verified.isError ? <p role="alert" className="partner-notice">{verified.error.message}</p> :
               verified.data && <p className="partner-verified">Verified · {verified.data.members.toLocaleString()} members · Suggested plan: {verified.data.recommended.toUpperCase()}</p>)}
         </div>
-        <fieldset disabled={apply.isPending}>
+        <fieldset disabled={!guild || !verified.isSuccess || apply.isPending}>
           {questions.map(([key, label]) => <label key={key}>{label}
             <textarea name={key} required maxLength={1000} rows={2} /></label>)}
           <label>Discord invite link (optional)<input name="invite" type="url" maxLength={160} placeholder="https://discord.gg/…" /></label>
