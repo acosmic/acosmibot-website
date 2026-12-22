@@ -17,8 +17,9 @@ export interface CustomCommand {
   id: string;
   command: string;
   prefix: string;
+  case_sensitive: boolean;
   description?: string | null;
-  response_type: 'text' | 'embed';
+  response_type: 'text' | 'embed' | 'reaction';
   response_text?: string | null;
   embed_config?: EmbedConfig | null;
   auto_delete_input_seconds?: number;
@@ -30,8 +31,9 @@ export interface CustomCommand {
 export interface CommandPayload {
   command: string;
   prefix: string;
+  case_sensitive: boolean;
   description: string;
-  response_type: 'text' | 'embed';
+  response_type: 'text' | 'embed' | 'reaction';
   response_text?: string;
   embed_config?: EmbedConfig;
   auto_delete_input_seconds?: number;
@@ -86,6 +88,14 @@ export function useCustomCommands(guildId: string) {
     },
   });
 
+  const yoMutation = useMutation({
+    mutationFn: (enabled: boolean) => api.fetch(`/api/guilds/${guildId}/custom-commands/yo`, {
+      method: 'PUT', body: JSON.stringify({ enabled }),
+    }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['guild', guildId, 'custom-commands'] }),
+    onError: () => showToast('Could not update the Yo greeting.', 'error'),
+  });
+
   const activeMutation = useMutation({
     mutationFn: (command: CustomCommand) => api.fetch(`/api/guilds/${guildId}/custom-commands/${command.id}/active`, {
       method: 'PUT', body: JSON.stringify({ active: !command.is_enabled }),
@@ -95,6 +105,9 @@ export function useCustomCommands(guildId: string) {
   });
 
   return {
+    yo: commandsQuery.data?.yo as { enabled: boolean; overridden: boolean } | undefined,
+    setYo: yoMutation.mutate,
+    isChangingYo: yoMutation.isPending,
     stats: statsQuery.data?.stats as SavedFeatureStats | undefined,
     setActive: activeMutation.mutate,
     isSelecting: activeMutation.isPending,
@@ -108,4 +121,27 @@ export function useCustomCommands(guildId: string) {
     deleteCommand: deleteMutation.mutate,
     isDeleting: deleteMutation.isPending,
   };
+}
+
+interface ApplicationEmoji {
+  id: string;
+  name: string;
+  animated: boolean;
+}
+
+export function useCommandEmojis(guildId: string, open: boolean) {
+  return useQuery({
+    queryKey: ['guild', guildId, 'command-emojis'],
+    enabled: !!guildId && open,
+    staleTime: 60_000,
+    retry: 1,
+    queryFn: () => api.fetch<{ emojis: ApplicationEmoji[] }>(
+      `/api/guilds/${guildId}/custom-commands/application-emojis`,
+    ),
+    select: ({ emojis }) => emojis.map(({ id, name, animated }) => ({
+      name,
+      value: `<${animated ? 'a' : ''}:${name}:${id}>`,
+      image: `https://cdn.discordapp.com/emojis/${id}.${animated ? 'gif' : 'webp'}?size=64`,
+    })),
+  });
 }

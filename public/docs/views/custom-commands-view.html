@@ -2,7 +2,7 @@
   <header class="docs-page-header">
     <h1>Custom Commands</h1>
     <p class="docs-page-description">
-      Create your own commands with text or rich embed responses — give your server a personal touch without writing any code.
+      Create your own commands with text, embeds or emoji reactions — give your server a personal touch without writing any code.
     </p>
     <button id="configureInServerBtn" class="btn-configure" style="display: none;">
       Configure Custom Commands →
@@ -19,12 +19,13 @@
       <h3>Key Features</h3>
       <ul>
         <li>Trigger commands with a prefix (typically <code>!</code>) and a name you define</li>
-        <li>Two response types: plain text or rich Discord embeds</li>
+        <li>Turn on <strong>Case sensitive</strong> to require exact capitalization. New commands accept any capitalization by default. Existing commands keep their previous behavior.</li>
+        <li>Send plain text, post a Discord embed or react with one emoji</li>
         <li>Optionally restrict each command to members with one of the selected roles</li>
         <li><code>/customcommands</code> shows each member only the commands they can use</li>
         <li>Embeds support title, description, color, fields, thumbnail, image, author, and footer</li>
         <li>Changes take effect immediately — no bot restart needed</li>
-        <li>Free tier: 1 custom command per server</li>
+        <li>Free servers can save 25 commands and activate one, plus the free Yo greeting</li>
         <li>Plus, Pro, and Max plans: up to 25 custom commands per server</li>
       </ul>
     </div>
@@ -64,8 +65,8 @@
       <div class="step">
         <div class="step-number">4</div>
         <div class="step-content">
-          <h3>Choose a Response and Write It</h3>
-          <p>Select <strong>Text</strong> for a simple message, or <strong>Embed</strong> for a rich, formatted response, then enter the content the bot should send.</p>
+          <h3>Choose a Response</h3>
+          <p>Choose <strong>Text</strong> for a message, <strong>Embed</strong> for a formatted reply or <strong>Reaction</strong> to pick an emoji.</p>
         </div>
       </div>
 
@@ -81,6 +82,13 @@
 
   <section class="docs-section">
     <h2>Response Types</h2>
+
+    <div class="info-card">
+      <h3>Reaction</h3>
+      <p>Choose an installed Acosmibot emote, standard emoji or custom server emote. Acosmibot adds it to the member’s message. Allow the bot to add reactions in that channel.</p>
+      <p>Try saying <code>Yo</code> on its own. The built-in greeting picks one of nine Acosmibot emotes at random. It starts on for every server and uses no command slots.</p>
+      <p>Turn the greeting off in Custom Commands or save a command named <code>yo</code> in any capitalization to pause it. Choose <strong>None</strong> for the prefix to respond to the same word. Renaming or deleting your command restores the previous setting.</p>
+    </div>
 
     <div class="info-card">
       <h3>💬 Text Response</h3>
@@ -164,11 +172,11 @@
         </tr>
         <tr>
           <td><strong>Response Type</strong></td>
-          <td>Text or Embed</td>
+          <td>Text, Embed or Reaction</td>
         </tr>
         <tr>
           <td><strong>Response Content</strong></td>
-          <td>The message or embed data returned when the command is used</td>
+          <td>The message, embed or reaction emoji</td>
         </tr>
       </tbody>
     </table>
@@ -205,7 +213,7 @@
 
     <div class="faq-item">
       <h4>Q: I can't create more commands — it says I've hit the limit</h4>
-      <p>A: Free servers are limited to 1 custom command. Upgrade to Plus, Pro, or Max to create up to 25. If you're already on a paid plan and at 25, consider combining related commands into a single embed with multiple fields.</p>
+      <p>A: Free servers can activate one of 25 saved commands plus the free Yo greeting. Plus, Pro and Max can activate all 25. If you're already on a paid plan and at 25, consider combining related commands into a single embed with multiple fields.</p>
     </div>
 
     <div class="faq-item">
