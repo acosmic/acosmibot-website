@@ -62,6 +62,11 @@ export const NotificationList: React.FC = () => {
     onSuccess: () => invalidate(),
   });
 
+  const clear = useMutation({
+    mutationFn: notificationsApi.dismissAll,
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['notifications'] }),
+  });
+
   const items = [...(query.data?.notifications ?? [])].sort((a, b) =>
     Number(b.type === 'server_fix') - Number(a.type === 'server_fix'));
   const historyItems = historyQuery.data?.notifications ?? [];
@@ -97,8 +102,18 @@ export const NotificationList: React.FC = () => {
 
   return (
     <section id="notifications" className="profile-notifications" style={{ marginBottom: 28, scrollMarginTop: 72 }}>
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, marginBottom: 4 }}>
-        <h3 style={{ color: 'var(--text-primary)', fontSize: 18, margin: 0 }}>Notifications</h3>
+      <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 10 }}>
+        <h3 style={{ color: 'var(--text-primary)', fontSize: 18, margin: 0, marginRight: 'auto' }}>Notifications</h3>
+        <button
+          type="button"
+          className="btn btn-sm"
+          disabled={clear.isPending || dismissMutation.isPending || claimMutation.isPending ||
+            !(items.some(n => !n.is_claimable && n.type !== 'server_fix') || (query.data?.total ?? 0) > items.length)}
+          title="Move notifications to history. Unclaimed rewards and open repairs stay here."
+          onClick={() => clear.mutate()}
+        >
+          {clear.isPending ? 'Clearing…' : 'Clear all'}
+        </button>
         <button
           type="button"
           className="btn btn-sm"
@@ -114,6 +129,7 @@ export const NotificationList: React.FC = () => {
           />
         </button>
       </div>
+      {clear.isError && <p role="alert">Couldn’t clear notifications. Please try again.</p>}
       {hasClaimable && (
         <p style={{ color: 'var(--text-muted)', fontSize: 14, marginTop: 0, marginBottom: 12 }}>
           You have rewards to claim <InlineIcon icon={Gift} color="#ffd700" />
