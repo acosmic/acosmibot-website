@@ -61,3 +61,12 @@ button.partner-action:enabled:hover { background: #67ecff; }
 .partner-review { max-width: 72ch; padding-bottom: 18px; }
 .partner-review dd { margin: 4px 0 14px; color: #bbccd9; white-space: pre-wrap; }
 .partner-identity { margin-bottom: 20px; }
+
+.partner-dialog p.partner-notice {
+  color: #ff8187;
+  font-weight: 700;
+  background: #32191f;
+  border-left: 4px solid #ff5964;
+  padding: 12px 14px;
+  border-radius: 6px;
+}
