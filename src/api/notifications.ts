@@ -28,6 +28,7 @@ export interface AppNotification {
 
 export interface NotificationList {
   notifications: AppNotification[];
+  total?: number;
   unread_count: number;
 }
 
@@ -82,6 +83,8 @@ export const notificationsApi = {
     api.fetch<{ success: boolean; unread_count: number }>('/api/notifications/read-all', {
       method: 'POST',
     }),
+
+  dismissAll: () => api.fetch<{ success: boolean }>('/api/notifications/dismiss-all', { method: 'POST' }),
 
   /** Move a notification to the past-notifications history. */
   dismiss: (id: number): Promise<{ success: boolean; unread_count: number }> =>
