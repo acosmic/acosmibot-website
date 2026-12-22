@@ -1,6 +1,6 @@
 import { BLOG_PATHS } from './seo/blog';
-import { Routes, Route, Navigate, Outlet, useParams, useNavigate } from 'react-router-dom';
-import { Suspense, useEffect } from 'react';
+import { Routes, Route, Navigate, Outlet, useParams, useNavigate, useLocation } from 'react-router-dom';
+import { Suspense, useEffect, useLayoutEffect } from 'react';
 import { LoaderCircle, Orbit, Ticket } from 'lucide-react';
 import { ComingSoonPage } from './components/ui/ComingSoonPage';
 import type { Platform } from './api/streaming';
@@ -252,10 +252,22 @@ const FeatureOutlet = () => {
   return <Navigate to={`/server/${guildId}/overview`} replace />;
 };
 
+// The pending UI lives in the HTML shell, independent of route downloads.
+// A layout effect swaps the static page out in the same paint as the real page.
+function RouteLoad({ pending }: { pending: boolean }) {
+  const { key } = useLocation();
+  useLayoutEffect(() => {
+    if (pending) window.pageLoad.start();
+    else window.pageLoad.finish();
+  }, [key, pending]);
+  return null;
+}
+
 function App() {
   return (
     <RouteErrorBoundary>
-      <Suspense fallback={null}>
+      <Suspense fallback={<RouteLoad pending />}>
+      <RouteLoad pending={false} />
       <Routes>
         <Route path="/" element={<HomePage />} />
       <Route path="/dashboard" element={<AuthCallback />} />

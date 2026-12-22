@@ -18,6 +18,7 @@ type EventName =
   | 'config_save'
   | 'login'
   | 'login_start'
+  | 'page_load_recovery'
   | 'purchase'
   | 'server_open'
   | 'subscription_change';
@@ -30,6 +31,7 @@ const EVENT_PARAMETERS: Record<EventName, readonly string[]> = {
   config_save: ['feature', 'outcome'],
   login: ['method'],
   login_start: ['method'],
+  page_load_recovery: ['outcome', 'phase'],
   purchase: ['plan', 'interval', 'currency', 'value'],
   server_open: ['access'],
   subscription_change: ['from_plan', 'to_plan', 'outcome'],
