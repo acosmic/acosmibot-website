@@ -344,7 +344,7 @@ export const PricingPage: React.FC = () => {
           <div>
             <h2 id="partner-title">Community Partner Program</h2>
             <p>Own a Discord server with 100+ members? Apply for one free month of Plus, Pro, or Max.
-              We review every application. We recommend Plus for 100–999 members, Pro for 1,000–4,999 and Max for 5,000 or more.</p>
+              We review every application.</p>
             <p>Free servers only. One trial per server. No card required or automatic renewal.</p>
           </div>
           <div className="partner-contact">
