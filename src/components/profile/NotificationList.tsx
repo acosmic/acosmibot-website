@@ -208,6 +208,9 @@ const NotificationRow: React.FC<{
       <div style={{ minWidth: 0, flex: 1 }}>
         <div style={{ fontWeight: 600, color: 'var(--text-primary)' }}>{n.title}</div>
         {n.body && <div style={{ color: 'var(--text-muted)', fontSize: 14 }}>{n.body}</div>}
+        {n.type === 'partner_request' && !n.is_dismissed && (
+          <a className="btn btn-sm" href="/admin#partners">Review partner requests</a>
+        )}
         {(credits > 0 || n.reward?.cosmetic_id) && (
           <div style={{ color: 'var(--text-secondary)', fontSize: 13, marginTop: 2 }}>
             Reward:{' '}

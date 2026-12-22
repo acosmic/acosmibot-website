@@ -2915,3 +2915,24 @@
 .eh-perf-error {
   color: var(--error-color);
 }
+
+.admin-page .admin-tabs button:has(.partner-count) {
+  grid-template-columns: 24px minmax(0, 1fr) auto;
+  gap: 6px;
+}
+.admin-page .admin-tabs .partner-count {
+  display: inline-grid;
+  place-items: center;
+  min-width: 25px;
+  height: 21px;
+  padding: 0 6px;
+  border-radius: 12px;
+  font-size: 12px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  background: #ff697a;
+  color: #25040a;
+}
+@media (max-width: 1100px) {
+  .admin-page .admin-tabs button:has(.partner-count) { min-width: 202px; }
+}

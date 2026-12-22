@@ -7,7 +7,7 @@ const admin = readFileSync(new URL('../src/pages/admin/AdminPage.tsx', import.me
 const styles = readFileSync(new URL('../src/styles/admin.css', import.meta.url), 'utf8');
 
 test('live activity is the owner landing view with independent filters', () => {
-  assert.match(admin, /useState<AdminTab>\('live'\)/);
+  assert.match(admin, /window\.location\.hash === '#partners' \? 'partners' : 'live'/);
   assert.match(source, /Commands/);
   assert.match(source, /AI usage/);
   assert.match(source, /Website actions/);
