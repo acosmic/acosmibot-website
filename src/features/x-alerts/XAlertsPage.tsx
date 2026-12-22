@@ -1,5 +1,5 @@
-import { SavedChannel, SavedSettings } from '@/features/setup/SavedSettings';
-import { Guide, step, toggle, RoleNames, useDestination } from '@/features/setup/Guide';
+import { SavedChannel, SavedSettings, SavedState } from '@/features/setup/SavedSettings';
+import { EditStep, Guide, step, toggle, RoleNames, useDestination } from '@/features/setup/Guide';
 import React, { useMemo, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import {
@@ -213,6 +213,7 @@ export const XAlertsPage: React.FC = () => {
   };
 
   const saved = query.data.settings;
+  const selected = saved.accounts.filter(account => account.enabled);
   const validationMessage = isValidating
     ? 'Wait for the X account check to finish.'
     : form.enabled
@@ -234,16 +235,43 @@ export const XAlertsPage: React.FC = () => {
           setValidationError(null);
         }}
         wide
-        summary={saved.accounts.length ? saved.accounts.length + ' accounts in priority order' : 'Add accounts to start sharing posts.'}
-        overview={<SavedSettings items={[
-          ['Destination', <SavedChannel id={saved.channel_id} />],
-          ['Mention', <RoleNames ids={saved.mention_role_id ? [saved.mention_role_id] : []} />],
-          ...saved.accounts.map(account => ['@' + account.username, query.data.suspended_account_ids.includes(account.user_id)
-            ? 'Over plan limit' : account.enabled] as const),
-        ]} />}
+        summary={saved.accounts.length
+          ? `${selected.length} of ${saved.accounts.length} account${saved.accounts.length === 1 ? '' : 's'} selected`
+          : 'Add accounts to start sharing posts.'}
+        overview={
+          <>
+            <SavedSettings items={[
+              ['Destination', <SavedChannel id={saved.channel_id} />],
+              ['Mention', <RoleNames ids={saved.mention_role_id ? [saved.mention_role_id] : []} />],
+            ]} />
+            {saved.accounts.length > 0 && (
+              <ol className="saved-creators" aria-label="Tracked X accounts in priority order">
+                {saved.accounts.map(account => {
+                  const active = query.data.active_account_ids.includes(account.user_id);
+                  const status = !account.enabled ? 'Paused'
+                    : active ? 'Active'
+                    : selected.indexOf(account) >= limit ? 'Over plan limit' : 'Selected';
+                  return (
+                    <li key={account.user_id}>
+                      <div className="social-alerts-record__avatar" aria-hidden="true">
+                        <SocialAlertAvatar src={account.profile_image_url} fallback={<AtSign />} />
+                      </div>
+                      <div className="creator-identity">
+                        <strong>@{account.username}</strong>
+                        <small>{account.display_name}</small>
+                      </div>
+                      <SavedState on={active}>{status}</SavedState>
+                      <EditStep index={1} label={`Edit tracked accounts for @${account.username}`} />
+                    </li>
+                  );
+                })}
+              </ol>
+            )}
+          </>
+        }
         review={review}
         name="X posts"
-        action="Set up alerts"
+        action={saved.accounts.length ? 'Manage alerts' : 'Set up alerts'}
         state={saved.enabled ? 'On' : 'Off'}
         busy={query.isSaving || isValidating}
         unchanged={!isDirty}

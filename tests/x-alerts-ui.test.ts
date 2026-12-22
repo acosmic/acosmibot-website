@@ -45,3 +45,14 @@ test('pricing communicates the paid X account limits', () => {
   assert.match(pricing, /1 X account for post alerts/);
   assert.equal((pricing.match(/3 X accounts for post alerts/g) ?? []).length, 2);
 });
+
+test('X overview lists saved accounts with identity, delivery state and access to priority settings', () => {
+  const overview = page.slice(page.indexOf('overview={'), page.indexOf('review={'));
+  assert.match(overview, /Tracked X accounts in priority order/);
+  assert.match(overview, /saved\.accounts\.map/);
+  assert.match(overview, /SocialAlertAvatar src=\{account.profile_image_url\}/);
+  assert.match(overview, /@\{account.username\}/);
+  assert.match(overview, /account\.display_name/);
+  assert.match(overview, /active_account_ids\.includes/);
+  assert.match(overview, /EditStep index=\{1\}/);
+});
