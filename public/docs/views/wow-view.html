@@ -16,7 +16,7 @@
       <ul>
         <li>A visual full-body character card when Blizzard provides its transparent character render</li>
         <li>Identity, realm, region, product, guild, item level, available combat stats, and build</li>
-        <li>Requester-only Overview, Gear, Talents, and Professions controls that remain active for five minutes</li>
+        <li>Requester-only page selector for Overview, Gear, Talents, Professions, PvP, and PvE with controls that remain active for five minutes</li>
         <li>Color-coded overview stats and an Armory-style talents card with spell icons and ranks; WoW Forever talents show as the classic three-tree grid</li>
         <li>A professions card with skill levels where Blizzard provides them (Retail and WoW Forever)</li>
         <li>An Armory-style gear card with Blizzard item icons, rarity colors, and item levels</li>
@@ -33,7 +33,8 @@
       <div class="command-card">
         <div class="command-signature">/wow profile [character] [realm] [version] [region]</div>
         <div class="command-description">
-          Show the character overview. The card uses Blizzard's full-body render when available, while requester-only buttons open an Armory-style gear card, ranked talents, and professions and can restore the original card without another lookup. The Armory button links to the official Blizzard Armory page. Leave <code>character</code> empty to show your saved main.
+          Open your saved main or fill in the lookup form if you have no saved character. You can also pick a saved character with autocomplete. Enter a realm for most versions or a surname for WoW Forever. Use <strong>Look up another</strong> to switch characters.
+          The page menu opens Gear, Talents, Professions, PvP and PvE when data is available. PvP shows rated brackets. PvE shows raids and, on Retail, Mythic+ progress. These two pages load the first time you select them. Overview restores the original character card. Anyone can use the Armory link.
         </div>
         <div class="command-examples">
           <h4>Example:</h4>
@@ -41,19 +42,7 @@
         </div>
       </div>
 
-      <div class="command-card">
-        <div class="command-signature">/wow pvp [character] [realm] [version] [region]</div>
-        <div class="command-description">
-          Show the PvP summary and any 2v2, 3v3, or rated-battleground brackets Blizzard exposes for that character and product.
-        </div>
-      </div>
 
-      <div class="command-card">
-        <div class="command-signature">/wow pve [character] [realm] [version] [region]</div>
-        <div class="command-description">
-          Show available equipment and raid progress. Retail also requests the character's Mythic+ profile index.
-        </div>
-      </div>
     </div>
 
     <p>
