@@ -21,7 +21,7 @@
         <li>Create, view, and cancel reminders by asking Acosmibot in natural language, in any language</li>
         <li>Cancel individual reminders by ID before they fire</li>
         <li>Delivered as a DM with a link back to where you set it</li>
-        <li>Available on every plan; <code>/reminder</code> has no usage limit</li>
+        <li>Every plan includes up to 10 active repeating reminders per person across servers and DMs. One-time reminders use no repeating slots.</li>
       </ul>
     </div>
   </section>
@@ -35,6 +35,7 @@
       <h4>Examples:</h4>
       <code>@Acosmibot remind me tomorrow at 9am to submit the report</code>
       <code>@Acosmibot recuérdame en 30 minutos sacar la basura</code>
+      <code>@Acosmibot remind me every Monday at 9am to send the report</code>
       <code>@Acosmibot what reminders do I have?</code>
       <code>@Acosmibot cancel my report reminder</code>
     </div>
@@ -55,19 +56,24 @@
 
     <div class="command-list">
       <div class="command-card">
-        <div class="command-signature">/reminder set &lt;when&gt; &lt;message&gt;</div>
+        <div class="command-signature">/reminder set</div>
         <div class="command-description">
-          Set a reminder for a future time. <code>when</code> can be a duration or a date and time (see Time Format Reference below). Works in server channels and in DMs with Acosmibot. The bot will DM you with your message when the time arrives.
-        </div>
-        <div class="command-examples">
-          <h4>Examples:</h4>
-          <code>/reminder set 30m Check the oven</code>
-          <code>/reminder set 2h30m Team meeting starts soon</code>
-          <code>/reminder set tomorrow 9am Take out the trash</code>
-          <code>/reminder set friday 3pm Budapest time Raid night</code>
+          Open the form in a server or DM. Enter a duration or date and time in <strong>When</strong>, then write your <strong>Message</strong>. For example, enter <code>30m</code> and <code>Check the oven</code>.
+          <ul>
+            <li>Leave <strong>Repeat</strong> on <strong>Never</strong> for one reminder.</li>
+            <li>Choose <strong>Daily</strong>, <strong>Weekdays</strong> or <strong>Weekly</strong> to keep the same local time. Start a weekday schedule on Monday through Friday.</li>
+            <li><strong>Monthly</strong> keeps the original day when possible. A January 31 reminder falls on the last day of February and returns to March 31.</li>
+            <li>For <strong>Custom interval</strong>, enter one duration such as <code>2h</code> or <code>3d</code>, from 15 minutes to 365 days. Leave the interval blank for other schedules.</li>
+          </ul>
+          Check the private confirmation. You have three minutes to edit or cancel. To stop a series later, find its ID with <code>/reminder list</code> and use <code>/reminder cancel</code>.
         </div>
       </div>
-
+      <div class="command-card">
+        <div class="command-signature">/reminder at</div>
+        <div class="command-description">
+          Choose a Discord timestamp with <code>@time</code> or paste one and enter your message. To save a link back to a conversation, choose <strong>Apps → Remind me</strong> on the message instead.
+        </div>
+      </div>
       <div class="command-card">
         <div class="command-signature">/reminder list</div>
         <div class="command-description">
@@ -223,7 +229,7 @@
         <div class="step-number">1</div>
         <div class="step-content">
           <h3>Set your reminder</h3>
-          <p>Run <code>/reminder set &lt;when&gt; &lt;message&gt;</code> in any channel where the bot is active or in a DM with Acosmibot, or mention Acosmibot in a server and ask. The bot confirms your reminder with a timestamp showing exactly when it will fire.</p>
+          <p>Run <code>/reminder set</code> in any channel where the bot is active or in a DM with Acosmibot, or mention Acosmibot in a server and ask. The bot confirms your reminder with a timestamp showing exactly when it will fire.</p>
         </div>
       </div>
       <div class="step">
@@ -253,7 +259,8 @@
         <li>Reminder messages can be up to 1,000 characters</li>
         <li>Reminders are personal — only you receive your own DMs</li>
         <li>Make sure your DMs are open: if Acosmibot can't DM you when a reminder fires, that reminder is not retried</li>
-        <li>If the bot is offline when a reminder fires, it will be sent as soon as the bot comes back online</li>
+        <li>After downtime, you receive one overdue alert. The bot skips missed repeats.</li>
+        <li>Choose <strong>Snooze 15 min</strong> in the DM for one extra alert without shifting the series. Snooze is available for an hour or until the bot restarts.</li>
       </ul>
     </div>
   </section>
@@ -283,7 +290,7 @@
 
     <div class="faq-item">
       <h4>Q: Can I set multiple reminders at once?</h4>
-      <p>A: Yes. You can have as many active reminders as you like. Use <code>/reminder list</code> to see them all listed together.</p>
+      <p>A: Yes. You can have up to 10 active repeating reminders across your servers and DMs, plus one-time reminders. Use <code>/reminder list</code> in a DM with Acosmibot to see them together.</p>
     </div>
 
     <div class="faq-item">
