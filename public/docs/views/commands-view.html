@@ -9,14 +9,14 @@
   <section class="docs-section">
     <h2>In-Discord Help Menu</h2>
     <p>
-      The fastest way to explore common commands is directly in Discord. Run <code>/commands</code> and the bot will open a four-page interactive overview. Navigation buttons let you flip between pages, and the menu stays active for three minutes.
+      Run <code>/commands</code> to see popular shortcuts. Choose a category such as <strong>Server</strong> or open <strong>All commands</strong> to browse the full list.
     </p>
 
     <div class="command-list">
       <div class="command-card">
         <div class="command-signature">/commands</div>
         <div class="command-description">
-          Open the interactive command overview. It groups common commands across four pages with navigation buttons and stays active for 3 minutes before timing out.
+          Use the page controls to browse commands and check which permissions you need.
         </div>
         <div class="command-examples">
           <h4>Example:</h4>
@@ -25,6 +25,25 @@
       </div>
     </div>
   </section>
+  <section class="docs-section">
+    <h2>Polls and server actions</h2>
+    <p>Run <code>/server poll</code> in a text channel or choose <strong>Apps → Turn into poll</strong> on a message. Enter a question and two to ten answers, one per line. Choose how long voting stays open and whether people can select multiple answers.</p>
+    <p>For an AI draft, reply to a message and ask <code>@Acosmibot can you make a poll for this?</code> Choose <strong>Review poll</strong> to open your private preview.</p>
+    <ol>
+      <li>Use <strong>Edit</strong> to revise the question, choices or voting rules.</li>
+      <li>Choose <strong>Emojis</strong>, select an answer and pick or clear its emoji.</li>
+      <li>Choose <strong>Post poll</strong> to publish in the same channel or <strong>Cancel</strong> to discard the draft. Only the requester can approve it. Previews expire after three minutes.</li>
+    </ol>
+    <p>You and Acosmibot both need Send Messages and Create Polls in that channel.</p>
+    <ul>
+      <li><code>/server event</code> schedules a voice event after confirmation.</li>
+      <li><code>/server roles</code> shows role counts. You and the bot need Manage Roles.</li>
+      <li><code>/server emoji</code> previews an image before upload. You and the bot need Manage Expressions.</li>
+      <li>Server managers can preview a giveaway with <code>/server giveaway</code> or an announcement with <code>/server post</code>.</li>
+    </ul>
+    <p>Open <strong>Apps</strong> on a message to save a reminder, browse attached images, get help on supported bot posts or add an image as an emoji. Member actions include View rank, Compare with me, Give item, Check access and Challenge to free RPS.</p>
+  </section>
+
 
   <section class="docs-section">
     <h2>Games &amp; Gambling</h2>
@@ -308,8 +327,12 @@
       </thead>
       <tbody>
         <tr>
-          <td><code>/reminder set &lt;when&gt; &lt;message&gt;</code></td>
-          <td>Set a personal reminder in a server or a DM with Acosmibot — delivered via DM when the time arrives</td>
+          <td><code>/reminder set</code></td>
+          <td>Fill in When and Message, then choose Repeat for a <a href="/docs/reminders">recurring reminder</a>. Acosmibot delivers reminders by DM.</td>
+        </tr>
+        <tr>
+          <td><code>/reminder at</code></td>
+          <td>Set a one-time reminder with a Discord timestamp and message.</td>
         </tr>
         <tr>
           <td><code>/reminder list</code></td>
@@ -317,7 +340,7 @@
         </tr>
         <tr>
           <td><code>/reminder cancel &lt;id&gt;</code></td>
-          <td>Cancel an active reminder before it fires</td>
+          <td>Stop a one-time reminder or all future occurrences of a series</td>
         </tr>
         <tr>
           <td><code>/polymorph &lt;user&gt; [nickname]</code></td>
@@ -345,15 +368,7 @@
         </tr>
         <tr>
           <td><code>/wow profile [character] [realm] [version] [region]</code></td>
-          <td>Show a visual World of Warcraft profile card with available stats, gear, talents, and professions; leave the character empty for your saved main</td>
-        </tr>
-        <tr>
-          <td><code>/wow pvp [character] [realm] [version] [region]</code></td>
-          <td>Show the PvP summary and available rated brackets Blizzard exposes</td>
-        </tr>
-        <tr>
-          <td><code>/wow pve [character] [realm] [version] [region]</code></td>
-          <td>Show available gear and raid progress; Mythic+ profile data is Retail-only</td>
+          <td>Open a saved main or look up a character. Choose Gear, Talents, Professions, PvP or PvE from the profile menu.</td>
         </tr>
         <tr>
           <td><code>/wow characters add|list|main|remove</code></td>

@@ -15,6 +15,7 @@ const TOOL_GROUPS: { title: string; tools: AiToolName[] }[] = [
       'global_stats',
       'discord_info',
       'manage_reminders',
+      'draft_poll',
       'member_memory',
       'ai_credit_settings',
     ],
