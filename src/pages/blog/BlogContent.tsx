@@ -1,6 +1,7 @@
 import React from 'react';
 import { ArrowRight, ArrowUpRight, ChevronLeft, Play } from 'lucide-react';
-import { DASHBOARD, INTRO, POSTS, type Post } from '../../seo/blog';
+import { GameNight } from './ToolMap';
+import { GAME_NIGHT, DASHBOARD, INTRO, POSTS, type Post } from '../../seo/blog';
 import { DISCORD_INVITE_URL } from '../../seo/publicRoutes';
 
 function Video({ post }: { post: Post }) {
@@ -89,6 +90,15 @@ function BlogIndex() {
         <h1>Acosmibot <span>Blog</span></h1>
         <div className="orbit" aria-hidden="true"><i /><i /><i /></div>
       </div>
+      <article className="lead">
+        <div className="leadcopy">
+          <Byline post={GAME_NIGHT} />
+          <h2><a href={GAME_NIGHT.path}>{GAME_NIGHT.title}</a></h2>
+          <p>{GAME_NIGHT.description}</p>
+          <a className="primary" href={GAME_NIGHT.path}>Watch the demo <ArrowRight size={19} /></a>
+        </div>
+        <a href={GAME_NIGHT.path}><img className="map-cover" width="1280" height="720" src={GAME_NIGHT.image} alt="Explore Acosmibot’s AI tool map" /></a>
+      </article>
       <article className="lead">
         <div className="leadcopy">
           <Byline post={INTRO} />
@@ -195,13 +205,17 @@ function Article({ post }: { post: Post }) {
       <Byline post={post} />
       <h1>{post.title}</h1>
       <p className="dek">{post.description}</p>
-      <Video post={post} />
-      <div className="watch-links">
-        <a href={`https://youtu.be/${post.video}`}>Watch on YouTube <ArrowUpRight size={16} /></a>
-        {intro && <a href={`https://youtube.com/shorts/${INTRO.short}`}>Watch the Short <ArrowUpRight size={16} /></a>}
-      </div>
+      {post.path !== GAME_NIGHT.path && (
+        <>
+          <Video post={post} />
+          <div className="watch-links">
+            <a href={`https://youtu.be/${post.video}`}>Watch on YouTube <ArrowUpRight size={16} /></a>
+            {intro && <a href={`https://youtube.com/shorts/${INTRO.short}`}>Watch the Short <ArrowUpRight size={16} /></a>}
+          </div>
+        </>
+      )}
       <div className="prose">
-        {intro ? <Meet /> : <Dashboard />}
+        {post.path === GAME_NIGHT.path ? <GameNight /> : intro ? <Meet /> : <Dashboard />}
         <p className="related">Also on the blog <a href={next.path}>{next.title} <ArrowRight size={18} /></a></p>
       </div>
     </article>
