@@ -30,7 +30,7 @@ export const GAME_NIGHT = {
   label: 'AI in Discord',
   date: '2026-12-22',
   uploadDate: '2026-12-22',
-  image: '/images/blog/tool-map-23.jpg',
+  image: '/images/blog/tool-map-23.png',
   video: '/videos/chat-to-poll.mp4',
   duration: '0:49',
 };

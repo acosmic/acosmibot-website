@@ -97,7 +97,7 @@ function BlogIndex() {
           <p>{GAME_NIGHT.description}</p>
           <a className="primary" href={GAME_NIGHT.path}>Watch the demo <ArrowRight size={19} /></a>
         </div>
-        <a href={GAME_NIGHT.path}><img className="map-cover" width="1280" height="720" src={GAME_NIGHT.image} alt="Explore Acosmibot’s AI tool map" /></a>
+        <a href={GAME_NIGHT.path}><img className="map-cover" width="2560" height="1440" src={GAME_NIGHT.image} alt="Explore Acosmibot’s AI tool map" /></a>
       </article>
       <article className="lead">
         <div className="leadcopy">
