@@ -1,3 +1,4 @@
+import { attributedInvite } from '../../lib/acquisition';
 import React from 'react';
 import { ArrowRight, ArrowUpRight, ChevronLeft, Play } from 'lucide-react';
 import { GameNight } from './ToolMap';
@@ -137,7 +138,7 @@ function Meet() {
       <p>Members can earn XP as they chat, unlock roles as they level up and chase the high score in <a href="/docs/event-horizon">Event Horizon</a>. If a joke from the chat deserves its own emote, you can ask Acosmibot to make one on Plus, Pro or Max.</p>
       <h2>Start with one thing your server needs</h2>
       <p>The Free plan includes one active custom command, one active Twitch creator and one active YouTube channel per server. Add Acosmibot, pick your server and try one of the <a href="/docs/quick-start">first steps</a>. You can <a href="/pricing">compare plans</a> whenever you need more.</p>
-      <a className="primary" href={DISCORD_INVITE_URL}>Add Acosmibot to Discord <ArrowUpRight size={20} /></a>
+      <a className="primary" href={DISCORD_INVITE_URL} onClickCapture={e => { e.currentTarget.href = attributedInvite(DISCORD_INVITE_URL); }}>Add Acosmibot to Discord <ArrowUpRight size={20} /></a>
     </>
   );
 }

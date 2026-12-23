@@ -1,3 +1,4 @@
+import { attributedInvite } from '../lib/acquisition';
 /*
 THESIS: Acosmibot is a connected community system, not a shelf of unrelated bot commands.
 OWN-WORLD: A near-black observatory, fine topology lines, shaped feature nodes, cool-white type,
@@ -869,7 +870,7 @@ export const HomePage: React.FC = () => {
 
   const inviteBot = (source: 'hero' | 'navigation') => {
     trackEvent('bot_invite_start', { source });
-    window.open(DISCORD_INVITE, '_blank', 'noopener,noreferrer');
+    window.open(attributedInvite(DISCORD_INVITE), '_blank', 'noopener,noreferrer');
   };
 
   const copyBTC = useCallback(async () => {

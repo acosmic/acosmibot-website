@@ -1,3 +1,4 @@
+import { attributedInvite } from '../lib/acquisition';
 import { Application } from '@/features/partners/Application';
 import { offerPeriod } from '@/utils/offer';
 import { PlanFinder } from '@/features/setup/PlanFinder';
@@ -548,7 +549,7 @@ const TierCard: React.FC<{
     ) : (
       <>
         <a
-          href={DISCORD_INVITE_URL}
+          href={DISCORD_INVITE_URL} onClickCapture={e => { e.currentTarget.href = attributedInvite(DISCORD_INVITE_URL); }}
           target="_blank"
           rel="noopener noreferrer"
           className="pricing-tier__action"

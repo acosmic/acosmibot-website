@@ -1,3 +1,4 @@
+import { attributedInvite } from '../../lib/acquisition';
 /**
  * THESIS: Each feature is a working subsystem in Acosmibot's community constellation, not an isolated marketing card.
  * OWN-WORLD: Observatory void, opaque graphite ledgers, signal-cyan routes, and one feature-specific orbital color.
@@ -55,7 +56,7 @@ export const FeatureLandingPage: React.FC<FeatureLandingPageProps> = ({ slug }) 
                 <TaskLink label={feature.theme === 'economy' ? 'Set up XP rewards' : undefined} task={feature.theme === 'intelligence' ? 'ai' : feature.theme === 'economy' ? 'leveling' : feature.theme} />
                 <a
                   className="feature-action feature-action--primary"
-                  href={DISCORD_INVITE_URL}
+                  href={DISCORD_INVITE_URL} onClickCapture={e => { e.currentTarget.href = attributedInvite(DISCORD_INVITE_URL); }}
                   onClick={() => trackEvent('bot_invite_start', { source: `feature_${feature.theme}` })}
                 >
                   Add to Discord <ArrowRight aria-hidden="true" />
@@ -199,7 +200,7 @@ export const FeatureLandingPage: React.FC<FeatureLandingPageProps> = ({ slug }) 
             </div>
             <a
               className="feature-action feature-action--primary"
-              href={DISCORD_INVITE_URL}
+              href={DISCORD_INVITE_URL} onClickCapture={e => { e.currentTarget.href = attributedInvite(DISCORD_INVITE_URL); }}
               onClick={() => trackEvent('bot_invite_start', { source: `feature_${feature.theme}_closing` })}
             >
               Add to Discord <Sparkles aria-hidden="true" />
