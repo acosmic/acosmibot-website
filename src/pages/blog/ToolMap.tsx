@@ -8,10 +8,9 @@ const routes = [
     ['Channel summaries', 'What did I miss in this channel over the last hour?'],
     ['Member memory', 'What do you remember about me?'],
   ] },
-  { title: 'Art & motion', icon: Palette, tools: [
+  { title: 'Images & emotes', icon: Palette, tools: [
     ['Image generation', 'Draw a tiny moon base for our game night poster.'],
     ['Image analysis', 'What does the error in this screenshot mean?'],
-    ['Animated clips', 'Make a looping clip of a paper rocket taking off.'],
     ['Emote creation', 'Turn this picture into a server emote called liftoff.'],
   ] },
   { title: 'Search & help', icon: Telescope, tools: [
@@ -98,7 +97,7 @@ export function GameNight() {
       <p>With <a href="/docs/ai">AI chat</a> and <strong>Poll drafts</strong> enabled, choose <strong>Review poll</strong> to open your private preview. If someone just suggested Sunday, add it with <strong>Edit</strong>. Check the channel, choices and duration, then choose <strong>Post poll</strong> or cancel. You and the bot both need permission to send messages and create polls there.</p>
       <p>Recent context is limited. In a busy channel, reply directly to the message with the choices or include them in your request. You can also start from scratch with <code>/server poll</code>.</p>
       <h2>What else can you ask Acosmibot?</h2>
-      <p>Follow the cyan line to see how a message reaches one of 24 tools. Try <strong>Reminders</strong> for the next game night or <strong>Server stats</strong> to check T-04D’s claim to first place.</p>
+      <p>Follow the cyan line to see how a message reaches one of 23 tools. Try <strong>Reminders</strong> for the next game night or <strong>Server stats</strong> to check T-04D’s claim to first place.</p>
       <ToolMap />
       <h2>Friday won. Who’s hosting?</h2>
       <p>C0-LD volunteers and asks, “@Acosmibot Remind me every Friday at 7 PM about game night.” With AI reminders enabled, that sets a <a href="/docs/reminders">weekly DM</a> for C0-LD. Add a time zone if your group plays across regions.</p>

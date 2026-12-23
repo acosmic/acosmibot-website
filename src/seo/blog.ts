@@ -26,11 +26,11 @@ export const DASHBOARD = {
 export const GAME_NIGHT = {
   path: '/blog/discord-ai-polls',
   title: 'Turn a Discord conversation into a poll',
-  description: 'See how Acosmibot picks out the choices from recent chat, drafts a poll for your approval and sets a weekly reminder. Explore all 24 AI tools.',
+  description: 'See how Acosmibot picks out the choices from recent chat, drafts a poll for your approval and sets a weekly reminder. Explore all 23 AI tools.',
   label: 'AI in Discord',
   date: '2026-12-22',
   uploadDate: '2026-12-22',
-  image: '/images/blog/tool-map.jpg',
+  image: '/images/blog/tool-map-23.jpg',
   video: '/videos/chat-to-poll.mp4',
   duration: '0:49',
 };

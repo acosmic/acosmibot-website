@@ -374,7 +374,12 @@
 .blog-main .sectionhead { justify-content: space-between; gap: 12px; }
 .blog-main .sectionhead a { min-height: 44px; }
 .blog-main .guide { display: block; }
-.blog-main .update { border-top: 1px solid var(--rim); margin-top: 48px; padding-top: 34px; }
+.blog-main > article + article {
+  --post-gap: clamp(32px, 4vw, 56px);
+  border-top: 1px solid var(--rim);
+  margin-top: var(--post-gap);
+  padding-top: var(--post-gap);
+}
 .blog-main .update > a { display: grid; grid-template-columns: 23% 1fr auto; gap: 32px; align-items: center; }
 .blog-main .update img { width: 100%; height: auto; border-radius: 14px; }
 .blog-main .update h2 { font-size: clamp(24px,2.2vw,32px); margin: 12px 0; }
@@ -431,7 +436,6 @@
   .blog-main .cards, .blog-main .update > a, .blog-main .prose .comparison { grid-template-columns: 1fr; gap: 24px; }
   .blog-main .guide h3 { font-size: 20px; }
   .blog-main .update svg { display: none; }
-  .blog-main .update { margin-top: 32px; }
   .blog-main .update h2 { font-size: 26px; }
   .blog-main .launch { padding: 0 14px 12px; }
   .blog-main .article { margin: 16px auto 50px; }

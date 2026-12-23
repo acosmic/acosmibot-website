@@ -98,7 +98,7 @@ export const TRAIT_CATEGORY_OPTIONS: Record<TraitCategory, { label: string; opti
   delivery: { label: 'Delivery', options: [{ value: 'conversational', label: 'Conversational' }, { value: 'sports_commentator', label: 'Sports commentator' }] },
 };
 
-export type AiToolName = 'ai_credit_settings' | 'image_analysis' | 'image_generation' | 'image_search' | 'channel_summary' | 'web_search' | 'docs_search' | 'weather' | 'wow_character' | 'lol_lookup' | 'manage_reminders' | 'draft_poll' | 'server_stats' | 'global_stats' | 'discord_info' | 'member_memory' | 'emote_info' | 'create_emote' | 'bird_audio' | 'bird_of_the_day' | 'clip_generation';
+export type AiToolName = 'ai_credit_settings' | 'image_analysis' | 'image_generation' | 'image_search' | 'channel_summary' | 'web_search' | 'docs_search' | 'weather' | 'wow_character' | 'lol_lookup' | 'manage_reminders' | 'draft_poll' | 'server_stats' | 'global_stats' | 'discord_info' | 'member_memory' | 'emote_info' | 'create_emote' | 'bird_audio' | 'bird_of_the_day';
 
 export const AI_TOOL_CATALOG: { name: AiToolName; label: string; description: string }[] = [
   { name: 'web_search', label: 'Web Search', description: 'Look up current information on the public web.' },
@@ -121,7 +121,6 @@ export const AI_TOOL_CATALOG: { name: AiToolName; label: string; description: st
   { name: 'emote_info', label: 'Emote Inspection', description: 'Inspect custom emotes on Plus, Pro, or Max.' },
   { name: 'bird_of_the_day', label: 'Bird of the Day', description: 'Show today’s featured bird.' },
   { name: 'bird_audio', label: 'Bird Audio', description: 'Find and attach bird calls.' },
-  { name: 'clip_generation', label: 'Clip Generation', description: 'Generate short looping video clips after confirmation.' },
 ];
 
 export const DEFAULT_PROFILE: AiPersonaProfile = {
