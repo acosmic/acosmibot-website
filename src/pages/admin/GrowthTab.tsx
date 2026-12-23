@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { AcquisitionReport, sourceLabel as source } from './AcquisitionReport';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/api/client';
 import '@/styles/admin-growth.css';
 
@@ -15,10 +16,10 @@ type Growth = {
 };
 const date = (value: string | null) => value ? new Date(value).toLocaleString() : 'Not available';
 const count = (value: number) => value.toLocaleString();
-const source = (value: string) => value === 'topgg' ? 'Top.gg' : value === 'website' ? 'Website' : 'Unattributed';
 const featureName = (feature: Feature) => feature.kind === 'command' ? `/${feature.feature}` : `AI · ${feature.feature.replaceAll('_', ' ')}`;
 
 export function GrowthTab() {
+  const client = useQueryClient();
   const [days, setDays] = useState(30);
   const [serverFilter, setServerFilter] = useState('used');
   const [showAll, setShowAll] = useState(false);
@@ -31,10 +32,11 @@ export function GrowthTab() {
       <p>See which servers use Acosmibot, what they try, and where new installs come from.</p>
       <div className="growth-controls">
         <label>Period <select value={days} onChange={e => setDays(Number(e.target.value))}>{[7, 30, 90].map(n => <option key={n} value={n}>Last {n} days</option>)}</select></label>
-        <button type="button" onClick={() => void refetch()} disabled={isFetching}>Refresh</button>
+        <button type="button" onClick={() => { void refetch(); void client.invalidateQueries({ queryKey: ['acquisition', days] }); }} disabled={isFetching}>Refresh</button>
       </div>
     </header>
     <p role="status" aria-live="polite">{isFetching && !isPending ? 'Refreshing growth data…' : dataUpdatedAt ? `Updated ${new Date(dataUpdatedAt).toLocaleTimeString()}` : ''}</p>
+    <AcquisitionReport days={days} />
     {isPending && <p role="status">Loading server activity…</p>}
     {error && <p role="alert">Growth data could not be loaded. Use Refresh to try again.</p>}
     {data && <>
@@ -63,7 +65,7 @@ export function GrowthTab() {
       </> : <p role="status">Historical usage is not available yet. Refresh after the server update finishes.</p>}
       <h3>New installs by source</h3>
       <p className="growth-note">Source tracking began October 13, 2026. Earlier installs are excluded here because their referral source was never recorded. An invite start means the install screen was opened; it is not a completed install.</p>
-      <div className="growth-table-wrap"><table><caption>New tracking only · filtered to the selected period</caption><thead><tr><th>Source</th><th>Invite starts</th><th>Authorized</th><th>Confirmed installs</th><th>Removed</th><th>Left within 24h</th></tr></thead><tbody>{['topgg', 'website', ...((data.cohorts.some(c => c.source === 'unknown' && c.installs)) ? ['unknown'] : [])].map(s => {
+      <div className="growth-table-wrap"><table><caption>New tracking only · filtered to the selected period</caption><thead><tr><th>Source</th><th>Invite starts</th><th>Authorized</th><th>Confirmed installs</th><th>Removed</th><th>Left within 24h</th></tr></thead><tbody>{[...new Set(['topgg', 'website', ...data.invites.map(i => i.source), ...data.cohorts.map(i => i.source)])].map(s => {
         const a = data.invites.find(x => x.source === s); const c = data.cohorts.find(x => x.source === s);
         return <tr key={s}><th scope="row" data-label="Source">{source(s)}</th><td data-label="Invite starts">{s === 'unknown' ? '—' : a?.starts ?? 0}</td><td data-label="Authorized">{s === 'unknown' ? '—' : a?.authorizations ?? 0}</td><td data-label="Confirmed installs">{c?.installs ?? 0}</td><td data-label="Removed">{c?.removed ?? 0}</td><td data-label="Left within 24h">{c?.removed_under_day ?? 0}</td></tr>;
       })}</tbody></table></div>

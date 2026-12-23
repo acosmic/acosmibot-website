@@ -8,7 +8,7 @@ export const PrivacyPolicyPage: React.FC = () => (
     kind="privacy"
     title="Privacy Policy"
     subtitle="Your privacy is important to us. Learn how we collect and protect your data."
-    lastUpdated="December 20, 2026"
+    lastUpdated="December 22, 2026"
   >
     <LegalSection title="1. Introduction">
       <p>This Privacy Policy explains how Acosmibot collects, uses, stores, and protects your personal information when you use our Discord bot and related services.</p>
@@ -98,6 +98,7 @@ export const PrivacyPolicyPage: React.FC = () => (
       </HighlightBox>
 
       <LegalSubheading>2.8 Optional Website Analytics</LegalSubheading>
+      <p>With permission, we keep a campaign or referral label in this tab for up to 30 minutes. We count arrivals and attach the label to bot invitations to measure installations, seven-day retention and paid subscription checkouts. Our owner report uses daily totals and installation records. We store no raw referral URL or advertising click identifier in those records. Daily counts expire after 90 days. The installation retention period above applies to the source label and checkout indicator. You can withdraw permission in Cookie choices.</p>
       <p>If you allow analytics, we use Google Analytics to collect limited website-usage information:</p>
       <ul>
         <li><strong>Sanitized Page Categories:</strong> General route types with usernames, server IDs, resource IDs, query strings, and fragments removed</li>

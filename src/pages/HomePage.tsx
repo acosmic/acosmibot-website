@@ -1,3 +1,4 @@
+import { attributedInvite } from '../lib/acquisition';
 /*
 THESIS: Acosmibot is a connected community system, not a shelf of unrelated bot commands.
 OWN-WORLD: A near-black observatory, fine topology lines, shaped feature nodes, cool-white type,
@@ -874,7 +875,7 @@ export const HomePage: React.FC = () => {
       showNotif('Invitations are disabled in the test environment.', 'warning');
       return;
     }
-    window.open(destination, '_blank', 'noopener,noreferrer');
+    window.open(attributedInvite(destination), '_blank', 'noopener,noreferrer');
   };
 
   const copyBTC = useCallback(async () => {

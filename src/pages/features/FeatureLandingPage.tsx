@@ -1,3 +1,4 @@
+import { attributedInvite } from '../../lib/acquisition';
 /**
  * THESIS: Each feature is a working subsystem in Acosmibot's community constellation, not an isolated marketing card.
  * OWN-WORLD: Observatory void, opaque graphite ledgers, signal-cyan routes, and one feature-specific orbital color.
@@ -56,7 +57,7 @@ export const FeatureLandingPage: React.FC<FeatureLandingPageProps> = ({ slug }) 
                 <TaskLink label={feature.theme === 'economy' ? 'Set up XP rewards' : undefined} task={feature.theme === 'intelligence' ? 'ai' : feature.theme === 'economy' ? 'leveling' : feature.theme} />
                 <a
                   className="feature-action feature-action--primary"
-                  href={runtimeInviteUrl() ?? '#'}
+                  href={runtimeInviteUrl() ?? '#'} onClickCapture={e => { e.currentTarget.href = attributedInvite(runtimeInviteUrl() ?? '#'); }}
                   onClick={(event) => {
                     if (!runtimeInviteUrl()) {
                       event.preventDefault();
@@ -206,7 +207,7 @@ export const FeatureLandingPage: React.FC<FeatureLandingPageProps> = ({ slug }) 
             </div>
             <a
               className="feature-action feature-action--primary"
-              href={runtimeInviteUrl() ?? '#'}
+              href={runtimeInviteUrl() ?? '#'} onClickCapture={e => { e.currentTarget.href = attributedInvite(runtimeInviteUrl() ?? '#'); }}
               onClick={(event) => {
                 if (!runtimeInviteUrl()) {
                   event.preventDefault();

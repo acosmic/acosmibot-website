@@ -1,3 +1,4 @@
+import { attributedInvite } from '../lib/acquisition';
 /**
  * THESIS: Server selection is a permission-aware constellation catalog, not a generic card grid.
  * OWN-WORLD: Observatory void, restrained cyan signals, server identity nodes, and compact telemetry.
@@ -86,7 +87,7 @@ export const GuildSelectPage: React.FC = () => {
     trackEvent('bot_invite_start', { source: 'server_catalog' });
     const destination = runtimeInviteUrl();
     if (!destination) return;
-    window.open(destination, '_blank', 'noopener,noreferrer');
+    window.open(attributedInvite(destination), '_blank', 'noopener,noreferrer');
   };
 
   return (

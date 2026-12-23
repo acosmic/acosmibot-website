@@ -1,3 +1,4 @@
+import { attributedInvite } from '../lib/acquisition';
 import { Application } from '@/features/partners/Application';
 import { offerPeriod } from '@/utils/offer';
 import { PlanFinder } from '@/features/setup/PlanFinder';
@@ -548,7 +549,7 @@ const TierCard: React.FC<{
     ) : (
       <>
         <a
-          href={runtimeInviteUrl() ?? '#'}
+          href={runtimeInviteUrl() ?? '#'} onClickCapture={e => { e.currentTarget.href = attributedInvite(runtimeInviteUrl() ?? '#'); }}
           aria-disabled={!runtimeInviteUrl() ? 'true' : undefined}
           target="_blank"
           rel="noopener noreferrer"

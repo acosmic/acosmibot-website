@@ -1,3 +1,5 @@
+import { clearEntry, recordEntry } from '@/lib/acquisition';
+import { getApiBase } from '@/api/client';
 import React, { useEffect, useRef, useState } from 'react';
 import { ShieldCheck, X } from 'lucide-react';
 import { Link, useLocation } from 'react-router-dom';
@@ -15,11 +17,23 @@ import '@/styles/analytics-consent.css';
 
 export const AnalyticsProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { pathname } = useLocation();
+  const landing = useRef({ query: window.location.search, referrer: document.referrer, path: pathname });
   const [choice, setChoice] = useState<AnalyticsConsent>(() => readAnalyticsConsent());
   const [preferencesOpen, setPreferencesOpen] = useState(false);
   const [draftAnalytics, setDraftAnalytics] = useState(choice === 'granted');
   const preferencesTitleRef = useRef<HTMLHeadingElement>(null);
   const returnFocusRef = useRef<HTMLElement | null>(null);
+
+  useEffect(() => {
+    if (choice !== 'granted') {
+      clearEntry();
+      return;
+    }
+    const { path, query, referrer } = landing.current;
+    if (resolveAnalyticsPage(path).track && !path.startsWith('/admin')) {
+      recordEntry(getApiBase(), query, referrer);
+    }
+  }, [choice]);
 
   useEffect(() => {
     const page = resolveAnalyticsPage(pathname);
@@ -66,6 +80,7 @@ export const AnalyticsProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
   const decide = (nextChoice: Exclude<AnalyticsConsent, null>) => {
     const shouldReload = choice === 'granted' && nextChoice === 'denied';
+    if (nextChoice === 'denied') clearEntry();
     writeAnalyticsConsent(nextChoice);
     setChoice(nextChoice);
     setPreferencesOpen(false);
@@ -100,7 +115,7 @@ export const AnalyticsProvider: React.FC<{ children: React.ReactNode }> = ({ chi
               <div className="analytics-consent__copy">
                 <h2 id="analytics-consent-title">Cookie choices</h2>
                 <p>
-                  Required cookies keep Acosmibot secure. Optional analytics cookies are only used if you allow them.{' '}
+                  Required cookies keep Acosmibot secure. With permission, optional analytics measure campaign visits, installations and website usage.{' '}
                   <Link to="/privacy-policy">Privacy and cookie policy</Link>
                 </p>
               </div>
@@ -135,7 +150,7 @@ export const AnalyticsProvider: React.FC<{ children: React.ReactNode }> = ({ chi
                 <div className="analytics-consent__category">
                   <div>
                     <h3>Analytics</h3>
-                    <p>Sanitized Google Analytics page categories and product actions. No account or server identifiers.</p>
+                    <p>Campaign source, installations and paid conversions in our reports. Google Analytics receives sanitized page categories and actions without account or server IDs.</p>
                   </div>
                   <label className="analytics-consent__switch">
                     <span className="analytics-consent__sr-only">Allow analytics cookies</span>

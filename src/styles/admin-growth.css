@@ -38,3 +38,19 @@
 .growth-coverage { margin-top: 28px; border-top: 1px solid var(--border-light); }
 .growth-coverage summary { min-height: 44px; }
 @media (max-width: 640px) { .growth-feature-preview { grid-column: 2; } }
+
+.acquisition { padding-bottom: 24px; border-bottom: 1px solid var(--border-light); }
+.acquisition .growth-note { margin: 14px 0; max-width: 92ch; overflow-wrap: anywhere; }
+.acquisition .growth-controls { margin: 16px 0; }
+.acquisition .growth-controls label { flex-wrap: wrap; max-width: 100%; }
+.acquisition input, .acquisition select, .acquisition details button {
+  min-height: 44px; max-width: 100%; border: 1px solid var(--border-light);
+  background: var(--bg-card); color: var(--text-primary); border-radius: 8px; padding: 8px 12px;
+}
+.acquisition input[type="number"] { width: 9rem; }
+.acquisition-costs { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 145px), 1fr)); gap: 16px; }
+.acquisition-costs dt { font-size: 14px; color: var(--text-secondary); }
+.acquisition-costs dd { margin: 4px 0 0; font-weight: 700; font-size: 21px; font-variant-numeric: tabular-nums; }
+.acquisition code { color: var(--accent-primary, #00d9ff); }
+.acquisition details button { margin: 3px; }
+.acquisition input[type="date"] { color-scheme: dark; }

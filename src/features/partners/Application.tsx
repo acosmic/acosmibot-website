@@ -1,3 +1,4 @@
+import { attributedInvite } from '../../lib/acquisition';
 import { useEffect, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowUpRight, X } from 'lucide-react';
@@ -84,7 +85,7 @@ export function Application({ close }: { close: () => void }) {
           </select>
         </label>
         <div className="partner-actions">
-          <a href={DISCORD_INVITE_URL} target="_blank" rel="noopener noreferrer"
+          <a href={DISCORD_INVITE_URL} onClickCapture={e => { e.currentTarget.href = attributedInvite(DISCORD_INVITE_URL); }} target="_blank" rel="noopener noreferrer"
             onClick={() => { setBefore(options?.map(s => s.id) ?? []); select(''); apply.reset(); }}>
             Install Acosmibot <ArrowUpRight size={16} /></a>
           <button type="button" onClick={() => { void servers.refetch(); if (guild) void verified.refetch(); }}>Refresh servers</button>
