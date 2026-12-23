@@ -5,7 +5,7 @@ const TOOL_GROUPS: { title: string; tools: AiToolName[] }[] = [
   { title: 'Search', tools: ['web_search', 'image_search', 'docs_search', 'weather'] },
   {
     title: 'Media',
-    tools: ['image_generation', 'image_analysis', 'clip_generation', 'create_emote', 'emote_info'],
+    tools: ['image_generation', 'image_analysis', 'create_emote', 'emote_info'],
   },
   {
     title: 'Server',
