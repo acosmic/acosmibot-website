@@ -461,8 +461,10 @@ export function buildStructuredData(meta: SeoMeta) {
       video: {
         '@type': 'VideoObject', name: post.title, description: post.description,
         thumbnailUrl: image, uploadDate: post.uploadDate, duration: 'PT' + post.duration.replace(':', 'M') + 'S',
-        embedUrl: 'https://www.youtube-nocookie.com/embed/' + post.video,
-        url: 'https://www.youtube.com/watch?v=' + post.video,
+        ...(post.video.startsWith('/') ? { contentUrl: SITE_ORIGIN + post.video } : {
+          embedUrl: 'https://www.youtube-nocookie.com/embed/' + post.video,
+          url: 'https://www.youtube.com/watch?v=' + post.video,
+        }),
       },
     });
   }

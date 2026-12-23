@@ -137,7 +137,7 @@ test('unknown and private routes are noindex and omit public structured data', (
 test('the blog lists only released articles and connects their videos to the canonical pages', () => {
   const blog = buildStructuredData(getSeoMeta('/blog'))['@graph'].find(entry => entry['@type'] === 'Blog');
   const posts = INDEXABLE_PUBLIC_PATHS.filter(path => path.startsWith('/blog/'));
-  assert.deepEqual(posts, ['/blog/meet-acosmibot', '/blog/server-dashboard']);
+  assert.deepEqual(posts, ['/blog/discord-ai-polls', '/blog/meet-acosmibot', '/blog/server-dashboard']);
   const ids = new Set<string>();
   for (const path of posts) {
     const meta = getSeoMeta(path);
@@ -148,9 +148,13 @@ test('the blog lists only released articles and connects their videos to the can
     assert.equal(article?.url, SITE_ORIGIN + path);
     assert.ok(JSON.stringify(blog?.blogPost).includes(article?.['@id'] as string));
     assert.match(video.duration, /^PT\d+M\d+S$/);
-    assert.match(video.embedUrl, /^https:\/\/www\.youtube-nocookie\.com\/embed\/[\w-]{11}$/);
+    if (path === '/blog/discord-ai-polls') {
+      assert.equal(video.contentUrl, SITE_ORIGIN + '/videos/chat-to-poll.mp4');
+      assert.ok(existsSync(fileURLToPath(new URL('../public/videos/chat-to-poll.mp4', import.meta.url))));
+      assert.equal(video.duration, 'PT0M49S');
+    } else assert.match(video.embedUrl, /^https:\/\/www\.youtube-nocookie\.com\/embed\/[\w-]{11}$/);
     assert.equal(video.thumbnailUrl, SITE_ORIGIN + meta.image);
-    ids.add(video.embedUrl);
+    ids.add(video.embedUrl ?? video.contentUrl);
   }
   assert.equal(ids.size, posts.length);
   assert.equal(getSeoMeta('/blog/missing').indexable, false);
