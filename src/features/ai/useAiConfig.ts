@@ -98,7 +98,7 @@ export const TRAIT_CATEGORY_OPTIONS: Record<TraitCategory, { label: string; opti
   delivery: { label: 'Delivery', options: [{ value: 'conversational', label: 'Conversational' }, { value: 'sports_commentator', label: 'Sports commentator' }] },
 };
 
-export type AiToolName = 'ai_credit_settings' | 'image_analysis' | 'image_generation' | 'image_search' | 'channel_summary' | 'web_search' | 'docs_search' | 'weather' | 'wow_character' | 'lol_lookup' | 'manage_reminders' | 'server_stats' | 'global_stats' | 'discord_info' | 'member_memory' | 'emote_info' | 'create_emote' | 'bird_audio' | 'bird_of_the_day' | 'clip_generation';
+export type AiToolName = 'ai_credit_settings' | 'image_analysis' | 'image_generation' | 'image_search' | 'channel_summary' | 'web_search' | 'docs_search' | 'weather' | 'wow_character' | 'lol_lookup' | 'manage_reminders' | 'draft_poll' | 'server_stats' | 'global_stats' | 'discord_info' | 'member_memory' | 'emote_info' | 'create_emote' | 'bird_audio' | 'bird_of_the_day' | 'clip_generation';
 
 export const AI_TOOL_CATALOG: { name: AiToolName; label: string; description: string }[] = [
   { name: 'web_search', label: 'Web Search', description: 'Look up current information on the public web.' },
@@ -111,6 +111,7 @@ export const AI_TOOL_CATALOG: { name: AiToolName; label: string; description: st
   { name: 'server_stats', label: 'Server Stats', description: 'Read member, economy, leveling, and game statistics.' },
   { name: 'global_stats', label: 'Global Stats', description: 'Answer how widely Acosmibot is used: server count, most used features, game and Event Horizon totals, and the global record. Never subscription numbers.' },
   { name: 'discord_info', label: 'Discord Info', description: 'Look up channels, roles, events and member details.' },
+  { name: 'draft_poll', label: 'Poll drafts', description: 'Draft native Discord polls for the requester to review and approve.' },
   { name: 'manage_reminders', label: 'Reminders', description: 'Create and manage member reminders.' },
   { name: 'member_memory', label: 'Member Memory', description: 'Use saved details about a member when relevant to their question.' },
   { name: 'ai_credit_settings', label: 'AI Credit Settings', description: 'Show members their own AI Credit status and preferences.' },
