@@ -137,7 +137,7 @@ test('unknown and private routes are noindex and omit public structured data', (
 test('the blog lists only released articles and connects their videos to the canonical pages', () => {
   const blog = buildStructuredData(getSeoMeta('/blog'))['@graph'].find(entry => entry['@type'] === 'Blog');
   const posts = INDEXABLE_PUBLIC_PATHS.filter(path => path.startsWith('/blog/'));
-  assert.deepEqual(posts, ['/blog/discord-ai-polls', '/blog/meet-acosmibot', '/blog/server-dashboard']);
+  assert.deepEqual(posts, ['/blog/christmas-server-icon', '/blog/discord-ai-polls', '/blog/meet-acosmibot', '/blog/server-dashboard']);
   const ids = new Set<string>();
   for (const path of posts) {
     const meta = getSeoMeta(path);
