@@ -1,5 +1,6 @@
 import{Arena,WIDTH,HEIGHT,MAPS,WEAPONS,RARITIES,CONDITION_COLORS,damageFor,bowPose,bowAnchor,punchPose}from './engine.js';
 import {plateBounds} from './plates.js';
+import {avatar,emoteUrl} from './emotes.js';
 const canvas=document.getElementById('arena'),c=canvas.getContext('2d',{alpha:true}), $=id=>document.getElementById(id);
 const query=new URLSearchParams(location.search),demo=!location.hash&&(query.get('demo')==='1'||query.has('preview'));if(demo)document.body.classList.add('demo');
 let game=new Arena({map:'ruins'}), art='garden',paused=false,gallery=false,statusGallery=false,visualTime=0,seq=0,last=performance.now(),acc=0;
@@ -657,16 +658,27 @@ export function clearArena(){
   plates=[];lastOccupied=-1;images.clear();
 }
 
-export function activity({id,name,emoteId}){
-  const emote=emoteId&&/^[A-Za-z0-9_-]+$/.test(emoteId)?'https://static-cdn.jtvnw.net/emoticons/v2/'+emoteId+'/default/dark/3.0':undefined;
+const pools={twitch:[],seventv:[]};
+
+function updateAvatar(viewer){
+  viewer.fallback=avatar(viewer,pools);
+  const fighter=game.fighters.find(member=>member.id===viewer.id);
+  if(fighter)fighter.emote=viewer.fallback;
+}
+
+export function installEmotes(provider,ids){
+  pools[provider]=ids.map(id=>emoteUrl(provider,id)).filter(Boolean);
+  for(const viewer of game.viewers.values())updateAvatar(viewer);
+}
+
+export function activity({id,name,emoteId,sevenId}){
+  const emote=emoteUrl('twitch',emoteId)||emoteUrl('seventv',sevenId);
   if(images.size>128)images.clear();
   game.chat({id,name,emote});
   const viewer=game.viewers.get(id);
-  const fighter=game.fighters.find(member=>member.id===id);
-  if(emote&&viewer){
-    viewer.fallback=emote;
-    if(fighter)fighter.emote=emote;
-  }
+  if(!viewer)return;
+  if(emote)viewer.chosen=emote;
+  updateAvatar(viewer);
 }
 
 if(demo&&query.has('preview')){
