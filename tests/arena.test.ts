@@ -1,6 +1,20 @@
 import assert from 'node:assert/strict';
 import {Arena,MAPS,WEAPONS,RARITIES,rollRarity,bowPose,bowAnchor,punchPose} from '../public/stream-overlay/arena/engine.js';
 import {plateBounds} from '../public/stream-overlay/arena/plates.js';
+import {avatar,emoteUrl} from '../public/stream-overlay/arena/emotes.js';
+{
+  const twitch=emoteUrl('twitch','emotesv2_123');
+  const seven=emoteUrl('seventv','01MACVAJBH8TKC809BF6G97N6C');
+  assert.match(twitch,/^https:\/\/static-cdn\.jtvnw\.net\//);
+  assert.match(seven,/^https:\/\/cdn\.7tv\.app\//);
+  assert.equal(emoteUrl('twitch','../asset'),undefined);
+  assert.equal(emoteUrl('seventv','https://other.example'),undefined);
+  const pools={twitch:[twitch],seventv:[seven]};
+  assert.deepEqual(new Set(['42','43'].map(id=>avatar({id},pools))),new Set([twitch,seven]));
+  assert.equal(avatar({id:'42',chosen:seven},pools),seven);
+  assert.equal(avatar({id:'43'},{twitch:[twitch],seventv:[]}),twitch);
+  assert.equal(avatar({id:'43',fallback:'🐸'},{twitch:[],seventv:[]}), '🐸');
+}
 {
   const live=new Arena({idleSeconds:1,retireIdle:true});
   live.chat({id:'solo',name:'Solo'});
