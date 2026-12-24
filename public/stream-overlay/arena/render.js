@@ -1,7 +1,15 @@
-import{Arena,WIDTH,HEIGHT,MAPS,WEAPONS,RARITIES,CONDITION_COLORS,damageFor,bowPose,bowAnchor,punchPose}from './engine.js';
+import{Arena,WIDTH,HEIGHT,MAPS,WEAPONS,RARITIES,CONDITION_COLORS,damageFor,bowPose,bowAnchor,punchPose}from './engine.js?v=motion2';
 import {plateBounds} from './plates.js';
 import {avatar,emoteUrl} from './emotes.js';
-const canvas=document.getElementById('arena'),c=canvas.getContext('2d',{alpha:true}), $=id=>document.getElementById(id);
+const $=id=>document.getElementById(id);
+const scenery=$('arena').getContext('2d',{alpha:true});
+const foreground=$('foreground').getContext('2d',{alpha:true});
+let c=scenery;
+function fitStage(){
+  $('stage').style.setProperty('--fit',String(Math.min(innerWidth/WIDTH,innerHeight/HEIGHT)));
+}
+fitStage();
+window.addEventListener('resize',fitStage);
 const query=new URLSearchParams(location.search),demo=!location.hash&&(query.get('demo')==='1'||query.has('preview'));if(demo)document.body.classList.add('demo');
 let game=new Arena({map:'ruins'}), art='garden',paused=false,gallery=false,statusGallery=false,visualTime=0,seq=0,last=performance.now(),acc=0;
 const images=new Map(),names=['MoonMoth','Ashboish','NebulaFox','Starling','CozyCritter','Cosmic','SillyGoose','FrostBunny','Mochi','LunarCat','JellyBean','Orbit'];
@@ -152,7 +160,39 @@ function weaponAura(key,x,y,rarity,size=58,angle=0,phase=0){
   if(rank>=2)glow(tipX,tipY,18+rank*5,accent+'35');
  }
 }
-function emote(f){const isUrl=/^https:\/\//.test(f.emote);if(isUrl&&!images.has(f.emote)){const im=new Image();im.src=f.emote;images.set(f.emote,im);}const im=images.get(f.emote);if(im?.complete&&im.naturalWidth){c.drawImage(im,f.x-31,f.y-31,62,62);}else{text(isUrl?'🙂':f.emote,f.x,f.y,55,'#fff',400);}}
+const visibleImages=new Set();
+function emote(fighter){
+  if(!fighter.emote.startsWith('https://')){
+    text(fighter.emote,fighter.x,fighter.y,55,'#fff',400);
+    return;
+  }
+  let image=images.get(fighter.life);
+  if(!image){
+    image=new Image();
+    image.alt='';
+    image.referrerPolicy='no-referrer';
+    images.set(fighter.life,image);
+    $('avatars').append(image);
+  }
+  visibleImages.add(fighter.life);
+  if(image.src!==fighter.emote)image.src=fighter.emote;
+  image.hidden=!image.complete||!image.naturalWidth;
+  if(image.hidden){
+    text('🙂',fighter.x,fighter.y,55,'#fff',400);
+    return;
+  }
+  image.style.transform=c.getTransform().translateSelf(fighter.x-31,fighter.y-31).toString();
+  image.style.opacity=String(c.globalAlpha);
+}
+
+function removeHiddenImages(){
+  for(const [life,image] of images){
+    if(!visibleImages.has(life)){
+      image.remove();
+      images.delete(life);
+    }
+  }
+}
 
 
 const activeFX=()=>game.config.effectsMode!=='off';
@@ -236,7 +276,7 @@ function boxingPose(fighter,pose){
   fist(striking.x,striking.y,hook&&drive<.25?-1:1,striking.angle,striking.size);
   c.restore();
 }
-function fighter(f){
+function fighterBody(f){
   const boxing=!f.launching&&f.weapon==='fists'&&f.conditions.freeze<=game.time?punchPose(f,game.time):null;
   c.save();c.translate(f.x,f.y);
   if(boxing){c.translate(boxing.side*boxing.lean,0);c.rotate(boxing.side*boxing.lean*.021);}
@@ -251,6 +291,9 @@ function fighter(f){
   c.translate(-f.x,-f.y);
   if(activeFX()&&f.conditions.burn.length)burn(f,false);
   emote(f);c.restore();
+  return boxing;
+}
+function fighterEquipment(f,boxing){
   if(f.launching)return;
   if(boxing)boxingPose(f,boxing);
   if(activeFX())statusVisuals(f);
@@ -531,11 +574,18 @@ function drawStatusGallery(){
  text('30% of damage dealt',1625,919,20,'#dae9da',700);
 }
 function draw(){
+  visibleImages.clear();
+  foreground.clearRect(0,0,WIDTH,HEIGHT);
+  c=scenery;
   c.clearRect(0,0,WIDTH,HEIGHT);
-  if(statusGallery){drawStatusGallery();return;}
-  if(gallery){drawGallery();return;}
+  if(statusGallery||gallery){
+    removeHiddenImages();
+    if(statusGallery)drawStatusGallery();else drawGallery();
+    return;
+  }
   const config=game.config;
-  const idle=config.hideIdle&&!game.fighters.length;
+  const living=game.fighters.filter(member=>member.deadAt===null);
+  const idle=config.hideIdle&&!living.length;
   const opacity=idle?Math.max(0,1-(game.time-lastOccupied)*2):1;
   if(!idle)lastOccupied=game.time;
   if(opacity>0){
@@ -554,7 +604,13 @@ function draw(){
     }
     if(config.showFighters){
       for(const shot of game.shots)projectile(shot);
-      for(const member of game.fighters)fighter(member);
+      const poses=living.map(fighterBody);
+      foreground.save();
+      foreground.setTransform(c.getTransform());
+      foreground.globalAlpha=opacity;
+      c.restore();
+      c=foreground;
+      living.forEach((member,index)=>fighterEquipment(member,poses[index]));
       if(activeFX())for(const effect of game.effects){
         if(effect.type==='swing'&&effect.weapon==='fists')continue;
         c.save();c.globalAlpha*=effect.life/effect.max;effectArt(effect,effect.life/effect.max);c.restore();
@@ -564,7 +620,10 @@ function draw(){
     }
     c.restore();
   }
+  removeHiddenImages();
+  c=foreground;
   killFeed();
+  c=scenery;
 }
 let lastOccupied=-1;
 function frame(now){visualTime=now/1000;acc+=Math.min((now-last)/1000,.12);last=now;while(acc>=1/60){if(!paused&&!gallery&&!statusGallery)game.step(1/60);acc-=1/60;}draw();requestAnimationFrame(frame);}
@@ -655,7 +714,7 @@ export function configure(settings){
 
 export function clearArena(){
   game=new Arena({...game.config});
-  plates=[];lastOccupied=-1;images.clear();
+  plates=[];lastOccupied=-1;visibleImages.clear();removeHiddenImages();
 }
 
 const pools={twitch:[],seventv:[]};
@@ -673,7 +732,6 @@ export function installEmotes(provider,ids){
 
 export function activity({id,name,emoteId,sevenId}){
   const emote=emoteUrl('twitch',emoteId)||emoteUrl('seventv',sevenId);
-  if(images.size>128)images.clear();
   game.chat({id,name,emote});
   const viewer=game.viewers.get(id);
   if(!viewer)return;

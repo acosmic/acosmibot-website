@@ -91,9 +91,20 @@ export class Arena {
   setMap(id){if(!MAPS[id])return;this.config.map=id;this.items=[];this.shots=[];this.nextPickup=this.time+1; for(const f of this.fighters){if(f.deadAt===null&&!f.launching)this.place(f);}}
   setEmotes(pools){for(const k of ['streamer','seventv','twitch']){if(Array.isArray(pools[k]))this.emotes[k]=pools[k].filter(x=>typeof x==='string'&&/^https:\/\//.test(x));}}
   pick(list){return list[Math.floor(this.random()*list.length)]}
-  active(v){return v&&this.time-v.lastChat<=this.config.idleSeconds}
+  activityTime(){return this.config.activityClock?.()??this.time}
+  active(viewer){return viewer&&!viewer.exhausted&&this.activityTime()-viewer.lastChat<=this.config.idleSeconds}
   chooseEmote(v){const mode=this.config.emoteMode;const order=mode==='seventv'?['seventv','streamer','twitch']:mode==='twitch'?['twitch']:mode==='mixed'?['streamer','seventv','twitch']:['streamer','twitch']; const pool=mode==='mixed'?order.flatMap(k=>this.emotes[k]):order.map(k=>this.emotes[k]).find(a=>a.length)||[];return this.pick(pool)||v.fallback||this.pick(fallback);}
-  chat({id,name,emote}={}){if(typeof id!=='string'||!id||typeof name!=='string')return false;let v=this.viewers.get(id);if(!v){v={id,name:name.slice(0,30),lastChat:this.time,fallback:emote||this.pick(fallback),pending:null};this.viewers.set(id,v);}v.lastChat=this.time;v.name=name.slice(0,30);this.fill();return true;}
+  chat({id,name,emote}={}){
+    if(typeof id!=='string'||!id||typeof name!=='string')return false;
+    const viewer=this.viewers.get(id)??{id,fallback:emote||this.pick(fallback),pending:null};
+    viewer.name=name.slice(0,30);
+    viewer.lastChat=this.activityTime();
+    viewer.respawnsLeft=3;
+    viewer.exhausted=false;
+    this.viewers.set(id,viewer);
+    this.fill();
+    return true;
+  }
   redeem({id,userId,name,weapon,rarity='random'}={}){
     if(typeof id!=='string'||!id||this.seen.has(id)||typeof userId!=='string'||!userId)return false;
     if(weapon!=='random'&&!choices.includes(weapon))return false;
@@ -109,7 +120,7 @@ export class Arena {
     this.seen.add(id);
     if(this.seen.size>2000)this.seen.delete(this.seen.values().next().value);
     const owner=this.viewers.get(userId);
-    owner.lastChat=this.time;
+    owner.lastChat=this.activityTime();
     if(recipient.deadAt===null&&!recipient.launching){
       Object.assign(recipient,{weapon:selected,rarity:tier,bowShot:null});
       this.fx('item',recipient.x,recipient.y,RARITIES[tier].color,RARITIES[tier].name+' '+WEAPONS[selected].name);
@@ -238,7 +249,20 @@ export class Arena {
     if(!this.fighters.length){this.items=[];this.nextPickup=this.time+1;}
     else if(this.time>=this.nextPickup){this.nextPickup=this.time+this.config.pickupSeconds;this.addPickup();}
     for(const f of [...this.fighters]){
-      if(f.deadAt!==null){if(this.time-f.deadAt>=this.config.respawnSeconds){const v=this.viewers.get(f.id);this.fighters=this.fighters.filter(x=>x!==f);if(v?.pending||this.active(v)){this.spawn(v);this.stats.respawns++;}}continue;}
+      if(f.deadAt!==null){
+        if(this.time-f.deadAt<this.config.respawnSeconds)continue;
+        const viewer=this.viewers.get(f.id);
+        this.fighters=this.fighters.filter(member=>member!==f);
+        if(!viewer)continue;
+        if(!viewer.pending&&(!this.active(viewer)||viewer.respawnsLeft===0)){
+          viewer.exhausted=true;
+          continue;
+        }
+        viewer.respawnsLeft=Math.max(0,viewer.respawnsLeft-1);
+        this.spawn(viewer);
+        this.stats.respawns++;
+        continue;
+      }
       if(f.launching){f.x+=f.vx*dt;f.y+=f.vy*dt;f.vy+=180*dt;if(this.time>=(f.nextTrail||0))this.fx('trail',f.x,f.y,'#fff6c9','',-f.vx*.08,-f.vy*.08,{angle:Math.atan2(f.vy,f.vx),seed:this.stats.kos});f.nextTrail=this.time+.015;if(f.x< -70||f.x>WIDTH+70||f.y< -70||f.y>HEIGHT+70)this.eliminate(f);continue;}
       if(this.config.retireIdle&&!this.active(this.viewers.get(f.id))&&!this.viewers.get(f.id)?.pending){
         this.fighters=this.fighters.filter(member=>member!==f);
@@ -293,7 +317,8 @@ export class Arena {
     this.advanceShots(dt,living);
     this.shots=this.shots.filter(s=>s.ttl>0&&s.x>0&&s.x<WIDTH&&s.y>0&&s.y<HEIGHT);
     for(const e of this.effects){e.life-=dt;e.x+=e.vx*dt;e.y+=e.vy*dt;}this.effects=this.effects.filter(e=>e.life>0);
-    for(const [id,v] of this.viewers){if(this.time-v.lastChat>this.config.idleSeconds*2&&!this.fighters.some(f=>f.id===id))this.viewers.delete(id);}
+    const now=this.activityTime();
+    for(const [id,v] of this.viewers){if(now-v.lastChat>this.config.idleSeconds*2&&!this.fighters.some(f=>f.id===id))this.viewers.delete(id);}
     this.killFeed=this.killFeed.filter(e=>this.time-e.time<7);this.fill();
   }
 }

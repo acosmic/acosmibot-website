@@ -33,7 +33,11 @@ export function EmoteArena({ accountId }: { accountId: number }) {
     setMessage('');
     try {
       if (action === 'copy') {
-        const link = streamAlertsApi.arenaUrl(accountId).then(response => response.url);
+        const link = streamAlertsApi.arenaUrl(accountId).then(response => {
+          const url = new URL(response.url);
+          url.searchParams.set('v', 'motion2');
+          return url.href;
+        });
         if (typeof ClipboardItem !== 'undefined' && navigator.clipboard?.write) {
           await navigator.clipboard.write([new ClipboardItem({ 'text/plain': link.then(url => new Blob([url], { type: 'text/plain' })) })]);
         } else {
@@ -62,12 +66,12 @@ export function EmoteArena({ accountId }: { accountId: number }) {
     <div className="stream-box__page arena-page">
       <header className="stream-box__page-head">
         <h2>Emote Arena</h2>
-        <p>Up to 12 chatters battle on stream. Active fighters return 10 seconds after a knockout.</p>
+        <p>Up to 12 chatters battle on stream. Each message resets your three respawns. Returns take 10 seconds. Fighters leave after three minutes without chatting.</p>
       </header>
       <section className="stream-accounts__card">
         {data.login ? <>
           <strong>twitch.tv/{data.login} · {!data.settings.enabled ? 'Paused' : status.isError ? 'Status unavailable' : data.listening ? 'Browser source online' : 'Waiting for browser source'}</strong>
-          <p>Keep this link private. In OBS, add a Browser Source at 1920 × 1080. Send a chat message to join. The arena is transparent when empty.</p>
+          <p>Keep this link private. In OBS, add a Browser Source at 1920 × 1080. Send a Twitch emote or an exact 7TV code to choose your fighter. The arena is transparent when empty.</p>
           <div className="arena-actions">
             <button className="is-primary" disabled={busy} onClick={() => perform('copy')}>Copy arena OBS link</button>
             <button disabled={busy} onClick={() => perform('disconnect')}>Disconnect chat</button>
