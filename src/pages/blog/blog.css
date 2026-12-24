@@ -483,3 +483,16 @@
   .game-night {display:flex;flex-direction:column;gap:24px}
   .game-night video {width:min(100%,310px)}
 }
+
+.blog-main .christmas-story .poster { aspect-ratio: 9/16; }
+.blog-main .christmas-story .launch { padding: 0 12px 18px; gap: 8px; }
+.blog-main .christmas-story .launch span { width: 40px; height: 40px; }
+.blog-main .prose:has(.christmas-story) > blockquote {
+  margin: 20px 0;
+  padding: 6px 18px;
+  border-left: 3px solid var(--cyan);
+  color: white;
+  font-weight: 600;
+}
+.blog-main .christmas-story > div:first-child { width: min(100%, 310px); min-width: 0; }
+.blog-main .christmas-story .poster img { object-fit: cover; }

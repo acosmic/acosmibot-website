@@ -35,6 +35,18 @@ export const GAME_NIGHT = {
   duration: '0:49',
 };
 
-export const POSTS = [GAME_NIGHT, INTRO, DASHBOARD];
+export const CHRISTMAS = {
+  path: '/blog/christmas-server-icon',
+  title: 'How Acosmibot got a Santa hat for Christmas',
+  description: 'At 5:44 someone suggested a Santa hat. By 5:46 it was our Discord server icon. Here’s the message that made it happen and how to try it on your server.',
+  label: 'AI in Discord',
+  date: '2026-12-23',
+  uploadDate: '2026-12-23',
+  image: '/images/blog/christmas.jpg',
+  video: '-ONKDOUH2sM',
+  duration: '0:32',
+};
+
+export const POSTS = [CHRISTMAS, GAME_NIGHT, INTRO, DASHBOARD];
 export type Post = typeof POSTS[number];
 export const BLOG_PATHS = ['/blog', ...POSTS.map(post => post.path)];

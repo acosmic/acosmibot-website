@@ -2,7 +2,7 @@ import { attributedInvite } from '../../lib/acquisition';
 import React from 'react';
 import { ArrowRight, ArrowUpRight, ChevronLeft, Play } from 'lucide-react';
 import { GameNight } from './ToolMap';
-import { GAME_NIGHT, DASHBOARD, INTRO, POSTS, type Post } from '../../seo/blog';
+import { CHRISTMAS, GAME_NIGHT, DASHBOARD, INTRO, POSTS, type Post } from '../../seo/blog';
 
 function Video({ post }: { post: Post }) {
   const [playing, setPlaying] = React.useState(false);
@@ -18,7 +18,7 @@ function Video({ post }: { post: Post }) {
         />
       ) : (
         <>
-          <img src={post.image} alt="" width="1280" height="720" />
+          <img src={post === CHRISTMAS ? '/images/blog/christmas-short.jpg' : post.image} alt="" width="1280" height="720" />
           <a
             className="launch"
             href={`https://youtu.be/${post.video}`}
@@ -90,6 +90,16 @@ function BlogIndex() {
         <h1>Acosmibot <span>Blog</span></h1>
         <div className="orbit" aria-hidden="true"><i /><i /><i /></div>
       </div>
+      <article className="lead">
+        <div className="leadcopy">
+          <Byline post={CHRISTMAS} />
+          <h2><a href={CHRISTMAS.path}>{CHRISTMAS.title}</a></h2>
+          <p>{CHRISTMAS.description}</p>
+          <a className="primary" href={CHRISTMAS.path}>Watch the Short <ArrowRight size={19} /></a>
+        </div>
+        <a href={CHRISTMAS.path}><img className="map-cover" width="2560" height="1440" src={CHRISTMAS.image} alt="Acosmibot wearing a red Santa hat" /></a>
+      </article>
+
       <article className="lead">
         <div className="leadcopy">
           <Byline post={GAME_NIGHT} />
@@ -196,16 +206,50 @@ function Dashboard() {
   );
 }
 
+function ChristmasStory() {
+  return (
+    <>
+      <div className="game-night christmas-story">
+        <div>
+          <Video post={CHRISTMAS} />
+          <div className="watch-links">
+            <a href={`https://youtube.com/shorts/${CHRISTMAS.video}`}>Watch on YouTube <ArrowUpRight size={16} /></a>
+          </div>
+        </div>
+        <div>
+          <h2>Can a hat fit over a hood?</h2>
+          <p>elepele opened with “ho ho hooo” and a question. “Acosmibot Santa hat server icon?”</p>
+          <p>At 5:45, I asked the guy who’d be wearing it.</p>
+          <blockquote>“@Acosmibot can you put a santa hat on acosmibot server icon and make it the new server icon?”</blockquote>
+          <p>One minute later, there he was. Same hood, same cyan eyes, same grin. Now with a pom-pom.</p>
+        </div>
+      </div>
+      <h2>The seven words that saved me a second trip</h2>
+      <p>If I’d stopped after asking for the hat, I’d have had a festive little robot sitting in chat. The useful bit was <strong>“and make it the new server icon.”</strong></p>
+      <p>That gave Acosmibot a second job. Once it sent the picture, it offered to use that same image as our server icon. I checked the preview and clicked <strong>Set icon</strong>. I never had to download the picture or upload it again.</p>
+      <p>The Short shows our Discord conversation with a recreation of the approval screen.</p>
+      <h2>Give your server icon a holiday makeover</h2>
+      <p>On Pro or Max, enable AI chat, image generation and the server management tool. You and Acosmibot both need <strong>Manage Server</strong> permission. Then try this in Discord.</p>
+      <blockquote>“@Acosmibot Add a red Santa hat to our current server icon. Keep the face and background the same, and make it the new server icon.”</blockquote>
+      <p>Check that the generation preview uses your current icon as the reference before you approve it. When the picture comes back, check the crop. Leave a little room around the pom-pom so it fits inside Discord’s circle. Choose <strong>Set icon</strong> or cancel to keep the current one.</p>
+      <p>After Christmas, ask Acosmibot to restore your previous server icon. If you’ve changed it again in the meantime, pick the original from the server’s image library.</p>
+      <h2>At 5:47, elepele weighed in</h2>
+      <blockquote>“well that was quick”</blockquote>
+      <p>I responded with five finger guns. One felt insufficient.</p>
+    </>
+  );
+}
+
 function Article({ post, invite }: { post: Post; invite: string | null }) {
   const intro = post.path === INTRO.path;
-  const next = intro ? DASHBOARD : INTRO;
+  const next = post === CHRISTMAS ? GAME_NIGHT : intro ? DASHBOARD : INTRO;
   return (
     <article className="article">
       <a className="back" href="/blog"><ChevronLeft size={18} /> Acosmibot Blog</a>
       <Byline post={post} />
       <h1>{post.title}</h1>
       <p className="dek">{post.description}</p>
-      {post.path !== GAME_NIGHT.path && (
+      {post !== CHRISTMAS && post.path !== GAME_NIGHT.path && (
         <>
           <Video post={post} />
           <div className="watch-links">
@@ -215,7 +259,7 @@ function Article({ post, invite }: { post: Post; invite: string | null }) {
         </>
       )}
       <div className="prose">
-        {post.path === GAME_NIGHT.path ? <GameNight /> : intro ? <Meet invite={invite} /> : <Dashboard />}
+        {post === CHRISTMAS ? <ChristmasStory /> : post.path === GAME_NIGHT.path ? <GameNight /> : intro ? <Meet invite={invite} /> : <Dashboard />}
         <p className="related">Also on the blog <a href={next.path}>{next.title} <ArrowRight size={18} /></a></p>
       </div>
     </article>
