@@ -63,10 +63,11 @@ export type AlertBoxView =
   | { page: 'channel-points' }
   | { page: 'media' }
   | { page: 'activity' }
+  | { page: 'arena' }
   | { page: 'connections' };
 
 export const VIEW_PARAM = 'view';
-const PLAIN_PAGES = ['general', 'global', 'channel-points', 'media', 'activity', 'connections'] as const;
+const PLAIN_PAGES = ['general', 'global', 'channel-points', 'media', 'activity', 'arena', 'connections'] as const;
 export const DEFAULT_VIEW: AlertBoxView = { page: 'general' };
 export const VARIATION_ID = /^v_[0-9a-f]{8}$/;
 
@@ -117,6 +118,7 @@ export function menuGroups(legacy: boolean): MenuGroup[] {
       { label: 'Channel points', view: { page: 'channel-points' } },
       { label: 'Media library', view: { page: 'media' } },
       { label: 'Activity', view: { page: 'activity' } },
+      { label: 'Emote Arena', view: { page: 'arena' } },
       { label: 'Connections', view: { page: 'connections' } },
     ],
   });

@@ -540,7 +540,32 @@ const BASE = '/api/stream-alerts';
 const account = (accountId: number) => `${BASE}/accounts/${accountId}`;
 
 /** One function per route of the stream alert accounts API. Routes under an account take its id first. */
+export interface ArenaSettings {
+  enabled: boolean;
+  map: 'ruins' | 'islands' | 'citadel' | 'arcade';
+  effectsMode: 'full' | 'light' | 'off';
+  scale: number;
+  offsetX: number;
+  offsetY: number;
+  showPlatforms: boolean;
+  showDamage: boolean;
+  showKillFeed: boolean;
+}
+
+interface ArenaStatus {
+  login: string | null;
+  listening: boolean;
+  settings: ArenaSettings;
+  connectUrl: string | null;
+}
+
 export const streamAlertsApi = {
+  arena: (accountId: number, method: 'GET' | 'PUT' | 'DELETE' = 'GET', settings?: ArenaSettings) =>
+    api.fetch<ArenaStatus>(`${account(accountId)}/arena`, { method, body: JSON.stringify(settings), cache: 'no-store' }),
+
+  arenaUrl: (accountId: number) =>
+    api.fetch<{ url: string }>(`${account(accountId)}/arena/url`, { cache: 'no-store' }),
+
   getMe: () =>
     api.fetch<StreamAlertsMe>(`${BASE}/me`),
 

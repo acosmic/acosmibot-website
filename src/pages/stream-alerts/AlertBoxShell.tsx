@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
+import { EmoteArena } from './EmoteArena';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   streamAlertsApi,
@@ -325,6 +326,8 @@ export const AlertBoxShell: React.FC<{
             <ActivityList account={account} />
           </div>
         );
+      case 'arena':
+        return isOwner ? <EmoteArena accountId={accountId} /> : <p>Only the owner can manage Emote Arena.</p>;
       case 'connections':
         return (
           <div className="stream-box__page">
@@ -368,16 +371,18 @@ export const AlertBoxShell: React.FC<{
       <header className="stream-box__top" aria-label="Alert box">
         <div className="stream-box__top-row">
           {switcher}
-          <OverlayLight account={account} />
-          <TwitchPill account={account} onOpen={() => go({ page: 'connections' })} />
+          {view.page !== 'arena' && <>
+            <OverlayLight account={account} />
+            <TwitchPill account={account} onOpen={() => go({ page: 'connections' })} />
+          </>}
         </div>
-        <div className="stream-box__top-row is-link">
+        {view.page !== 'arena' && <><div className="stream-box__top-row is-link">
           {isOwner ? <ObsLinkCard account={account} compact canvas={savedGeneral.canvas} viewport={status.data?.overlay_viewport ?? null} /> : (
             <p className="stream-accounts__empty stream-box__obs-note">Only {account.owner_username} can see the OBS link.</p>
           )}
           <TestMenu account={account} savedAlert={savedAlert} samples={samples} />
         </div>
-        <LiveControls account={account} preview={preview} />
+        <LiveControls account={account} preview={preview} /></>}
       </header>
 
       <div className="stream-box__body">

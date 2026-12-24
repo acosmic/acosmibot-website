@@ -1,0 +1,10 @@
+.arena-page iframe { display: block; width: 100%; aspect-ratio: 16/9; height: auto; border: 1px solid #967543; border-radius: 10px; }
+.arena-page .arena-actions { display: flex; flex-wrap: wrap; gap: 12px 20px; align-items: center; justify-content: space-between; }
+.arena-page .arena-actions label { display: flex; align-items: center; gap: 8px; min-height: 44px; }
+.arena-page .arena-range { display: grid; grid-template-columns: 6em 1fr 4em; align-items: center; gap: 12px; }
+.arena-page .arena-range input { width: 100%; min-width: 0; }
+.arena-page output { text-align: right; }
+.arena-page p { margin: 0; color: var(--text-secondary); line-height: 1.5; }
+.arena-page .arena-connect { justify-self: start; padding: 12px 20px; border-radius: 8px; background: #7032cb; color: white; font-weight: 700; }
+.arena-page .arena-connect:hover { background: #5b23af; }
+.arena-page [role="status"] { color: var(--primary-color); }

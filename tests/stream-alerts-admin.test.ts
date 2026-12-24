@@ -88,7 +88,7 @@ test('only the overlay path may be framed, and only by this site', () => {
 test('dashboard calls go through the stream alert accounts API, on the selected account', () => {
   assert.match(api, /const BASE = '\/api\/stream-alerts';/);
   assert.match(api, /const account = \(accountId: number\) => `\$\{BASE\}\/accounts\/\$\{accountId\}`;/);
-  for (const path of ['status', 'recent?limit=', 'recent/clear', 'test', 'effect', 'replay', 'control', 'settings',
+  for (const path of ['arena', 'arena/url', 'status', 'recent?limit=', 'recent/clear', 'test', 'effect', 'replay', 'control', 'settings',
     'overlay-url', 'overlay-key/regenerate', 'editors', 'alerts', 'alerts/${kind}', 'alert-settings', 'alerts/apply-defaults', 'alerts/${kind}/copy-design', 'moderation']) {
     assert.ok(api.includes('`${account(accountId)}/' + path), path);
   }
@@ -98,7 +98,7 @@ test('dashboard calls go through the stream alert accounts API, on the selected 
   assert.match(api, /deleteAccount: \(accountId: number\) =>[\s\S]*?account\(accountId\), \{ method: 'DELETE' \}/);
   // Every function for a route under an account takes the account id first.
   const functions = [...api.matchAll(/^ {2}(\w+): \(([^)]*)\)/gm)].map((match) => [match[1], match[2]]);
-  assert.equal(functions.length, 36);
+  assert.equal(functions.length, 38);
   for (const [name, args] of functions) {
     if (name === 'getMe' || name === 'createAccount') assert.equal(args, '', name);
     else assert.match(args, /^accountId: number/, name);
