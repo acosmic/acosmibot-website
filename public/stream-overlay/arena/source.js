@@ -1,4 +1,4 @@
-import { activity, clearArena, configure, installEmotes } from './render.js?v=emotes1';
+import { activity, clearArena, configure, installEmotes } from './render.js?v=motion2';
 
 const key = new URLSearchParams(location.hash.slice(1)).get('key');
 if (location.hash) history.replaceState(null, '', location.pathname + location.search);
@@ -46,7 +46,7 @@ if (key && /^[1-9]\d*\.[a-f0-9]{64}$/.test(key)) {
       const data = await response.json();
       if (Date.now() - lastSuccess > 30000) clearArena();
       lastSuccess = Date.now();
-      configure({ ...data.settings, retireIdle: true });
+      configure({ ...data.settings, retireIdle: true, activityClock: () => Date.now()/1000 });
       if (data.settings.enabled) data.activity.forEach(activity);
       else clearArena();
       cursor = data.cursor;

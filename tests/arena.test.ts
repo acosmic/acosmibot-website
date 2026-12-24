@@ -3,6 +3,61 @@ import {Arena,MAPS,WEAPONS,RARITIES,rollRarity,bowPose,bowAnchor,punchPose} from
 import {plateBounds} from '../public/stream-overlay/arena/plates.js';
 import {avatar,emoteUrl} from '../public/stream-overlay/arena/emotes.js';
 {
+  let now=100;
+  const live=new Arena({maxFighters:1,retireIdle:true,activityClock:()=>now});
+  const message={id:'solo',name:'Solo'};
+  const knockOut=()=>{
+    const fighter=live.fighters[0];
+    live.eliminate(fighter);
+    live.time+=9.9;
+    live.step(.05);
+    assert.equal(live.fighters[0],fighter);
+    live.time+=.1;
+    live.step(.05);
+  };
+  live.chat(message);
+  for(let count=1;count<=3;count++){
+    knockOut();
+    assert.equal(live.stats.respawns,count);
+    assert.equal(live.fighters[0].deadAt,null);
+  }
+  knockOut();
+  for(let frame=0;frame<600;frame++)live.step(1/60);
+  assert.equal(live.fighters.length,0);
+  assert.equal(live.stats.respawns,3);
+  live.chat(message);
+  assert.equal(live.fighters.length,1);
+  knockOut();
+  live.chat(message);
+  live.chat(message);
+  assert.equal(live.viewers.get(message.id).respawnsLeft,3);
+  live.eliminate(live.fighters[0]);
+  live.chat(message);
+  live.time+=10;
+  live.step(.02);
+  assert.equal(live.viewers.get(message.id).respawnsLeft,2);
+  knockOut();
+  knockOut();
+  live.chat({id:'next',name:'Next'});
+  knockOut();
+  assert.equal(live.fighters[0].id,'next');
+  now+=901;
+  live.step(.02);
+  assert.equal(live.fighters.length,0);
+  assert.equal(live.viewers.size,0);
+}
+{
+  let now=10;
+  const live=new Arena({retireIdle:true,activityClock:()=>now});
+  live.chat({id:'idle',name:'Idle'});
+  live.eliminate(live.fighters[0]);
+  now+=181;
+  live.time=11;
+  live.step(.02);
+  assert.equal(live.fighters.length,0);
+  assert.equal(live.stats.respawns,0);
+}
+{
   const twitch=emoteUrl('twitch','emotesv2_123');
   const seven=emoteUrl('seventv','01MACVAJBH8TKC809BF6G97N6C');
   assert.match(twitch,/^https:\/\/static-cdn\.jtvnw\.net\//);
