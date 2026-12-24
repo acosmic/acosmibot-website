@@ -87,7 +87,8 @@ test('a variation page whose variation is gone settles on the kind', () => {
 
 test('the menu follows the Streamlabs order, with donations only for the legacy account', () => {
   const labels = (legacy: boolean) => menuGroups(legacy).flatMap((group) => group.items.map((item) => item.label));
-  assert.deepEqual(labels(false), ['General settings', 'Global editing', 'Follows', 'New subs', 'Resubs', 'Gift subs', 'Bits', 'Raids', 'Hype train', 'Channel points', 'Media library', 'Activity', 'Connections']);
+  assert.deepEqual(labels(false), ['General settings', 'Global editing', 'Follows', 'New subs', 'Resubs', 'Gift subs', 'Bits', 'Raids', 'Hype train', 'Channel points', 'Media library', 'Activity', 'Emote Arena', 'Connections']);
+  assert.deepEqual(parseView('arena', { legacy: false }), { page: 'arena' });
   assert.ok(labels(true).includes('Donations'));
   assert.equal(menuGroups(false)[2].label, 'Subscriptions');
   assert.deepEqual(kindsFor(false).includes('donation'), false);

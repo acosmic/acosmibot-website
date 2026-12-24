@@ -1,0 +1,56 @@
+<!doctype html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Emote Arena • Acosmibot</title><style>
+*{box-sizing:border-box}
+html,body{margin:0;width:100%;height:100%;overflow:hidden;background:transparent;font:14px system-ui;color:#f1f3e9}
+canvas{width:100%;height:100%;object-fit:contain;display:block}
+body.demo{background:radial-gradient(ellipse at 50% 76%,#32473f,#17282b 58%,#0c161a)}
+body.demo.transparent-preview{background:transparent}
+body.demo.bright,body.demo.dark{background:linear-gradient(120deg,#eed7ac,#fffff4,#acdbce,#f5c3ac);background-size:300% 300%;animation:drift 8s infinite alternate ease-in-out}
+body.demo.dark{background-image:linear-gradient(120deg,#060d26,#21554a,#271938,#07181a)}
+@keyframes drift{to{background-position:100% 100%}}
+#panel{display:none;position:fixed;left:16px;top:16px;width:min(336px,calc(100% - 32px));max-height:calc(100% - 32px);overflow:auto;padding:17px;background:linear-gradient(145deg,#172e2dfc,#0b191df7);border:1px solid #b89a59aa;border-radius:16px;box-shadow:0 12px 35px #0007;color-scheme:dark;scrollbar-width:thin}
+body.demo:not(.controls-hidden) #panel{display:block}
+body.inspecting #panel{width:min(17vw,245px);padding:12px}
+body.inspecting #panel>:not(.inspect):not(h1):not(.kicker){display:none}
+body.inspecting #panel h1{font-size:clamp(14px,1.6vw,24px)}
+body.inspecting .inspect button{max-width:none;width:100%}
+.row.actions{display:grid;grid-template-columns:1fr 1fr}
+.actions button{max-width:none}
+h1{font: bold 25px Georgia,serif;color:#ffdfa0;margin:3px 0 12px}
+small{font-size:11px;color:#baccc1} .kicker{font-size:10px;letter-spacing:2px;color:#dfc480;font-weight:700}
+label{display:flex;align-items:center;gap:6px;justify-content:space-between;margin:7px 0;font-size:13px}
+select,input,button{font:inherit;accent-color:#eec47f;max-width:66%}
+select,button{border:1px solid #51635c;border-radius:7px;padding:7px 9px;background:#243d3a;color:#eff9ee;font-size:13px}
+button{cursor:pointer}button:hover{background:#37554b;border-color:#ebca89}
+.row{display:flex;gap:5px;flex-wrap:wrap;margin-top:9px}.row button{flex:auto}
+#close{float:right}#redeem{color:#1a241f;background:#e9c786;font-weight:650;width:100%;max-width:none}
+#showcase{margin-top:10px;width:100%;max-width:none;border-color:#c49e60;background:linear-gradient(110deg,#52452a,#324536);color:#ffe5ad;font-weight:700}
+#stat,#weapon-info{font-size:12px;color:#c0d7ca;margin:10px 0}
+details{border-top:1px solid #d9c58538;margin-top:12px;padding-top:10px}
+summary{color:#f6db9f;cursor:pointer;font-weight:600}
+.options{display:grid;grid-template-columns:1fr 1fr;gap:0 14px}
+input[type=range]{width:55%}output{font-variant-numeric:tabular-nums;color:#eed39d}
+</style></head><body><canvas id="arena" width="1920" height="1080"></canvas>
+<aside id="panel"><button id="close">Hide · H</button><div class="kicker">EMOTE ARENA · PREVIEW</div>
+<h1>Emote Arena</h1>
+<label>Map<select id="map"></select></label><label>Emote source<select id="emotes"><option value="streamer">Streamer first</option><option value="seventv">7TV first</option><option value="twitch">Twitch only</option><option value="mixed">Mixed</option></select></label><label>Art direction<select id="art"><option value="map">Map theme</option><option value="crystal">Celestial forge</option><option value="garden">Enchanted storybook</option><option value="neon">Neon arcade</option></select></label>
+<div class="row actions"><button id="pause">Pause</button><button id="spawn">Chat +1</button><button id="pickup">Drop weapon</button><button id="reset">Reset</button></div>
+<button id="showcase" title="Start a fresh offline fight with all seven weapons">Start weapon showcase</button>
+<div class="row inspect"><button id="gallery">Inspect all skins</button><button id="statuses">Inspect effects</button></div>
+<details open><summary>Overlay</summary>
+<div class="row"><button id="transparent">Transparent mode</button><button id="clean">Clean preview</button></div>
+<label>Backdrop<select id="backdrop"><option value="">Storybook</option><option value="bright">Moving light</option><option value="dark">Moving dark</option><option value="transparent-preview">Transparent</option></select></label>
+<div class="options"><label>Kill feed<input type="checkbox" id="killfeed" checked></label>
+<label>Platforms<input type="checkbox" id="showPlatforms" checked></label>
+<label>Fighters<input type="checkbox" id="showFighters" checked></label>
+<label>Numbers<input type="checkbox" id="showDamage" checked></label>
+<label>Fade if idle<input type="checkbox" id="hideIdle" checked></label></div>
+<label>Effects<select id="effectsMode"><option value="full">Full</option><option value="light">Reduced</option><option value="off">Off</option></select></label>
+<label>Scale<input type="range" id="scale" min="35" max="100" value="100"><output>100%</output></label>
+<label>Horizontal<input type="range" id="offsetX" min="-50" max="50" value="0"><output>0%</output></label>
+<label>Vertical<input type="range" id="offsetY" min="-50" max="50" value="0"><output>0%</output></label>
+</details>
+<details open><summary>Test equipment</summary>
+<label>Redemption<select id="weapon"></select></label><label>Rarity<select id="rarity"><option value="random">Random (weighted)</option><option value="common">Common · 60% · +0% dmg</option><option value="rare">Rare · 25% · +5% dmg</option><option value="epic">Epic · 12% · +10% dmg</option><option value="legendary">Legendary · 3% · +15% dmg</option></select></label>
+<p id="weapon-info"></p><button id="redeem">Simulate redemption</button></details>
+<div id="stat"></div><small>H to show or hide controls · No real points</small>
+</aside><script type="module" src="./source.js"></script></body></html>
