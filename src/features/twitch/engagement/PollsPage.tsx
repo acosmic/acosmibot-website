@@ -5,20 +5,23 @@
  */
 import React, { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Minus, Plus } from 'lucide-react';
-import { ConfirmDialog, FeatureToggle, NumberInput } from '@/components/ui';
+import { Plus, X } from 'lucide-react';
+import { ConfirmDialog } from '@/components/ui';
 import type { SectionProps } from '../types';
 import {
   EmptyState,
   Field,
+  NumberField,
+  Panel,
   ReadOnlyNotice,
   RecordTable,
+  Rows,
   SectionPage,
   SettingsSaveBar,
-  StatusChip,
+  Switch,
   TabPanel,
   Tabs,
-  formatDateTime,
+  When,
   isTwitchApiError,
   tk,
   twitchErrorMessage,
@@ -93,100 +96,92 @@ export const PollsPage: React.FC<SectionProps> = ({ channelId, role }) => {
       description="Native Twitch polls and channel point predictions. Twitch allows one of each at a time and only on affiliate and partner channels."
       query={settings.query}
     >
-      <div className="tw-en-stack">
-        <Tabs
-          label="Polls and predictions sections" idPrefix="tw-polls"
-          tabs={[{ id: 'polls', label: 'Polls' }, { id: 'predictions', label: 'Predictions' }, { id: 'settings', label: 'Chat settings' }]}
-          active={tab} onChange={(id) => setTab(id as typeof tab)}
-        />
-        <TabPanel idPrefix="tw-polls" id="polls" active={tab}>
-          <PollsTab channelId={channelId} polls={polls.data?.items ?? []} running={runningPoll} list={polls}
-            defaultDuration={settings.value?.default_duration_s ?? 120} />
-        </TabPanel>
-        <TabPanel idPrefix="tw-polls" id="predictions" active={tab}>
-          <PredictionsTab channelId={channelId} predictions={predictions.data?.items ?? []} running={runningPrediction} list={predictions}
-            defaultWindow={settings.value?.default_prediction_window_s ?? 120} />
-        </TabPanel>
-        <TabPanel idPrefix="tw-polls" id="settings" active={tab}>
-          {settings.form && (
-            <section className="tw-en-card" aria-labelledby="tw-polls-settings">
-              <h2 id="tw-polls-settings" className="tw-en-card__title">Chat settings</h2>
-              {!settings.canWrite && <ReadOnlyNotice required={settings.writeRole} role={role} />}
-              <FeatureToggle
-                label="Poll and prediction commands" description="Turns !poll and !prediction on or off in chat. The dashboard keeps working."
-                enabled={settings.form.enabled}
-                onChange={(enabled) => settings.canWrite && settings.setForm({ enabled })}
-              />
-              <FeatureToggle
-                label="Announce poll results" description="Posts the winning choice in chat when a poll ends."
-                enabled={settings.form.announce_results}
-                onChange={(announce_results) => settings.canWrite && settings.setForm({ announce_results })}
-              />
-              <div className="tw-en-grid">
-                <Field label="Default poll length (seconds)" help={`${POLL_LIMITS.pollDurationMin} to ${POLL_LIMITS.pollDurationMax}.`}>
-                  {(control) => (
-                    <NumberInput {...control} className="form-control" min={POLL_LIMITS.pollDurationMin} max={POLL_LIMITS.pollDurationMax}
-                      value={settings.form?.default_duration_s} disabled={!settings.canWrite}
-                      onValueChange={(default_duration_s) => settings.setForm({ default_duration_s })} />
-                  )}
-                </Field>
-                <Field label="Default prediction window (seconds)" help={`${POLL_LIMITS.windowMin} to ${POLL_LIMITS.windowMax}.`}>
-                  {(control) => (
-                    <NumberInput {...control} className="form-control" min={POLL_LIMITS.windowMin} max={POLL_LIMITS.windowMax}
-                      value={settings.form?.default_prediction_window_s} disabled={!settings.canWrite}
-                      onValueChange={(default_prediction_window_s) => settings.setForm({ default_prediction_window_s })} />
-                  )}
-                </Field>
-              </div>
-            </section>
-          )}
-          <SettingsSaveBar settings={settings} />
-        </TabPanel>
-      </div>
+      <Tabs
+        label="Polls and predictions sections" idPrefix="tw-polls"
+        tabs={[{ id: 'polls', label: 'Polls' }, { id: 'predictions', label: 'Predictions' }, { id: 'settings', label: 'Settings' }]}
+        active={tab} onChange={(id) => setTab(id as typeof tab)}
+      />
+      <TabPanel idPrefix="tw-polls" id="polls" active={tab} keep>
+        <PollsTab channelId={channelId} polls={polls.data?.items ?? []} running={runningPoll} list={polls}
+          defaultDuration={settings.value?.default_duration_s ?? 120} />
+      </TabPanel>
+      <TabPanel idPrefix="tw-polls" id="predictions" active={tab} keep>
+        <PredictionsTab channelId={channelId} predictions={predictions.data?.items ?? []} running={runningPrediction} list={predictions}
+          defaultWindow={settings.value?.default_prediction_window_s ?? 120} />
+      </TabPanel>
+      <TabPanel idPrefix="tw-polls" id="settings" active={tab}>
+        {settings.form && (
+          <div className="tw-stack">
+            {!settings.canWrite && <ReadOnlyNotice required={settings.writeRole} role={role} />}
+            <Panel
+              title="Poll and prediction commands" description="Turns !poll and !prediction on or off in chat. This page keeps working either way."
+              toggle={{ checked: settings.form.enabled, disabled: !settings.canWrite, onChange: (enabled) => settings.setForm({ enabled }) }}
+            >
+              <Rows>
+                <Switch
+                  label="Announce poll results" description="Posts the winning choice in chat when a poll ends."
+                  checked={settings.form.announce_results} disabled={!settings.canWrite}
+                  onChange={(announce_results) => settings.setForm({ announce_results })}
+                />
+                <NumberField label="Usual poll length" unit="seconds" help={`${POLL_LIMITS.pollDurationMin} to ${POLL_LIMITS.pollDurationMax}.`}
+                  min={POLL_LIMITS.pollDurationMin} max={POLL_LIMITS.pollDurationMax} value={settings.form.default_duration_s} disabled={!settings.canWrite}
+                  onChange={(default_duration_s) => settings.setForm({ default_duration_s })} />
+                <NumberField label="Usual time to predict" unit="seconds" help={`${POLL_LIMITS.windowMin} to ${POLL_LIMITS.windowMax}.`}
+                  min={POLL_LIMITS.windowMin} max={POLL_LIMITS.windowMax} value={settings.form.default_prediction_window_s} disabled={!settings.canWrite}
+                  onChange={(default_prediction_window_s) => settings.setForm({ default_prediction_window_s })} />
+              </Rows>
+            </Panel>
+          </div>
+        )}
+        <SettingsSaveBar settings={settings} />
+      </TabPanel>
     </SectionPage>
   );
 };
 
-interface ListState { isPending: boolean; isError: boolean; error: unknown; refetch: () => Promise<unknown> }
+interface ListState { isPending: boolean; isLoadingError: boolean; error: unknown; refetch: () => Promise<unknown> }
 
 /** A failed Twitch read (not an affiliate, grant missing, Twitch down) stays inside the tab so the rest still works. */
 const ListProblem: React.FC<{ list: ListState; what: string }> = ({ list, what }) => (
-  list.isError ? (
-    <div className="tw-en-card" role="alert">
-      <h2 className="tw-en-card__title">{what} could not be loaded</h2>
-      <p className="tw-en-card__lead">{problemText(list.error)}</p>
-      <div className="tw-en-actions"><button type="button" className="btn" onClick={() => void list.refetch()}>Try again</button></div>
-    </div>
-  ) : list.isPending ? <p className="tw-muted" role="status">Loading {what.toLowerCase()}...</p> : null
+  list.isLoadingError ? (
+    <Panel title={`${what} could not be loaded`} description={problemText(list.error)}
+      actions={<button type="button" className="btn" onClick={() => void list.refetch()}>Try again</button>} />
+  ) : list.isPending ? <p className="tw-muted" role="status">Loading {what.toLowerCase()}…</p> : null
 );
 
 /** Text inputs for a list of choices or outcomes with add and remove buttons. */
 const ListEditor: React.FC<{
   noun: string; values: string[]; min: number; max: number; itemMax: number; onChange: (values: string[]) => void;
 }> = ({ noun, values, min, max, itemMax, onChange }) => (
-  <div className="tw-en-list-editor" role="group" aria-label={`${noun}s`}>
+  <div className="tw-en-choices" role="group" aria-label={`${noun}s`}>
+    <p className="tw-en-label">{noun}s</p>
     {values.map((value, index) => (
-      <div key={index} className="tw-en-list-editor__row">
-        <Field label={`${noun} ${index + 1}`}>
+      <div key={index} className="tw-en-choices__row">
+        <span aria-hidden="true">{index + 1}</span>
+        <Field label={`${noun} ${index + 1}`} hideLabel>
           {(control) => (
             <input {...control} className="form-control" type="text" maxLength={itemMax} value={value}
               onChange={(event) => onChange(values.map((item, at) => (at === index ? event.target.value : item)))} />
           )}
         </Field>
-        <button
-          type="button" className="btn" disabled={values.length <= min}
-          aria-label={`Remove ${noun.toLowerCase()} ${index + 1}`}
-          onClick={() => onChange(values.filter((_item, at) => at !== index))}
-        >
-          <Minus size={16} aria-hidden="true" />
-        </button>
+        {values.length > min && (
+          <button
+            type="button" className="btn tw-square" title="Remove"
+            aria-label={`Remove ${noun.toLowerCase()} ${index + 1}`}
+            onClick={() => onChange(values.filter((_item, at) => at !== index))}
+          >
+            <X size={16} aria-hidden="true" />
+          </button>
+        )}
       </div>
     ))}
-    <div>
-      <button type="button" className="btn" disabled={values.length >= max} onClick={() => onChange([...values, ''])}>
-        <Plus size={16} aria-hidden="true" /> Add {noun.toLowerCase()}
-      </button>
-    </div>
+    {values.length < max && (
+      <div>
+        <button type="button" className="btn" onClick={() => onChange([...values, ''])}>
+          <Plus size={16} aria-hidden="true" /> Add {noun.toLowerCase()}
+        </button>
+      </div>
+    )}
   </div>
 );
 
@@ -219,16 +214,13 @@ const PollsTab: React.FC<{ channelId: string; polls: Poll[]; running: Poll | nul
   };
 
   return (
-    <div className="tw-en-stack">
+    <div className="tw-stack">
       <ListProblem list={list} what="Polls" />
       {running && <PollCard poll={running} onEnd={() => setConfirmEnd(running)} busy={end.isPending} />}
       {Boolean(end.error) && <p className="tw-field__error" role="alert">{problemText(end.error)}</p>}
-      <section className="tw-en-card" aria-labelledby="tw-poll-new">
-        <h2 id="tw-poll-new" className="tw-en-card__title">Start a poll</h2>
-        {running ? (
-          <p className="tw-en-card__lead">A poll is running. End it before starting another.</p>
-        ) : (
-          <form onSubmit={submit} className="tw-en-stack" noValidate>
+      <Panel title="Start a poll" description={running ? 'A poll is running. End it before starting another.' : undefined}>
+        {!running && (
+          <form onSubmit={submit} noValidate>
             <Field label="Question" help={`${draft.title.length} of ${POLL_LIMITS.pollTitleMax} characters`}>
               {(control) => (
                 <input {...control} className="form-control" type="text" maxLength={POLL_LIMITS.pollTitleMax} value={draft.title}
@@ -237,28 +229,26 @@ const PollsTab: React.FC<{ channelId: string; polls: Poll[]; running: Poll | nul
             </Field>
             <ListEditor noun="Choice" values={draft.choices} min={POLL_LIMITS.pollChoicesMin} max={POLL_LIMITS.pollChoicesMax}
               itemMax={POLL_LIMITS.choiceMax} onChange={(choices) => setDraft({ ...draft, choices })} />
-            <Field label="Length (seconds)" help={`${POLL_LIMITS.pollDurationMin} to ${POLL_LIMITS.pollDurationMax}.`}>
-              {(control) => (
-                <NumberInput {...control} className="form-control" min={POLL_LIMITS.pollDurationMin} max={POLL_LIMITS.pollDurationMax}
-                  value={draft.duration_s} onValueChange={(duration_s) => setDraft({ ...draft, duration_s })} />
-              )}
-            </Field>
-            {Boolean(problem || create.error) && <p className="tw-field__error" role="alert">{problem ?? problemText(create.error)}</p>}
-            <div className="tw-en-actions">
-              <button type="submit" className="btn primary" disabled={create.isPending}>Start poll</button>
+            <div className="tw-toolbar">
+              <NumberField label="Length" unit="seconds" min={POLL_LIMITS.pollDurationMin} max={POLL_LIMITS.pollDurationMax}
+                value={draft.duration_s} onChange={(duration_s) => setDraft({ ...draft, duration_s })} />
+              <button type="submit" className="btn primary tw-push" disabled={create.isPending} aria-busy={create.isPending}>
+                {create.isPending ? 'Starting…' : 'Start poll'}
+              </button>
             </div>
+            {Boolean(problem || create.error) && <p className="tw-field__error" role="alert">{problem ?? problemText(create.error)}</p>}
           </form>
         )}
-      </section>
+      </Panel>
       <RecordTable
         rows={polls.filter((poll) => poll.id !== running?.id)}
         rowKey={(poll) => poll.id}
         caption="Recent polls"
         columns={[
-          { key: 'title', header: 'Poll', primary: true, render: (poll) => <span className="tw-en-name">{poll.title}</span> },
+          { key: 'title', header: 'Poll', primary: true, render: (poll) => poll.title },
           { key: 'result', header: 'Result', render: (poll) => describeResult(poll) },
           { key: 'status', header: 'Status', hideOnMobile: true, render: (poll) => POLL_STATUS_LABEL[poll.status] ?? poll.status },
-          { key: 'when', header: 'Started', hideOnMobile: true, render: (poll) => (poll.started_at ? formatDateTime(poll.started_at) : '') },
+          { key: 'when', header: 'Started', hideOnMobile: true, render: (poll) => <When value={poll.started_at} /> },
         ]}
         empty={<EmptyState title="No earlier polls" description="Polls from the last 90 days appear here after they end." />}
       />
@@ -286,14 +276,8 @@ const PollCard: React.FC<{ poll: Poll; onEnd: () => void; busy: boolean }> = ({ 
   const total = totalVotes(poll.choices);
   const leaders = new Set(pollLeaders(poll.choices).map((choice) => choice.id));
   return (
-    <section className="tw-en-card tw-en-card--live" aria-labelledby="tw-poll-live">
-      <div className="tw-en-card__header">
-        <div>
-          <h2 id="tw-poll-live" className="tw-en-card__title">{poll.title}</h2>
-          <p className="tw-en-card__lead"><StatusChip tone="active">Running</StatusChip> {total} vote{total === 1 ? '' : 's'}</p>
-        </div>
-        <button type="button" className="btn" disabled={busy} onClick={onEnd}>End poll</button>
-      </div>
+    <Panel tone="live" title={poll.title} state={{ tone: 'active', label: 'Running' }} description={`${total} vote${total === 1 ? '' : 's'}`}
+      actions={<button type="button" className="btn" disabled={busy} onClick={onEnd}>End poll</button>}>
       <ul className="tw-en-bars" aria-live="polite">
         {poll.choices.map((choice) => (
           <li key={choice.id} className={leaders.has(choice.id) ? 'tw-en-bar--lead' : undefined}>
@@ -302,7 +286,7 @@ const PollCard: React.FC<{ poll: Poll; onEnd: () => void; busy: boolean }> = ({ 
           </li>
         ))}
       </ul>
-    </section>
+    </Panel>
   );
 };
 
@@ -342,19 +326,14 @@ const PredictionsTab: React.FC<{
   const totalPoints = running ? running.outcomes.reduce((sum, outcome) => sum + outcome.channel_points, 0) : 0;
 
   return (
-    <div className="tw-en-stack">
+    <div className="tw-stack">
       <ListProblem list={list} what="Predictions" />
       {running && (
-        <section className="tw-en-card tw-en-card--live" aria-labelledby="tw-prediction-live">
-          <div className="tw-en-card__header">
-            <div>
-              <h2 id="tw-prediction-live" className="tw-en-card__title">{running.title}</h2>
-              <p className="tw-en-card__lead">
-                <StatusChip tone={running.status === 'ACTIVE' ? 'active' : 'warning'}>{PREDICTION_STATUS_LABEL[running.status] ?? running.status}</StatusChip>
-                {' '}{totalPoints.toLocaleString('en-US')} channel points in
-              </p>
-            </div>
-            <div className="tw-en-actions">
+        <Panel
+          tone="live" title={running.title} description={`${totalPoints.toLocaleString('en-US')} channel points in`}
+          state={{ tone: running.status === 'ACTIVE' ? 'active' : 'warning', label: PREDICTION_STATUS_LABEL[running.status] ?? running.status }}
+          actions={(
+            <>
               {running.status === 'ACTIVE' && (
                 <button type="button" className="btn" disabled={manage.isPending}
                   onClick={() => manage.mutate({ prediction: running, verb: 'lock' })}>Lock predictions</button>
@@ -362,34 +341,30 @@ const PredictionsTab: React.FC<{
               <button type="button" className="btn" disabled={manage.isPending} onClick={() => setConfirm({ kind: 'cancel' })}>
                 Cancel and refund
               </button>
-            </div>
-          </div>
+            </>
+          )}
+        >
           <ul className="tw-en-bars" aria-live="polite">
             {running.outcomes.map((outcome) => (
               <li key={outcome.id}>
                 <div className="tw-en-bar__label">
                   <span>{outcome.title}</span>
-                  <span>{outcome.users} viewer{outcome.users === 1 ? '' : 's'} · {outcome.channel_points.toLocaleString('en-US')} points</span>
+                  <span>{outcome.channel_points.toLocaleString('en-US')} points from {outcome.users} viewer{outcome.users === 1 ? '' : 's'}</span>
                 </div>
                 <div className="tw-en-bar__track"><div className="tw-en-bar__fill" style={{ width: `${share(outcome.channel_points, totalPoints)}%` }} /></div>
-                <div className="tw-en-actions">
-                  <button type="button" className="btn" disabled={manage.isPending}
-                    onClick={() => setConfirm({ kind: 'resolve', outcomeId: outcome.id, title: outcome.title })}>
-                    {outcome.title} won
-                  </button>
-                </div>
+                <button type="button" className="btn tw-en-bar__action" disabled={manage.isPending}
+                  onClick={() => setConfirm({ kind: 'resolve', outcomeId: outcome.id, title: outcome.title })}>
+                  “{outcome.title}” won
+                </button>
               </li>
             ))}
           </ul>
-        </section>
+        </Panel>
       )}
       {Boolean(manage.error) && <p className="tw-field__error" role="alert">{problemText(manage.error)}</p>}
-      <section className="tw-en-card" aria-labelledby="tw-prediction-new">
-        <h2 id="tw-prediction-new" className="tw-en-card__title">Start a prediction</h2>
-        {running ? (
-          <p className="tw-en-card__lead">A prediction is running. Resolve or cancel it before starting another.</p>
-        ) : (
-          <form onSubmit={submit} className="tw-en-stack" noValidate>
+      <Panel title="Start a prediction" description={running ? 'A prediction is running. Resolve or cancel it before starting another.' : undefined}>
+        {!running && (
+          <form onSubmit={submit} noValidate>
             <Field label="Question" help={`${draft.title.length} of ${POLL_LIMITS.predictionTitleMax} characters. Needs channel points turned on.`}>
               {(control) => (
                 <input {...control} className="form-control" type="text" maxLength={POLL_LIMITS.predictionTitleMax} value={draft.title}
@@ -398,32 +373,30 @@ const PredictionsTab: React.FC<{
             </Field>
             <ListEditor noun="Outcome" values={draft.outcomes} min={POLL_LIMITS.outcomesMin} max={POLL_LIMITS.outcomesMax}
               itemMax={POLL_LIMITS.choiceMax} onChange={(outcomes) => setDraft({ ...draft, outcomes })} />
-            <Field label="Viewers can predict for (seconds)" help={`${POLL_LIMITS.windowMin} to ${POLL_LIMITS.windowMax}.`}>
-              {(control) => (
-                <NumberInput {...control} className="form-control" min={POLL_LIMITS.windowMin} max={POLL_LIMITS.windowMax}
-                  value={draft.window_s} onValueChange={(window_s) => setDraft({ ...draft, window_s })} />
-              )}
-            </Field>
-            {Boolean(problem || create.error) && <p className="tw-field__error" role="alert">{problem ?? problemText(create.error)}</p>}
-            <div className="tw-en-actions">
-              <button type="submit" className="btn primary" disabled={create.isPending}>Start prediction</button>
+            <div className="tw-toolbar">
+              <NumberField label="Viewers can predict for" unit="seconds" min={POLL_LIMITS.windowMin} max={POLL_LIMITS.windowMax}
+                value={draft.window_s} onChange={(window_s) => setDraft({ ...draft, window_s })} />
+              <button type="submit" className="btn primary tw-push" disabled={create.isPending} aria-busy={create.isPending}>
+                {create.isPending ? 'Starting…' : 'Start prediction'}
+              </button>
             </div>
+            {Boolean(problem || create.error) && <p className="tw-field__error" role="alert">{problem ?? problemText(create.error)}</p>}
           </form>
         )}
-      </section>
+      </Panel>
       <RecordTable
         rows={predictions.filter((prediction) => prediction.id !== running?.id)}
         rowKey={(prediction) => prediction.id}
         caption="Recent predictions"
         columns={[
-          { key: 'title', header: 'Prediction', primary: true, render: (prediction) => <span className="tw-en-name">{prediction.title}</span> },
+          { key: 'title', header: 'Prediction', primary: true, render: (prediction) => prediction.title },
           {
             key: 'result', header: 'Result',
             render: (prediction) => prediction.outcomes.find((outcome) => outcome.id === prediction.winning_outcome_id)?.title
               ?? (prediction.status === 'CANCELED' ? 'Refunded' : 'No winner'),
           },
           { key: 'status', header: 'Status', hideOnMobile: true, render: (prediction) => PREDICTION_STATUS_LABEL[prediction.status] ?? prediction.status },
-          { key: 'when', header: 'Started', hideOnMobile: true, render: (prediction) => (prediction.created_at ? formatDateTime(prediction.created_at) : '') },
+          { key: 'when', header: 'Started', hideOnMobile: true, render: (prediction) => <When value={prediction.created_at} /> },
         ]}
         empty={<EmptyState title="No earlier predictions" description="Finished predictions appear here." />}
       />

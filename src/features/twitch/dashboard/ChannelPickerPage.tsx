@@ -78,7 +78,7 @@ export const ChannelPickerPage: React.FC = () => {
   let body: React.ReactNode;
   if (query.isPending) {
     body = <LoadingSpinner />;
-  } else if (query.isError) {
+  } else if (query.isLoadingError) {
     body = (
       <LoadFailed
         title="Your channels didn't load"

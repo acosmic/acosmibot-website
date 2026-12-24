@@ -10,12 +10,15 @@
 import React, { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Pencil, Plus } from 'lucide-react';
-import { ConfirmDialog, FeatureToggle, NumberInput } from '@/components/ui';
+import { ConfirmDialog } from '@/components/ui';
 import type { SectionProps } from '../types';
 import {
   EditorDrawer,
   EmptyState,
   Field,
+  FormGrid,
+  NumberField,
+  Panel,
   ReadOnlyNotice,
   RecordTable,
   SectionPage,
@@ -39,7 +42,6 @@ import {
   EMPTY_REWARD_DRAFT,
   REWARD_LIMITS,
   TEMPLATE_MAX,
-  bindingActionLabel,
   bindingInput,
   bindingProblem,
   describeBinding,
@@ -164,16 +166,14 @@ export const ChannelPointsPage: React.FC<SectionProps> = ({ channelId, role }) =
         </>
       ),
     },
-    { key: 'cost', header: 'Cost', align: 'end', width: '110px', render: (item) => (item.reward ? formatNumber(item.reward.cost) : '') },
+    { key: 'cost', header: 'Cost', align: 'end', render: (item) => (item.reward ? formatNumber(item.reward.cost) : '') },
     {
-      key: 'source', header: 'Created by', width: '150px',
+      key: 'source', header: 'Created by',
       render: (item) => (item.reward === null
         ? <StatusChip tone="warning">Deleted on Twitch</StatusChip>
-        : item.manageable
-          ? <StatusChip tone="active">Acosmibot</StatusChip>
-          : <StatusChip tone="neutral">Read only</StatusChip>),
+        : item.manageable ? 'Acosmibot' : 'Someone else'),
     },
-    { key: 'state', header: 'On Twitch', hideOnMobile: true, width: '120px', render: (item) => (item.reward ? (item.reward.is_enabled ? (item.reward.is_paused ? 'Paused' : 'On') : 'Off') : '') },
+    { key: 'state', header: 'On Twitch', hideOnMobile: true, render: (item) => (item.reward ? (item.reward.is_enabled ? (item.reward.is_paused ? 'Paused' : 'On') : 'Off') : '') },
     { key: 'action', header: 'When redeemed', render: (item) => describeBinding(item.binding) },
   ];
 
@@ -181,7 +181,7 @@ export const ChannelPointsPage: React.FC<SectionProps> = ({ channelId, role }) =
   const numberField = (label: string, field: 'max_per_stream' | 'max_per_user_per_stream' | 'global_cooldown_seconds', help: string, max: number) => (
     <Field label={label} optional help={help}>
       {(control) => (
-        <input {...control} className="form-control" type="text" inputMode="numeric" maxLength={String(max).length + 3} value={rewardDraft[field]}
+        <input {...control} className="form-control tw-short" type="text" inputMode="numeric" maxLength={String(max).length + 3} value={rewardDraft[field]}
           onChange={(event) => setRewardDraft({ ...rewardDraft, [field]: event.target.value })} />
       )}
     </Field>
@@ -200,37 +200,30 @@ export const ChannelPointsPage: React.FC<SectionProps> = ({ channelId, role }) =
         </button>
       )}
     >
-      <div className="tw-st-stack">
-        {form && (
-          <section className="tw-st-card" aria-labelledby="tw-cp-settings">
-            <h2 id="tw-cp-settings" className="tw-st-card__title">Redemption actions</h2>
-            {!settings.canWrite && <ReadOnlyNotice required={settings.writeRole} role={role} />}
-            <FeatureToggle
-              label="Run actions when rewards are redeemed"
-              description="Turn this off to pause every action below without changing them."
-              enabled={form.enabled} onChange={(enabled) => settings.canWrite && settings.setForm({ enabled })}
-            />
-          </section>
+      {form && (
+        <Panel
+          title="Redemption actions" description="Turn this off to pause every action below without changing them."
+          toggle={{ checked: form.enabled, disabled: !settings.canWrite, onChange: (enabled) => settings.setForm({ enabled }) }}
+        >
+          {!settings.canWrite && <ReadOnlyNotice required={settings.writeRole} role={role} />}
+        </Panel>
+      )}
+      <RecordTable
+        rows={items} columns={columns} rowKey={rewardItemKey} caption="Channel point rewards"
+        onRowClick={openBinding} rowLabel={(item) => `Set the action for ${rewardItemTitle(item)}`}
+        activeKey={bindingFor ? rewardItemKey(bindingFor) : null}
+        rowActions={(item) => (item.manageable && item.reward ? (
+          <button type="button" className="btn" aria-label={`Edit ${item.reward.title} on Twitch`} onClick={() => openReward(item)}>
+            <Pencil size={16} aria-hidden="true" /> Edit reward
+          </button>
+        ) : null)}
+        footer={<span className="tw-muted">{items.filter((item) => item.binding).length} of {list.data?.binding_limit ?? 50} reward actions used. Twitch only lets whoever created a reward change it, but Acosmibot can run an action for any of them.</span>}
+        empty={(
+          <EmptyState title="No rewards yet"
+            description="Create a reward here, or create one on Twitch and come back to attach an action to it."
+            action={<button type="button" className="btn primary" onClick={() => openReward(null)}>New reward</button>} />
         )}
-        <RecordTable
-          rows={items} columns={columns} rowKey={rewardItemKey} caption="Channel point rewards"
-          onRowClick={openBinding} rowLabel={(item) => `Set the action for ${rewardItemTitle(item)}`}
-          activeKey={bindingFor ? rewardItemKey(bindingFor) : null}
-          rowActions={(item) => (item.manageable && item.reward ? (
-            <div className="tw-st-row-actions">
-              <button type="button" className="btn" aria-label={`Edit ${item.reward.title} on Twitch`} onClick={() => openReward(item)}>
-                <Pencil size={16} aria-hidden="true" /> Edit reward
-              </button>
-            </div>
-          ) : null)}
-          footer={<p className="tw-muted">{items.filter((item) => item.binding).length} of {list.data?.binding_limit ?? 50} reward actions used. Rewards marked Read only were created outside Acosmibot: Twitch only lets their creator change them or mark their redemptions done.</p>}
-          empty={(
-            <EmptyState title="No rewards yet"
-              description="Create a reward here, or create one on Twitch and come back to attach an action to it."
-              action={<button type="button" className="btn primary" onClick={() => openReward(null)}>New reward</button>} />
-          )}
-        />
-      </div>
+      />
       <SettingsSaveBar settings={settings} />
 
       <EditorDrawer
@@ -253,14 +246,10 @@ export const ChannelPointsPage: React.FC<SectionProps> = ({ channelId, role }) =
               onChange={(event) => setRewardDraft({ ...rewardDraft, title: event.target.value })} />
           )}
         </Field>
-        <Field label="Cost in channel points">
-          {(control) => (
-            <NumberInput {...control} className="form-control" min={REWARD_LIMITS.costMin} max={REWARD_LIMITS.costMax}
-              value={rewardDraft.cost === '' ? null : Number(rewardDraft.cost)}
-              onValueChange={(cost) => setRewardDraft({ ...rewardDraft, cost: String(cost) })}
-              onEmpty={() => setRewardDraft({ ...rewardDraft, cost: '' })} />
-          )}
-        </Field>
+        <NumberField label="Cost" unit="channel points" min={REWARD_LIMITS.costMin} max={REWARD_LIMITS.costMax}
+          value={rewardDraft.cost === '' ? null : Number(rewardDraft.cost)}
+          onChange={(cost) => setRewardDraft({ ...rewardDraft, cost: String(cost) })}
+          onEmpty={() => setRewardDraft({ ...rewardDraft, cost: '' })} />
         <Switch label="Viewers can redeem it" checked={rewardDraft.is_enabled} onChange={(is_enabled) => setRewardDraft({ ...rewardDraft, is_enabled })} />
         <Switch label="Ask the viewer for text" description="The text is available to the action as $(input), and is the song request text for a song request."
           checked={rewardDraft.is_user_input_required} onChange={(is_user_input_required) => setRewardDraft({ ...rewardDraft, is_user_input_required })} />
@@ -276,15 +265,22 @@ export const ChannelPointsPage: React.FC<SectionProps> = ({ channelId, role }) =
           description="Twitch marks each redemption done immediately. Acosmibot can then no longer refund a redemption whose action fails."
           checked={rewardDraft.should_redemptions_skip_request_queue}
           onChange={(should_redemptions_skip_request_queue) => setRewardDraft({ ...rewardDraft, should_redemptions_skip_request_queue })} />
-        <Field label="Colour" optional help="A hex code like #9147FF. Empty lets Twitch pick one.">
-          {(control) => (
-            <input {...control} className="form-control" type="text" maxLength={7} value={rewardDraft.background_color}
-              onChange={(event) => setRewardDraft({ ...rewardDraft, background_color: event.target.value })} />
-          )}
-        </Field>
-        {numberField('Redemptions per stream', 'max_per_stream', 'Empty for no limit.', REWARD_LIMITS.perStreamMax)}
-        {numberField('Redemptions per viewer per stream', 'max_per_user_per_stream', 'Empty for no limit.', REWARD_LIMITS.perStreamMax)}
-        {numberField('Cooldown in seconds', 'global_cooldown_seconds', 'Empty for no cooldown. Twitch shows cooldowns of 60 seconds or more.', REWARD_LIMITS.cooldownMax)}
+        <h3 className="tw-st-title">Limits and look</h3>
+        <FormGrid>
+          {numberField('Per stream', 'max_per_stream', 'Empty for no limit.', REWARD_LIMITS.perStreamMax)}
+          {numberField('Per viewer per stream', 'max_per_user_per_stream', 'Empty for no limit.', REWARD_LIMITS.perStreamMax)}
+          {numberField('Cooldown in seconds', 'global_cooldown_seconds', 'Empty for none. Twitch shows cooldowns of 60 seconds or more.', REWARD_LIMITS.cooldownMax)}
+          <Field label="Colour" optional help="Empty lets Twitch pick one.">
+            {(control) => (
+              <span className="tw-st-colour">
+                <input type="color" aria-label="Pick a colour" value={/^#[0-9a-f]{6}$/i.test(rewardDraft.background_color) ? rewardDraft.background_color : '#9147ff'}
+                  onChange={(event) => setRewardDraft({ ...rewardDraft, background_color: event.target.value.toUpperCase() })} />
+                <input {...control} className="form-control" type="text" maxLength={7} value={rewardDraft.background_color} placeholder="#9147FF"
+                  onChange={(event) => setRewardDraft({ ...rewardDraft, background_color: event.target.value })} />
+              </span>
+            )}
+          </Field>
+        </FormGrid>
       </EditorDrawer>
 
       <EditorDrawer
@@ -305,7 +301,7 @@ export const ChannelPointsPage: React.FC<SectionProps> = ({ channelId, role }) =
         {bindingFor?.reward === null && (
           <p className="tw-muted" role="status">This reward no longer exists on Twitch. Remove its action to tidy up.</p>
         )}
-        <Field label="When redeemed">
+        <Field label="When redeemed" help={BINDING_ACTIONS.find((action) => action.value === bindingDraft.action)?.description}>
           {(control) => (
             <select {...control} className="form-select" value={bindingDraft.action}
               onChange={(event) => setBindingDraft({ ...bindingDraft, action: event.target.value as BindingAction })}>
@@ -313,8 +309,7 @@ export const ChannelPointsPage: React.FC<SectionProps> = ({ channelId, role }) =
             </select>
           )}
         </Field>
-        <p className="tw-muted">{BINDING_ACTIONS.find((action) => action.value === bindingDraft.action)?.description}</p>
-        {bindingDraft.action === 'chat_message' && (
+                {bindingDraft.action === 'chat_message' && (
           <TemplateField
             label="Message" value={bindingDraft.template} maxLength={TEMPLATE_MAX} context="alert"
             contextVars={['user', 'reward', 'input']}
@@ -324,14 +319,10 @@ export const ChannelPointsPage: React.FC<SectionProps> = ({ channelId, role }) =
           />
         )}
         {bindingDraft.action === 'add_points' && (
-          <Field label="Points to give" help="A whole number from 1 to 1,000,000.">
-            {(control) => (
-              <NumberInput {...control} className="form-control" min={1} max={REWARD_LIMITS.pointsMax}
-                value={bindingDraft.amount === '' ? null : Number(bindingDraft.amount)}
-                onValueChange={(amount) => setBindingDraft({ ...bindingDraft, amount: String(amount) })}
-                onEmpty={() => setBindingDraft({ ...bindingDraft, amount: '' })} />
-            )}
-          </Field>
+          <NumberField label="Give" unit="points" help="1 to 1,000,000." min={1} max={REWARD_LIMITS.pointsMax}
+            value={bindingDraft.amount === '' ? null : Number(bindingDraft.amount)}
+            onChange={(amount) => setBindingDraft({ ...bindingDraft, amount: String(amount) })}
+            onEmpty={() => setBindingDraft({ ...bindingDraft, amount: '' })} />
         )}
         {bindingDraft.action === 'counter' && (
           <>
@@ -367,7 +358,6 @@ export const ChannelPointsPage: React.FC<SectionProps> = ({ channelId, role }) =
           </p>
         )}
         <Switch label="Action is on" checked={bindingDraft.enabled} onChange={(enabled) => setBindingDraft({ ...bindingDraft, enabled })} />
-        <p className="tw-muted">Action in use: {bindingActionLabel(bindingDraft.action)}.</p>
       </EditorDrawer>
 
       {confirmDeleteReward && (

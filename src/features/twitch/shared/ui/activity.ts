@@ -114,3 +114,24 @@ export function describeActivityEvent(event: { id: string; type: string; ts: str
   const { actor, text } = describe(event.type, event.data ?? {}, null);
   return { key: `feed-${event.id}`, type: event.type.replace(/^activity\./, ''), actor, text, message: str(event.data?.message), at: event.ts };
 }
+
+/**
+ * Live lines above stored ones, without showing an event twice once a refresh has stored it.
+ * The feed and the log use different ids, so an event is the same when it says the same thing at about the same time.
+ */
+export function mergeActivity(live: readonly ActivityLine[], stored: readonly ActivityLine[]): ActivityLine[] {
+  const seen = new Map<string, number[]>();
+  for (const line of stored) {
+    const key = `${line.actor ?? ''}|${line.text}|${line.message ?? ''}`;
+    seen.set(key, [...(seen.get(key) ?? []), Date.parse(line.at)]);
+  }
+  const fresh = live.filter((line) => {
+    const times = seen.get(`${line.actor ?? ''}|${line.text}|${line.message ?? ''}`) ?? [];
+    return !times.some((time) => Math.abs(time - Date.parse(line.at)) < 15_000);
+  });
+  return [...fresh, ...stored];
+}
+
+/** What happened as a sentence of its own when there is nobody to name. */
+export const activitySentence = (line: ActivityLine): string =>
+  (line.actor ? line.text : line.text.charAt(0).toUpperCase() + line.text.slice(1));

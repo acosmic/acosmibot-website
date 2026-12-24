@@ -5,7 +5,7 @@ import { UserPlus } from 'lucide-react';
 import { ConfirmDialog, LoadFailed, LoadingSpinner } from '@/components/ui';
 import type { SectionProps } from '../types';
 import {
-  EmptyState, RecordTable, StatusChip, UserLookupInput, formatDateTime, isValidLogin, normalizeLogin, twitchRetry,
+  EmptyState, Panel, RecordTable, UserLookupInput, When, isValidLogin, normalizeLogin, twitchRetry,
   useChannelMutation,
 } from '../shared/ui';
 import { regularsApi } from './api';
@@ -30,7 +30,7 @@ export const RegularsTab: React.FC<SectionProps> = ({ channelId }) => {
     onError: () => setRemoving(null),
   });
 
-  if (list.isError) {
+  if (list.isLoadingError) {
     return (
       <LoadFailed
         title="Regulars didn't load"
@@ -49,40 +49,36 @@ export const RegularsTab: React.FC<SectionProps> = ({ channelId }) => {
   };
 
   return (
-    <div className="tw-cmd-stack">
-      <p className="tw-muted">
-        Regulars can use commands set to “Regulars” even when they are not subscribers. Moderators can also type
-        {' '}<code className="tw-code-list">!regulars add name</code> in chat.
-      </p>
-      <form className="tw-cmd-toolbar" onSubmit={(event) => { event.preventDefault(); submit(login); }}>
-        <UserLookupInput value={login} onChange={setLogin} label="Add a regular" placeholder="twitch_username"
-          disabled={full || add.isPending} />
-        <button type="submit" className="btn primary" disabled={full || add.isPending || !isValidLogin(login)}>
-          <UserPlus size={16} aria-hidden="true" /> Add regular
-        </button>
-        <span className="tw-muted" aria-live="polite">{count.toLocaleString()} of {limit.toLocaleString()}</span>
-      </form>
-      <RecordTable<Regular>
-        caption="Regulars"
-        rows={items}
-        rowKey={(regular) => regular.user_id}
-        columns={[
-          { key: 'login', header: 'Viewer', primary: true, render: (regular) => regular.login },
-          {
-            key: 'source', header: 'Added by', width: '160px',
-            render: (regular) => (
-              <StatusChip tone="neutral">{regular.source === 'auto' ? 'Watch time' : 'A moderator'}</StatusChip>
-            ),
-          },
-          { key: 'created', header: 'Since', width: '200px', hideOnMobile: true, render: (regular) => formatDateTime(regular.created_at) },
-        ]}
-        rowActions={(regular) => (
-          <button type="button" className="btn" onClick={() => setRemoving(regular)} aria-label={`Remove ${regular.login}`}>
-            Remove
-          </button>
-        )}
-        empty={<EmptyState title="No regulars yet" description="Add viewers here or with !regulars add in chat." />}
-      />
+    <>
+      <Panel flush title="Regulars"
+        description={<>Regulars can use commands set to “Regulars” even when they are not subscribers. Moderators can also type <code className="tw-code-list">!regulars add name</code> in chat.</>}>
+        <RecordTable<Regular>
+          caption="Regulars"
+          rows={items}
+          rowKey={(regular) => regular.user_id}
+          toolbar={(
+            <form className="tw-toolbar" onSubmit={(event) => { event.preventDefault(); submit(login); }}>
+              <UserLookupInput value={login} onChange={setLogin} label="Add a regular" placeholder="Twitch username"
+                disabled={full || add.isPending} />
+              <button type="submit" className="btn primary" disabled={full || add.isPending || !isValidLogin(login)}>
+                <UserPlus size={16} aria-hidden="true" /> {add.isPending ? 'Adding…' : 'Add regular'}
+              </button>
+            </form>
+          )}
+          columns={[
+            { key: 'login', header: 'Viewer', primary: true, render: (regular) => regular.login },
+            { key: 'source', header: 'Added by', render: (regular) => (regular.source === 'auto' ? 'Watch time' : 'A moderator') },
+            { key: 'created', header: 'Since', hideOnMobile: true, render: (regular) => <When value={regular.created_at} /> },
+          ]}
+          rowActions={(regular) => (
+            <button type="button" className="btn" onClick={() => setRemoving(regular)} aria-label={`Remove ${regular.login}`}>
+              Remove
+            </button>
+          )}
+          footer={<span className="tw-muted">{count.toLocaleString()} of {limit.toLocaleString()} regulars</span>}
+          empty={<EmptyState title="No regulars yet" description="Add viewers here or with !regulars add in chat." />}
+        />
+      </Panel>
       {removing && (
         <ConfirmDialog
           kicker="Remove regular"
@@ -96,6 +92,6 @@ export const RegularsTab: React.FC<SectionProps> = ({ channelId }) => {
           <p>They keep any other level they have, such as subscriber or VIP.</p>
         </ConfirmDialog>
       )}
-    </div>
+    </>
   );
 };

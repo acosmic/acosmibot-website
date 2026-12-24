@@ -1,4 +1,4 @@
-import React, { useEffect, useId, useState } from 'react';
+import React, { useEffect, useId, useRef, useState } from 'react';
 import { NumberInput } from '@/components/ui';
 import type { Level } from '../../types';
 import { levelLabel, useLevels } from '../useMeta';
@@ -80,9 +80,13 @@ export const DurationInput: React.FC<DurationInputProps> = ({ seconds, onChange,
   const messageId = `${inputId}-message`;
   const [unit, setUnit] = useState<DurationUnit>(() => pickDurationUnit(seconds, units));
   const [outOfRange, setOutOfRange] = useState(false);
+  const sent = useRef(seconds);
 
-  // Follow external resets (discard, reload) without fighting the user's unit choice.
+  // Follow external resets (discard, reload), but never switch the unit under
+  // someone who is typing: 1.5 minutes must not turn into 90 seconds mid-word.
   useEffect(() => {
+    if (seconds === sent.current) return;
+    sent.current = seconds;
     if (seconds % UNIT_FACTOR[unit] !== 0) setUnit(pickDurationUnit(seconds, units));
     setOutOfRange(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -91,15 +95,23 @@ export const DurationInput: React.FC<DurationInputProps> = ({ seconds, onChange,
   const factor = UNIT_FACTOR[unit];
   const display = Number.isInteger(seconds / factor) ? seconds / factor : Number((seconds / factor).toFixed(2));
 
-  const commit = (amount: number, nextUnit: DurationUnit = unit) => {
-    const total = Math.round(amount * UNIT_FACTOR[nextUnit]);
-    if (total < min || total > max) {
-      setOutOfRange(true);
-      return;
-    }
+  const send = (total: number) => {
     setOutOfRange(false);
+    sent.current = total;
     onChange(total);
   };
+  const commit = (amount: number) => {
+    const total = Math.round(amount * factor);
+    if (total < min || total > max) setOutOfRange(true);
+    else send(total);
+  };
+  // "90 seconds" to "hours" can leave the allowed range; use the nearest allowed value
+  // instead of keeping the old one, which would read as 0.03 hours.
+  const changeUnit = (next: DurationUnit) => {
+    setUnit(next);
+    send(Math.min(max, Math.max(min, Math.round(display * UNIT_FACTOR[next]))));
+  };
+  const message = outOfRange ? `Choose between ${describeDuration(min)} and ${describeDuration(max)}.` : help;
 
   return (
     <div className={`tw-field${outOfRange ? ' is-invalid' : ''}`}>
@@ -113,8 +125,8 @@ export const DurationInput: React.FC<DurationInputProps> = ({ seconds, onChange,
           value={display}
           disabled={disabled}
           aria-invalid={outOfRange || undefined}
-          aria-describedby={messageId}
-          onValueChange={(amount) => commit(amount)}
+          aria-describedby={message ? messageId : undefined}
+          onValueChange={commit}
           onBlur={() => setOutOfRange(false)}
         />
         <label htmlFor={unitId} className="visually-hidden">{label} unit</label>
@@ -123,20 +135,14 @@ export const DurationInput: React.FC<DurationInputProps> = ({ seconds, onChange,
           className="form-select"
           value={unit}
           disabled={disabled}
-          onChange={(event) => {
-            const nextUnit = event.target.value as DurationUnit;
-            setUnit(nextUnit);
-            commit(display, nextUnit);
-          }}
+          onChange={(event) => changeUnit(event.target.value as DurationUnit)}
         >
           {units.map((option) => <option key={option} value={option}>{UNIT_LABEL[option]}</option>)}
         </select>
       </div>
-      <p id={messageId} className={outOfRange ? 'tw-field__error' : 'tw-field__help'} role={outOfRange ? 'alert' : undefined}>
-        {outOfRange
-          ? `Choose between ${describeDuration(min)} and ${describeDuration(max)}.`
-          : help ?? `${describeDuration(seconds)}.`}
-      </p>
+      {message && (
+        <p id={messageId} className={outOfRange ? 'tw-field__error' : 'tw-field__help'} role={outOfRange ? 'alert' : undefined}>{message}</p>
+      )}
     </div>
   );
 };
@@ -173,7 +179,7 @@ export const UserLookupInput: React.FC<UserLookupInputProps> = ({ value, onChang
   const showError = invalid && touched;
 
   return (
-    <div className={`tw-field${showError ? ' is-invalid' : ''}`}>
+    <div className={`tw-field tw-login${showError ? ' is-invalid' : ''}`}>
       <label htmlFor={inputId} className="form-label">{label}</label>
       <input
         id={inputId}

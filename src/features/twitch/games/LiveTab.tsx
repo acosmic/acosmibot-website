@@ -8,8 +8,11 @@ import { Plus, X } from 'lucide-react';
 import { ConfirmDialog } from '@/components/ui';
 import { showToast } from '@/utils/toast';
 import {
+  Amount,
   EmptyState,
   Field,
+  FormGrid,
+  Panel,
   StatusChip,
   formatNumber,
   isTwitchApiError,
@@ -19,6 +22,7 @@ import {
   useChannelMutation,
 } from '../shared/ui';
 import { gamesApi } from './api';
+import './games.css';
 import {
   EMPTY_CONTEST_DRAFT, GAME_LABELS, GAME_LIMITS, STATUS_LABELS, bingoRequest, contestOptions, contestRequest,
   describeActionFailure, describeStakes, isActiveRound, raffleRequest, roundTitle, triviaRequest,
@@ -67,187 +71,196 @@ export const LiveTab: React.FC<Props> = ({ channelId, settings, currency }) => {
     },
   });
 
-  const run = (game: string, request: ActionRequest | string, success: string) => {
+  const run = (game: string, request: ActionRequest | string, success: string, done?: () => void) => {
     if (typeof request === 'string') { setProblem({ game, text: request }); return; }
     setProblem(null);
-    act.mutate(request, { onSuccess: () => showToast(success, 'success') });
+    act.mutate(request, { onSuccess: () => { showToast(success, 'success'); done?.(); } });
   };
 
   const maxOptions = Math.min(settings.contests.max_options, GAME_LIMITS.contestOptionsMax);
   const enabledQuestions = (questions.data?.items ?? []).filter((q) => q.enabled);
-  const off = (enabled: boolean) => (enabled ? null : <p className="tw-muted">Turned off in Settings. Turn it on there first.</p>);
-  const issue = (game: string) => (problem?.game === game ? <p className="tw-games-problem" role="alert">{problem.text}</p> : null);
+  // A question that was deleted or turned off since it was picked falls back to a random one.
+  const question = enabledQuestions.some((q) => String(q.id) === questionId) ? questionId : '';
+  const issue = (game: string) => (problem?.game === game ? <p className="tw-field__error" role="alert">{problem.text}</p> : null);
+  const heading = (title: string, enabled: boolean, text: React.ReactNode) => (
+    <>
+      <h3 className="tw-subhead tw-games-heading">{title}{!enabled && <StatusChip tone="neutral">Off</StatusChip>}</h3>
+      <p className="tw-muted tw-note">{enabled ? text : 'Turn it on in the Settings tab first.'}</p>
+    </>
+  );
 
   return (
-    <div className="tw-games-stack">
-      <section className="tw-games-card" aria-labelledby="tw-games-running">
-        <h2 id="tw-games-running" className="tw-games-card__title">Running now</h2>
-        {rounds.isPending ? <p className="tw-muted">Loading…</p> : rounds.isError ? (
-          <p className="tw-games-problem" role="alert">The running rounds did not load. {twitchErrorMessage(rounds.error)}</p>
+    <div className="tw-stack">
+      <Panel title="Running now" tone={active.length > 0 ? 'live' : 'default'}>
+        {rounds.isPending ? <p className="tw-muted">Loading…</p> : rounds.isLoadingError ? (
+          <p className="tw-field__error" role="alert">The running rounds did not load. {twitchErrorMessage(rounds.error)}</p>
         ) : active.length === 0 ? (
           <EmptyState title="Nothing is running" description="Start a game below, or viewers can start a duel or a heist from chat." />
-        ) : (
-          <ul className="tw-games-rounds">
-            {active.map((round) => {
-              const options = contestOptions(round);
-              const choice = resolveChoice[round.id] ?? 1;
-              return (
-                <li key={round.id} className="tw-games-round">
-                  <div className="tw-games-round__head">
-                    <strong>{GAME_LABELS[round.game]}: {roundTitle(round)}</strong>
-                    <StatusChip tone="active">{STATUS_LABELS[round.status]}</StatusChip>
-                  </div>
-                  <p className="tw-muted">{describeStakes(round, currency)}</p>
-                  <div className="tw-games-round__actions">
-                    {round.game === 'contest' && round.status === 'open' && (
+        ) : active.map((round) => {
+          const options = contestOptions(round);
+          const choice = resolveChoice[round.id] ?? 1;
+          return (
+            <div key={round.id} className="tw-block">
+              <h3 className="tw-subhead tw-games-heading">
+                {GAME_LABELS[round.game]}: {roundTitle(round)}
+                <StatusChip tone="active">{STATUS_LABELS[round.status]}</StatusChip>
+              </h3>
+              <p className="tw-muted tw-note">{describeStakes(round, currency)}</p>
+              <div className="tw-toolbar">
+                {round.game === 'contest' && (
+                  <>
+                    <Field label="Winning option">
+                      {(control) => (
+                        <select {...control} className="form-select" value={choice}
+                          onChange={(event) => setResolveChoice({ ...resolveChoice, [round.id]: Number(event.target.value) })}>
+                          {options.map((label, index) => <option key={index} value={index + 1}>{index + 1}. {label}</option>)}
+                        </select>
+                      )}
+                    </Field>
+                    <button type="button" className="btn primary" disabled={act.isPending}
+                      onClick={() => setPending({ kind: 'resolve', round, option: choice })}>
+                      Pay out winners
+                    </button>
+                    {round.status === 'open' && (
                       <button type="button" className="btn" disabled={act.isPending}
                         onClick={() => run('round', { action: 'contest_close', params: { round_id: round.id } }, 'Betting closed')}>
                         Close betting
                       </button>
                     )}
-                    {round.game === 'contest' && (
-                      <>
-                        <Field label="Winning option" hideLabel>
-                          {(control) => (
-                            <select {...control} className="form-select" value={choice}
-                              onChange={(event) => setResolveChoice({ ...resolveChoice, [round.id]: Number(event.target.value) })}>
-                              {options.map((label, index) => <option key={index} value={index + 1}>{index + 1}. {label}</option>)}
-                            </select>
-                          )}
-                        </Field>
-                        <button type="button" className="btn primary" disabled={act.isPending}
-                          onClick={() => setPending({ kind: 'resolve', round, option: choice })}>
-                          Pay out winners
-                        </button>
-                        <button type="button" className="btn" disabled={act.isPending} onClick={() => setPending({ kind: 'refund', round })}>
-                          Refund all bets
-                        </button>
-                      </>
-                    )}
-                    {round.game !== 'contest' && (
-                      <button type="button" className="btn" disabled={act.isPending} onClick={() => setPending({ kind: 'cancel', round })}>
-                        Cancel round
+                    <button type="button" className="btn" disabled={act.isPending} onClick={() => setPending({ kind: 'refund', round })}>
+                      Refund all bets
+                    </button>
+                  </>
+                )}
+                {round.game !== 'contest' && (
+                  <button type="button" className="btn" disabled={act.isPending} onClick={() => setPending({ kind: 'cancel', round })}>
+                    Cancel round
+                  </button>
+                )}
+              </div>
+            </div>
+          );
+        })}
+        {issue('round')}
+      </Panel>
+
+      <Panel title="Start a game">
+        <div className="tw-block">
+          {heading('Raffle', settings.raffle.enabled, `Viewers type !join to enter. Winners get the prize as new ${currency}.`)}
+          <div className="tw-toolbar">
+            <Field label="Prize">
+              {(control) => (
+                <Amount {...control} unit={currency} min={1} max={settings.raffle.max_amount} disabled={!settings.raffle.enabled}
+                  value={raffle.amount === '' ? null : Number(raffle.amount)} onEmpty={() => setRaffle({ ...raffle, amount: '' })}
+                  onChange={(value) => setRaffle({ ...raffle, amount: String(value) })} />
+              )}
+            </Field>
+            <Field label="Length">
+              {(control) => (
+                <Amount {...control} unit="seconds" min={10} max={600} disabled={!settings.raffle.enabled}
+                  value={raffle.seconds === '' ? null : Number(raffle.seconds)} onEmpty={() => setRaffle({ ...raffle, seconds: '' })}
+                  onChange={(value) => setRaffle({ ...raffle, seconds: String(value) })} />
+              )}
+            </Field>
+            <Field label="Winners">
+              {(control) => (
+                <Amount {...control} min={1} max={settings.raffle.max_winners} disabled={!settings.raffle.enabled}
+                  value={raffle.winners === '' ? null : Number(raffle.winners)} onEmpty={() => setRaffle({ ...raffle, winners: '' })}
+                  onChange={(value) => setRaffle({ ...raffle, winners: String(value) })} />
+              )}
+            </Field>
+            <button type="button" className="btn tw-push" disabled={act.isPending || !settings.raffle.enabled}
+              onClick={() => run('raffle', raffleRequest(raffle, { maxAmount: settings.raffle.max_amount, maxWinners: settings.raffle.max_winners }), 'Raffle started')}>
+              Start raffle
+            </button>
+          </div>
+          {issue('raffle')}
+        </div>
+
+        <div className="tw-block">
+          {heading('Trivia', settings.trivia.enabled, questions.isSuccess && enabledQuestions.length === 0
+            ? 'There are no questions to ask yet. Add some in the Trivia questions tab.'
+            : `The first correct answer in chat wins ${formatNumber(settings.trivia.reward)} ${currency}.`)}
+          <div className="tw-toolbar">
+            <Field label="Question" className="tw-games-question">
+              {(control) => (
+                <select {...control} className="form-select" value={question} disabled={!settings.trivia.enabled}
+                  onChange={(event) => setQuestionId(event.target.value)}>
+                  <option value="">Random, not asked lately</option>
+                  {enabledQuestions.map((q) => <option key={q.id} value={q.id}>{q.question.slice(0, 80)}</option>)}
+                </select>
+              )}
+            </Field>
+            <button type="button" className="btn tw-push"
+              disabled={act.isPending || !settings.trivia.enabled || (questions.isSuccess && enabledQuestions.length === 0)}
+              onClick={() => run('trivia', triviaRequest(question), 'Question asked')}>
+              Ask question
+            </button>
+          </div>
+          {issue('trivia')}
+        </div>
+
+        <div className="tw-block">
+          {heading('Bingo', settings.bingo.enabled, 'Hides one emote. The first message with it wins.')}
+          <div className="tw-toolbar">
+            <Field label="Reward">
+              {(control) => (
+                <Amount {...control} unit={currency} min={0} max={1_000_000} placeholder={String(settings.bingo.reward)} disabled={!settings.bingo.enabled}
+                  value={reward === '' ? null : Number(reward)} onEmpty={() => setReward('')} onChange={(value) => setReward(String(value))} />
+              )}
+            </Field>
+            <button type="button" className="btn tw-push" disabled={act.isPending || !settings.bingo.enabled}
+              onClick={() => run('bingo', bingoRequest(reward), 'Bingo started')}>
+              Start bingo
+            </button>
+          </div>
+          {issue('bingo')}
+        </div>
+
+        <div className="tw-block">
+          {heading('Betting contest', settings.contests.enabled, 'Viewers bet with !bet <number> <amount>. You pick the winning option and the winners share all the bets.')}
+          <Field label="What are they betting on?">
+            {(control) => (
+              <input {...control} className="form-control" maxLength={GAME_LIMITS.contestTitleMax} value={contest.title} disabled={!settings.contests.enabled}
+                onChange={(event) => setContest({ ...contest, title: event.target.value })} />
+            )}
+          </Field>
+          <FormGrid>
+            {contest.options.map((option, index) => (
+              <Field key={index} label={`Option ${index + 1}`}>
+                {(control) => (
+                  <span className="tw-games-option">
+                    <input {...control} className="form-control" maxLength={GAME_LIMITS.contestOptionMax} value={option} disabled={!settings.contests.enabled}
+                      onChange={(event) => setContest({ ...contest, options: contest.options.map((o, i) => (i === index ? event.target.value : o)) })} />
+                    {contest.options.length > 2 && (
+                      <button type="button" className="btn tw-square" aria-label={`Remove option ${index + 1}`}
+                        onClick={() => setContest({ ...contest, options: contest.options.filter((_, i) => i !== index) })}>
+                        <X size={16} aria-hidden="true" />
                       </button>
                     )}
-                  </div>
-                </li>
-              );
-            })}
-          </ul>
-        )}
-        {issue('round')}
-      </section>
-
-      <section className="tw-games-card" aria-labelledby="tw-games-raffle">
-        <h2 id="tw-games-raffle" className="tw-games-card__title">Raffle</h2>
-        <p className="tw-muted">Viewers type !join to enter. The winners receive the prize as new {currency}.</p>
-        {off(settings.raffle.enabled)}
-        <div className="tw-games-card__grid">
-          <Field label={`Prize (${currency})`}>
-            {(control) => <input {...control} className="form-control" inputMode="numeric" value={raffle.amount}
-              onChange={(event) => setRaffle({ ...raffle, amount: event.target.value })} />}
-          </Field>
-          <Field label="Length (seconds)">
-            {(control) => <input {...control} className="form-control" inputMode="numeric" value={raffle.seconds}
-              onChange={(event) => setRaffle({ ...raffle, seconds: event.target.value })} />}
-          </Field>
-          <Field label="Winners">
-            {(control) => <input {...control} className="form-control" inputMode="numeric" value={raffle.winners}
-              onChange={(event) => setRaffle({ ...raffle, winners: event.target.value })} />}
-          </Field>
-        </div>
-        {issue('raffle')}
-        <div className="tw-games-card__footer">
-          <button type="button" className="btn primary" disabled={act.isPending || !settings.raffle.enabled}
-            onClick={() => run('raffle', raffleRequest(raffle, { maxAmount: settings.raffle.max_amount, maxWinners: settings.raffle.max_winners }), 'Raffle started')}>
-            Start raffle
-          </button>
-        </div>
-      </section>
-
-      <section className="tw-games-card" aria-labelledby="tw-games-trivia">
-        <h2 id="tw-games-trivia" className="tw-games-card__title">Trivia</h2>
-        <p className="tw-muted">Asks one question from your bank. The first correct answer in chat wins {formatNumber(settings.trivia.reward)} {currency}.</p>
-        {off(settings.trivia.enabled)}
-        <Field label="Question" help="Leave on “Random” to pick one that was not asked lately.">
-          {(control) => (
-            <select {...control} className="form-select" value={questionId} onChange={(event) => setQuestionId(event.target.value)}>
-              <option value="">Random</option>
-              {enabledQuestions.map((q) => <option key={q.id} value={q.id}>{q.question.slice(0, 80)}</option>)}
-            </select>
-          )}
-        </Field>
-        {questions.isSuccess && enabledQuestions.length === 0 && <p className="tw-muted">No enabled questions yet. Add some on the Trivia questions tab.</p>}
-        <div className="tw-games-card__footer">
-          <button type="button" className="btn primary" disabled={act.isPending || !settings.trivia.enabled}
-            onClick={() => run('trivia', triviaRequest(questionId), 'Question asked')}>
-            Ask a question
-          </button>
-        </div>
-      </section>
-
-      <section className="tw-games-card" aria-labelledby="tw-games-bingo">
-        <h2 id="tw-games-bingo" className="tw-games-card__title">Bingo</h2>
-        <p className="tw-muted">Hides one emote. The first message with it wins. Default reward {formatNumber(settings.bingo.reward)} {currency}.</p>
-        {off(settings.bingo.enabled)}
-        <Field label={`Reward (${currency})`} optional help="Leave empty for the default reward.">
-          {(control) => <input {...control} className="form-control" inputMode="numeric" value={reward}
-            onChange={(event) => setReward(event.target.value)} />}
-        </Field>
-        {issue('bingo')}
-        <div className="tw-games-card__footer">
-          <button type="button" className="btn primary" disabled={act.isPending || !settings.bingo.enabled}
-            onClick={() => run('bingo', bingoRequest(reward), 'Bingo started')}>
-            Start bingo
-          </button>
-        </div>
-      </section>
-
-      <section className="tw-games-card" aria-labelledby="tw-games-contest">
-        <h2 id="tw-games-contest" className="tw-games-card__title">Betting contest</h2>
-        <p className="tw-muted">Viewers bet with !bet &lt;number&gt; &lt;amount&gt;. When you pick the winning option, the winners share all the bets.</p>
-        {off(settings.contests.enabled)}
-        <Field label="Title">
-          {(control) => <input {...control} className="form-control" maxLength={GAME_LIMITS.contestTitleMax} value={contest.title}
-            onChange={(event) => setContest({ ...contest, title: event.target.value })} />}
-        </Field>
-        <div className="tw-games-options">
-          {contest.options.map((option, index) => (
-            <div key={index} className="tw-games-options__row">
-              <Field label={`Option ${index + 1}`}>
-                {(control) => <input {...control} className="form-control" maxLength={GAME_LIMITS.contestOptionMax} value={option}
-                  onChange={(event) => setContest({ ...contest, options: contest.options.map((o, i) => (i === index ? event.target.value : o)) })} />}
+                  </span>
+                )}
               </Field>
-              {contest.options.length > 2 && (
-                <button type="button" className="btn tw-games-icon-btn" aria-label={`Remove option ${index + 1}`}
-                  onClick={() => setContest({ ...contest, options: contest.options.filter((_, i) => i !== index) })}>
-                  <X size={16} aria-hidden="true" />
-                </button>
-              )}
-            </div>
-          ))}
-          <button type="button" className="btn" disabled={contest.options.length >= maxOptions}
-            onClick={() => setContest({ ...contest, options: [...contest.options, ''] })}>
-            <Plus size={16} aria-hidden="true" /> Add option
-          </button>
+            ))}
+          </FormGrid>
+          <div className="tw-toolbar">
+            <button type="button" className="btn" disabled={!settings.contests.enabled || contest.options.length >= maxOptions}
+              onClick={() => setContest({ ...contest, options: [...contest.options, ''] })}>
+              <Plus size={16} aria-hidden="true" /> Add option
+            </button>
+            <button type="button" className="btn tw-push" disabled={act.isPending || !settings.contests.enabled}
+              onClick={() => run('contest', contestRequest(contest, settings.contests.max_options), 'Contest opened', () => setContest(EMPTY_CONTEST_DRAFT))}>
+              Open contest
+            </button>
+          </div>
+          {issue('contest')}
         </div>
-        {issue('contest')}
-        <div className="tw-games-card__footer">
-          <button type="button" className="btn primary" disabled={act.isPending || !settings.contests.enabled}
-            onClick={() => {
-              const request = contestRequest(contest, settings.contests.max_options);
-              run('contest', request, 'Contest opened');
-              if (typeof request !== 'string') setContest(EMPTY_CONTEST_DRAFT);
-            }}>
-            Open contest
-          </button>
-        </div>
-      </section>
+      </Panel>
 
       {pending && (
         <ConfirmDialog
           kicker={pending.kind === 'resolve' ? 'Pay out' : pending.kind === 'refund' ? 'Refund' : 'Cancel'}
-          title={pending.kind === 'resolve' ? `Pay out option ${pending.option}?`
+          title={pending.kind === 'resolve' ? `Pay out “${contestOptions(pending.round)[pending.option - 1] ?? pending.option}”?`
             : pending.kind === 'refund' ? 'Refund every bet?' : `Cancel this ${GAME_LABELS[pending.round.game].toLowerCase()}?`}
           confirmLabel={pending.kind === 'resolve' ? 'Pay out' : pending.kind === 'refund' ? 'Refund all' : 'Cancel round'}
           pending={act.isPending}

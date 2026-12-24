@@ -1,31 +1,34 @@
 /**
  * Chat log (§11.4, §12.3.5, §14.1): search this channel's recent chat by user
- * and text, open a user's history and act on it. The log is on by default,
+ * and text, open a user's history and act on it. Messages are grouped by day,
+ * so each line only carries its time. The log is on by default,
  * kept for 7 days (at most 30) and can be turned off; turning it off stops new
  * messages from being stored, and stored ones expire with the retention.
  */
 import React, { useState } from 'react';
 import { useInfiniteQuery } from '@tanstack/react-query';
-import { Search } from 'lucide-react';
-import { FeatureToggle, NumberInput } from '@/components/ui';
+import { RefreshCw, Search } from 'lucide-react';
 import type { SectionProps } from '../types';
 import {
+  DayLog,
   EmptyState,
   Field,
+  LogEntry,
+  NumberField,
+  Panel,
   ReadOnlyNotice,
-  RecordTable,
+  Rows,
   SectionPage,
   SettingsSaveBar,
   StatusChip,
-  formatDateTime,
   isTwitchApiError,
   tk,
+  twitchErrorMessage,
   twitchRetry,
   useSectionSettings,
-  type Column,
 } from '../shared/ui';
 import { moderationApi } from './api';
-import { LIMITS, badgeNames, chatLogQuery, type ChatLogEntry, type ChatLogSettings } from './model';
+import { LIMITS, badgeNames, chatLogQuery, type ChatLogSettings } from './model';
 import { UserDrawer } from './UserDrawer';
 import './moderation.css';
 
@@ -54,35 +57,17 @@ export const ChatLogPage: React.FC<SectionProps> = ({ channelId, role }) => {
     setProblem(checked.problem);
     if (!checked.problem) setSearch(next);
   };
+  const clear = () => {
+    setUserText('');
+    setText('');
+    setProblem(null);
+    setSearch({ user: '', text: '' });
+  };
 
   const rows = log.data?.pages.flatMap((page) => page.items) ?? [];
-  const columns: Column<ChatLogEntry>[] = [
-    { key: 'time', header: 'When', render: (row) => formatDateTime(row.created_at), width: '180px' },
-    {
-      key: 'user', header: 'User', width: '190px',
-      render: (row) => {
-        const badges = badgeNames(row.badges);
-        return (
-          <>
-            {row.display_name || row.login}
-            {badges.shared && <> <StatusChip tone="neutral">Shared chat</StatusChip></>}
-          </>
-        );
-      },
-    },
-    {
-      key: 'text', header: 'Message', primary: true,
-      render: (row) => (
-        <>
-          <span className={`tw-mod-message${row.is_deleted ? ' is-deleted' : ''}`}>{row.text}</span>
-          {row.is_deleted && <StatusChip tone="neutral">Deleted</StatusChip>}
-        </>
-      ),
-    },
-  ];
-
   const turnedOff = isTwitchApiError(log.error, 'invalid_state');
   const form = settings.form;
+  const searching = Boolean(search.user.trim() || search.text.trim());
 
   return (
     <SectionPage
@@ -90,75 +75,85 @@ export const ChatLogPage: React.FC<SectionProps> = ({ channelId, role }) => {
       description="Recent chat in this channel, for looking up what a user said. Only moderators and above can see it."
       query={settings.query}
     >
+      {form && !settings.canWrite && <ReadOnlyNotice required={settings.writeRole} role={role} what="chat log settings" />}
       {form && (
-        <div className="tw-mod-stack">
-          {!settings.canWrite && <ReadOnlyNotice required={settings.writeRole} role={role} what="chat log settings" />}
-          <FeatureToggle
-            label="Keep a chat log"
-            description="Stores each chat message for the days below so moderators can look users up. Off stores nothing new."
-            enabled={form.enabled}
-            onChange={(on) => settings.canWrite && settings.setForm({ enabled: on })}
-          />
-          <section className="tw-mod-card" aria-labelledby="tw-chat-retention">
-            <h2 id="tw-chat-retention" className="tw-mod-card__title">Retention</h2>
-            <Field label="Keep messages for (days)" help="Between 1 and 30 days. Older messages are deleted every night.">
-              {(control) => (
-                <NumberInput {...control} className="form-control" min={1} max={30} value={form.retention_days}
-                  disabled={!settings.canWrite}
-                  onValueChange={(next) => settings.setForm({ retention_days: Math.min(30, Math.max(1, Math.round(next))) })} />
-              )}
-            </Field>
-          </section>
-
-          {!enabled || turnedOff ? (
-            <EmptyState title="The chat log is off" description="Turn it on above to start storing messages. Nothing is stored while it is off." />
-          ) : (
+        <Panel
+          title="Keep a chat log"
+          description="Stores chat messages so moderators can look users up. Turning it off stores nothing new."
+          toggle={{ checked: form.enabled, disabled: !settings.canWrite, onChange: (on) => settings.setForm({ enabled: on }) }}
+        >
+          <Rows>
+            <NumberField label="Keep messages for" help="1 to 30 days. Older messages are deleted every night."
+              unit={form.retention_days === 1 ? 'day' : 'days'} min={1} max={30} value={form.retention_days} disabled={!settings.canWrite}
+              onChange={(next) => settings.setForm({ retention_days: Math.min(30, Math.max(1, Math.round(next))) })} />
+          </Rows>
+        </Panel>
+      )}
+      {form && (!enabled || turnedOff ? (
+        <EmptyState title="The chat log is off" description="Turn it on above and save to start storing messages. Nothing is stored while it is off." />
+      ) : (
+        <DayLog
+          label="Chat log"
+          items={rows}
+          itemKey={(row) => row.id}
+          at={(row) => row.created_at}
+          toolbar={(
             <>
-              <form className="tw-mod-toolbar" onSubmit={submit} role="search" aria-label="Search the chat log">
-                <Field label="User" help="Username or user id" error={problem}>
+              <form className="tw-toolbar" onSubmit={submit} role="search" aria-label="Search the chat log">
+                <Field label="User" className="tw-mod-user">
                   {(control) => (
-                    <input {...control} className="form-control" value={userText} maxLength={32} placeholder="username"
-                      onChange={(event) => setUserText(event.target.value)} />
+                    <input {...control} className="form-control" value={userText} maxLength={32} placeholder="Username or id"
+                      autoCapitalize="none" autoComplete="off" spellCheck={false}
+                      onChange={(event) => { setUserText(event.target.value); setProblem(null); }} />
                   )}
                 </Field>
-                <Field label="Text">
+                <Field label="Message contains" className="tw-grow">
                   {(control) => (
-                    <input {...control} className="form-control" value={text} maxLength={LIMITS.searchChars}
+                    <input {...control} className="form-control" value={text} maxLength={LIMITS.searchChars} placeholder="Any words"
                       onChange={(event) => setText(event.target.value)} />
                   )}
                 </Field>
-                <div className="tw-field">
-                  <button type="submit" className="btn primary"><Search size={16} aria-hidden="true" /> Search</button>
-                </div>
+                <button type="submit" className="btn primary"><Search size={16} aria-hidden="true" /> Search</button>
+                {searching && <button type="button" className="btn" onClick={clear}>Clear</button>}
+                <button type="button" className="btn tw-square" aria-label="Refresh" title="Refresh" disabled={log.isFetching}
+                  aria-busy={log.isFetching} onClick={() => void log.refetch()}>
+                  <RefreshCw size={16} aria-hidden="true" />
+                </button>
               </form>
-              {log.isError ? (
-                <div className="tw-inline-failed">
-                  <span>The chat log didn't load. Nothing was changed.</span>
-                  <button type="button" className="btn" onClick={() => log.refetch()}>Retry</button>
-                </div>
-              ) : (
-                <RecordTable
-                  rows={rows}
-                  columns={columns}
-                  rowKey={(row) => row.id}
-                  caption="Chat log"
-                  onRowClick={(row) => setOpenUser(row.user_id)}
-                  rowLabel={(row) => `Open ${row.display_name || row.login}`}
-                  empty={log.isPending
-                    ? <p className="tw-muted">Loading…</p>
-                    : <EmptyState title="No messages found" description={search.user || search.text ? 'Try another user or fewer words.' : 'Messages appear here a few seconds after they are sent.'} />}
-                  footer={log.hasNextPage ? (
-                    <div className="tw-mod-more">
-                      <button type="button" className="btn" disabled={log.isFetchingNextPage} aria-busy={log.isFetchingNextPage}
-                        onClick={() => log.fetchNextPage()}>Load older messages</button>
-                    </div>
-                  ) : undefined}
-                />
+              {problem && <p className="tw-field__error" role="alert">{problem}</p>}
+              {log.isRefetchError && !log.isFetchNextPageError && (
+                <p className="tw-field__error" role="alert">The newest messages didn't load. {twitchErrorMessage(log.error)}</p>
               )}
             </>
           )}
-        </div>
-      )}
+          render={(row) => (
+            <LogEntry
+              name={row.display_name || row.login}
+              onOpen={() => setOpenUser(row.user_id)}
+              openLabel={`Open ${row.display_name || row.login}`}
+              tags={badgeNames(row.badges).shared && <StatusChip tone="neutral">Shared chat</StatusChip>}
+            >
+              <span className={`tw-mod-message${row.is_deleted ? ' is-deleted' : ''}`}>{row.text}</span>
+              {row.is_deleted && <> <StatusChip tone="neutral">Deleted</StatusChip></>}
+            </LogEntry>
+          )}
+          empty={log.isError ? (
+            <div className="tw-inline-failed" role="alert">
+              <span>The chat log didn't load. {twitchErrorMessage(log.error)}</span>
+              <button type="button" className="btn" onClick={() => void log.refetch()}>Retry</button>
+            </div>
+          ) : log.isPending ? <p className="tw-muted" role="status">Loading messages…</p> : (
+            <EmptyState title="No messages found" description={searching ? 'Try another user or fewer words.' : 'Messages appear here a few seconds after they are sent.'} />
+          )}
+          footer={log.hasNextPage || log.isFetchNextPageError ? (
+            <>
+              <button type="button" className="btn" disabled={log.isFetchingNextPage} aria-busy={log.isFetchingNextPage}
+                onClick={() => void log.fetchNextPage()}>{log.isFetchingNextPage ? 'Loading…' : 'Load older messages'}</button>
+              {log.isFetchNextPageError && <span className="tw-field__error" role="alert">{twitchErrorMessage(log.error)}</span>}
+            </>
+          ) : undefined}
+        />
+      ))}
       <UserDrawer channelId={channelId} userId={openUser} onClose={() => setOpenUser(null)} />
       <SettingsSaveBar settings={settings} />
     </SectionPage>

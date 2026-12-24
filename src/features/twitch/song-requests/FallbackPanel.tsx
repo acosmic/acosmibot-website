@@ -4,13 +4,12 @@ import { useQuery } from '@tanstack/react-query';
 import { ArrowDown, ArrowUp, Plus, Trash2 } from 'lucide-react';
 import { LoadFailed, LoadingSpinner } from '@/components/ui';
 import {
-  EmptyState, Field, RecordTable, RoleGate, ReadOnlyNotice, isTwitchApiError, tk, twitchErrorMessage, twitchRetry,
+  EmptyState, Field, Panel, RecordTable, RoleGate, ReadOnlyNotice, isTwitchApiError, tk, twitchErrorMessage, twitchRetry,
   useChannelMutation, type Column,
 } from '../shared/ui';
 import type { Role } from '../types';
 import { songsApi } from './api';
 import { SONG_LIMITS, formatSongDuration, reorderIds, songInputProblem, type FallbackItem } from './model';
-import './song-requests.css';
 
 const Body: React.FC<{ channelId: string; fallbackOn: boolean }> = ({ channelId, fallbackOn }) => {
   const key = tk(channelId, 'songs', 'fallback');
@@ -37,7 +36,7 @@ const Body: React.FC<{ channelId: string; fallbackOn: boolean }> = ({ channelId,
     errorMessage: 'Could not remove the song.',
   });
 
-  if (list.isError) {
+  if (list.isLoadingError) {
     return <LoadFailed title="The fallback playlist didn't load" message={twitchErrorMessage(list.error)} onRetry={() => list.refetch()} />;
   }
   if (list.isPending) return <LoadingSpinner />;
@@ -56,45 +55,47 @@ const Body: React.FC<{ channelId: string; fallbackOn: boolean }> = ({ channelId,
 
   const columns: Column<FallbackItem>[] = [
     { key: 'n', header: '#', width: '56px', render: (row) => ids.indexOf(row.id) + 1 },
-    { key: 'title', header: 'Song', primary: true, render: (row) => <span className="tw-st-text" title={row.title}>{row.title}</span> },
+    { key: 'title', header: 'Song', primary: true, clip: true, render: (row) => <span className="tw-clip" title={row.title}>{row.title}</span> },
     { key: 'channel', header: 'Channel', hideOnMobile: true, render: (row) => row.channel_title },
-    { key: 'len', header: 'Length', width: '84px', align: 'end', render: (row) => formatSongDuration(row.duration_s) },
+    { key: 'len', header: 'Length', align: 'end', render: (row) => formatSongDuration(row.duration_s) },
   ];
 
   return (
-    <section className="tw-sr-card" aria-labelledby="tw-sr-fallback-title">
-      <h2 id="tw-sr-fallback-title" className="tw-st-card__title">Fallback playlist</h2>
-      <p className="tw-st-card__lead">
-        Plays when the queue is empty, so the stream is never silent. {items.length} of {list.data.limit} songs.
-        {!fallbackOn && ' The fallback playlist is turned off in Settings.'}
-      </p>
-      <form className="tw-st-inline" onSubmit={submit} noValidate>
-        <Field label="Add a song" help="A YouTube link or an 11 character video id." error={problem ?? serverError ?? undefined}>
-          {(control) => (
-            <input {...control} className="form-control" type="text" maxLength={SONG_LIMITS.inputMax} value={input}
-              autoComplete="off" onChange={(event) => setInput(event.target.value)} />
-          )}
-        </Field>
-        <button type="submit" className="btn primary" disabled={add.isPending}><Plus size={16} aria-hidden="true" /> {add.isPending ? 'Adding…' : 'Add to playlist'}</button>
-      </form>
+    <Panel flush title="Fallback playlist" state={fallbackOn ? { tone: 'active', label: 'On' } : { tone: 'neutral', label: 'Off' }}
+      description={fallbackOn ? 'Plays when the queue is empty, so the stream is never silent.' : 'Plays when the queue is empty. Turn it on in the Settings tab.'}>
       <RecordTable
         rows={items} columns={columns} rowKey={(row) => row.id} caption="Fallback playlist"
+        toolbar={(
+          <>
+            <form className="tw-toolbar" onSubmit={submit} noValidate>
+              <Field label="Add a song" className="tw-grow">
+                {(control) => (
+                  <input {...control} className="form-control" type="text" maxLength={SONG_LIMITS.inputMax} value={input} placeholder="YouTube link or video id"
+                    autoComplete="off" onChange={(event) => { setInput(event.target.value); setProblem(null); }} />
+                )}
+              </Field>
+              <button type="submit" className="btn primary" disabled={add.isPending}><Plus size={16} aria-hidden="true" /> {add.isPending ? 'Adding…' : 'Add song'}</button>
+            </form>
+            {(problem ?? serverError) && <p className="tw-field__error" role="alert">{problem ?? serverError}</p>}
+          </>
+        )}
         rowActions={(row) => {
           const index = ids.indexOf(row.id);
           return (
-            <span className="tw-st-row-actions">
-              <button type="button" className="btn" aria-label={`Move ${row.title} up`} disabled={index <= 0 || order.isPending}
+            <span className="tw-actions">
+              <button type="button" className="btn tw-square" aria-label={`Move ${row.title} up`} disabled={index <= 0 || order.isPending}
                 onClick={() => order.mutate(reorderIds(ids, index, -1))}><ArrowUp size={16} aria-hidden="true" /></button>
-              <button type="button" className="btn" aria-label={`Move ${row.title} down`} disabled={index >= ids.length - 1 || order.isPending}
+              <button type="button" className="btn tw-square" aria-label={`Move ${row.title} down`} disabled={index >= ids.length - 1 || order.isPending}
                 onClick={() => order.mutate(reorderIds(ids, index, 1))}><ArrowDown size={16} aria-hidden="true" /></button>
-              <button type="button" className="btn" aria-label={`Remove ${row.title}`} disabled={remove.isPending}
+              <button type="button" className="btn tw-square" aria-label={`Remove ${row.title}`} disabled={remove.isPending}
                 onClick={() => remove.mutate(row.id)}><Trash2 size={16} aria-hidden="true" /></button>
             </span>
           );
         }}
+        footer={<span className="tw-muted">{items.length} of {list.data.limit} songs</span>}
         empty={<EmptyState title="No fallback songs" description="Add a few songs so the player has something to play between requests." />}
       />
-    </section>
+    </Panel>
   );
 };
 

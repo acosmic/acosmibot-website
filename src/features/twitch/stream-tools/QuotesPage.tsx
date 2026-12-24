@@ -5,21 +5,27 @@
  */
 import React, { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { ExternalLink, Plus, Search } from 'lucide-react';
-import { ConfirmDialog, FeatureToggle } from '@/components/ui';
+import { Plus } from 'lucide-react';
+import { ConfirmDialog } from '@/components/ui';
 import type { SectionProps } from '../types';
 import {
   EditorDrawer,
   EmptyState,
   Field,
+  Pager,
+  Panel,
+  PublicLink,
   ReadOnlyNotice,
   RecordTable,
+  Rows,
+  SearchField,
   SectionPage,
   SettingsSaveBar,
+  Switch,
   TabPanel,
   Tabs,
   TemplateField,
-  formatDateTime,
+  When,
   isTwitchApiError,
   tk,
   twitchErrorMessage,
@@ -33,7 +39,6 @@ import {
   EMPTY_QUOTE_DRAFT,
   QUOTE_LIMITS,
   TEMPLATE_MAX,
-  describePage,
   draftFromQuote,
   quoteInputFromDraft,
   quoteProblem,
@@ -42,7 +47,6 @@ import {
   type QuoteDraft,
   type QuotesSettings,
 } from './model';
-import './stream-tools.css';
 
 type Editing = { kind: 'new' } | { kind: 'edit'; quote: Quote } | null;
 const sameDraft = (a: QuoteDraft, b: QuoteDraft) => a.text === b.text && a.quoted_name === b.quoted_name && a.category_name === b.category_name;
@@ -69,7 +73,6 @@ export const QuotesPage: React.FC<SectionProps> = ({ channelId, channel, role })
   const quotes = list.data?.items ?? [];
   const total = list.data?.total ?? 0;
   const limit = list.data?.limit ?? 5000;
-  const lastPage = Math.max(0, Math.ceil(total / QUOTE_LIMITS.pageSize) - 1);
 
   const open = (quote: Quote | null) => {
     const next = quote ? draftFromQuote(quote) : EMPTY_QUOTE_DRAFT;
@@ -110,11 +113,11 @@ export const QuotesPage: React.FC<SectionProps> = ({ channelId, channel, role })
     : null;
 
   const columns: Column<Quote>[] = [
-    { key: 'number', header: '#', width: '72px', render: (quote) => quote.number },
-    { key: 'text', header: 'Quote', primary: true, render: (quote) => <span className="tw-st-text" title={quote.text}>{quote.text}</span> },
+    { key: 'number', header: '#', width: '64px', render: (quote) => quote.number },
+    { key: 'text', header: 'Quote', primary: true, clip: true, render: (quote) => <span className="tw-clip" title={quote.text}>{quote.text}</span> },
     { key: 'quoted', header: 'Said by', hideOnMobile: true, render: (quote) => quote.quoted_name ?? channel.display_name },
-    { key: 'category', header: 'Category', hideOnMobile: true, render: (quote) => quote.category_name ?? 'Unknown' },
-    { key: 'added', header: 'Added', hideOnMobile: true, render: (quote) => (quote.created_at ? formatDateTime(quote.created_at) : '') },
+    { key: 'category', header: 'Category', hideOnMobile: true, render: (quote) => quote.category_name ?? '' },
+    { key: 'added', header: 'Added', hideOnMobile: true, render: (quote) => <When value={quote.created_at} /> },
   ];
 
   const publicOn = Boolean(settings.value?.enabled && settings.value?.public_page);
@@ -130,89 +133,73 @@ export const QuotesPage: React.FC<SectionProps> = ({ channelId, channel, role })
         </button>
       )}
     >
-      <div className="tw-st-stack">
-        <Tabs
-          label="Quotes sections" idPrefix="tw-quotes"
-          tabs={[{ id: 'quotes', label: 'Quotes', count: total }, { id: 'settings', label: 'Settings' }]}
-          active={tab} onChange={(id) => setTab(id as 'quotes' | 'settings')}
-        />
-        <TabPanel idPrefix="tw-quotes" id="quotes" active={tab}>
-          <RecordTable
-            rows={quotes} columns={columns} rowKey={(quote) => quote.number} caption="Quotes"
-            onRowClick={open} rowLabel={(quote) => `Edit quote ${quote.number}`}
-            activeKey={editing?.kind === 'edit' ? editing.quote.number : null}
-            toolbar={(
-              <form
-                className="tw-st-inline"
-                role="search"
-                onSubmit={(event) => { event.preventDefault(); setSearch(searchText.trim()); setPage(0); }}
-              >
-                <Field label="Search quotes" hideLabel>
-                  {(control) => (
-                    <input {...control} className="form-control" type="search" placeholder="Search the quote text" maxLength={QUOTE_LIMITS.searchMax}
-                      value={searchText} onChange={(event) => setSearchText(event.target.value)} />
-                  )}
-                </Field>
-                <button type="submit" className="btn"><Search size={16} aria-hidden="true" /> Search</button>
-                {search && (
-                  <button type="button" className="btn" onClick={() => { setSearchText(''); setSearch(''); setPage(0); }}>Clear search</button>
-                )}
-              </form>
-            )}
-            footer={total > QUOTE_LIMITS.pageSize ? (
-              <div className="tw-st-pager">
-                <span className="tw-muted">{describePage(page, QUOTE_LIMITS.pageSize, quotes.length, total)}</span>
-                <span className="tw-st-row-actions">
-                  <button type="button" className="btn" disabled={page === 0} onClick={() => setPage(page - 1)}>Previous</button>
-                  <button type="button" className="btn" disabled={page >= lastPage} onClick={() => setPage(page + 1)}>Next</button>
-                </span>
-              </div>
-            ) : undefined}
-            empty={search ? (
-              <EmptyState title="No quotes match" description="Try fewer or different words." />
-            ) : (
-              <EmptyState
-                title="No quotes yet"
-                description="Add a quote here, or have a moderator type !addquote in chat."
-                action={<button type="button" className="btn primary" onClick={() => open(null)}>Add quote</button>}
-              />
-            )}
-          />
-        </TabPanel>
-        <TabPanel idPrefix="tw-quotes" id="settings" active={tab}>
-          {settings.form && (
-            <section className="tw-st-card" aria-labelledby="tw-quote-settings">
-              <h2 id="tw-quote-settings" className="tw-st-card__title">Quote settings</h2>
-              {!settings.canWrite && <ReadOnlyNotice required={settings.writeRole} role={role} />}
-              <FeatureToggle
-                label="Quotes" description="Turns the quote commands and the $(quote) variable on or off in chat."
-                enabled={settings.form.enabled}
-                onChange={(enabled) => settings.canWrite && settings.setForm({ enabled })}
-              />
-              <FeatureToggle
-                label="Public quotes page" description="Shows every quote on a page anyone can open."
-                enabled={settings.form.public_page}
-                onChange={(public_page) => settings.canWrite && settings.setForm({ public_page })}
-              />
-              <TemplateField
-                label="How a quote appears in chat" value={settings.form.template} maxLength={TEMPLATE_MAX} context="other"
-                contextVars={['number', 'text', 'quoted', 'category', 'date']} field="quotes.template"
-                issues={settings.issuesFor('quotes.template')} disabled={!settings.canWrite} rows={2}
-                help="The date uses the channel time zone from the channel settings."
-                onChange={(template) => settings.setForm({ template })}
-              />
-              {publicOn && (
-                <p className="tw-muted">
-                  <a href={`/t/${encodeURIComponent(channel.login)}/quotes`} target="_blank" rel="noopener noreferrer">
-                    Open the public page <ExternalLink size={14} aria-hidden="true" /><span className="visually-hidden"> (opens in a new tab)</span>
-                  </a>
-                </p>
+      <Tabs
+        label="Quotes sections" idPrefix="tw-quotes"
+        tabs={[{ id: 'quotes', label: 'Quotes', count: total }, { id: 'settings', label: 'Settings' }]}
+        active={tab} onChange={(id) => setTab(id as 'quotes' | 'settings')}
+      />
+      <TabPanel idPrefix="tw-quotes" id="quotes" active={tab}>
+        <RecordTable
+          rows={quotes} columns={columns} rowKey={(quote) => quote.number} caption="Quotes"
+          onRowClick={open} rowLabel={(quote) => `Edit quote ${quote.number}`}
+          activeKey={editing?.kind === 'edit' ? editing.quote.number : null}
+          toolbar={(
+            <form
+              className="tw-toolbar"
+              role="search"
+              onSubmit={(event) => { event.preventDefault(); setSearch(searchText.trim()); setPage(0); }}
+            >
+              <SearchField label="Search the quote text" value={searchText} onChange={setSearchText} maxLength={QUOTE_LIMITS.searchMax} />
+              <button type="submit" className="btn">Search</button>
+              {search && (
+                <button type="button" className="btn" onClick={() => { setSearchText(''); setSearch(''); setPage(0); }}>Clear</button>
               )}
-            </section>
+            </form>
           )}
-          <SettingsSaveBar settings={settings} />
-        </TabPanel>
-      </div>
+          footer={total > QUOTE_LIMITS.pageSize
+            ? <Pager page={page} pageSize={QUOTE_LIMITS.pageSize} shown={quotes.length} total={total} onPage={setPage} />
+            : undefined}
+          empty={search ? (
+            <EmptyState title="No quotes match" description="Try fewer or different words." />
+          ) : (
+            <EmptyState
+              title="No quotes yet"
+              description="Add a quote here, or have a moderator type !addquote in chat."
+              action={<button type="button" className="btn primary" onClick={() => open(null)}>Add quote</button>}
+            />
+          )}
+        />
+      </TabPanel>
+      <TabPanel idPrefix="tw-quotes" id="settings" active={tab}>
+        {settings.form && (
+          <div className="tw-stack">
+            {!settings.canWrite && <ReadOnlyNotice required={settings.writeRole} role={role} />}
+            <Panel
+              title="Quotes" description="Turns the quote commands and the $(quote) variable on or off in chat."
+              toggle={{ checked: settings.form.enabled, disabled: !settings.canWrite, onChange: (enabled) => settings.setForm({ enabled }) }}
+            >
+              <Rows>
+                <TemplateField
+                  label="How a quote appears in chat" value={settings.form.template} maxLength={TEMPLATE_MAX} context="other"
+                  contextVars={['number', 'text', 'quoted', 'category', 'date']} field="quotes.template"
+                  issues={settings.issuesFor('quotes.template')} disabled={!settings.canWrite} rows={2}
+                  help="The date uses the time zone from Channel settings."
+                  onChange={(template) => settings.setForm({ template })}
+                />
+                <Switch
+                  label="Public quotes page"
+                  description={publicOn
+                    ? <>Shows every quote on a page anyone can open. <PublicLink to={`/t/${encodeURIComponent(channel.login)}/quotes`}>Open the page</PublicLink></>
+                    : 'Shows every quote on a page anyone can open.'}
+                  checked={settings.form.public_page} disabled={!settings.canWrite}
+                  onChange={(public_page) => settings.setForm({ public_page })}
+                />
+              </Rows>
+            </Panel>
+          </div>
+        )}
+        <SettingsSaveBar settings={settings} />
+      </TabPanel>
 
       <EditorDrawer
         open={editing !== null}

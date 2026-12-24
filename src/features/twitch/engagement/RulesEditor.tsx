@@ -5,8 +5,7 @@
  */
 import React, { useState } from 'react';
 import { X } from 'lucide-react';
-import { NumberInput } from '@/components/ui';
-import { Field, LevelSelect, Switch, UserLookupInput, isValidLogin, normalizeLogin, twitchErrorMessage } from '../shared/ui';
+import { Field, LevelSelect, NumberField, Rows, UserLookupInput, isValidLogin, normalizeLogin, twitchErrorMessage } from '../shared/ui';
 import { giveawaysApi } from './api';
 import {
   COUNTED_LABEL,
@@ -20,7 +19,6 @@ import {
   type EligibilityRules,
   type FollowingMode,
   type PriorPeriod,
-  type RoleChoice,
   type RoleName,
   type SubscriptionRule,
 } from './model';
@@ -36,14 +34,22 @@ interface RulesEditorProps {
 
 const round2 = (value: number): number => Math.round(value * 100) / 100;
 
-export const RulesSummary: React.FC<{ rules: EligibilityRules; levelName?: (value: number) => string; timezone?: string | null; label?: string }> = ({
-  rules, levelName, timezone, label = 'Who can enter, in plain words',
-}) => (
+export const RulesSummary: React.FC<{
+  rules: EligibilityRules; levelName?: (value: number) => string; timezone?: string | null; label?: string;
+  /** Why entrants are currently left out, one line per reason. */
+  excluded?: string[];
+}> = ({ rules, levelName, timezone, label = 'In plain words', excluded }) => (
   <div className="tw-en-summary">
     <p className="tw-en-summary__label">{label}</p>
     <ul>
       {describeRules(rules, { levelName, timezone }).map((line) => <li key={line}>{line}</li>)}
     </ul>
+    {excluded && excluded.length > 0 && (
+      <>
+        <p className="tw-en-summary__label">Left out so far</p>
+        <ul>{excluded.map((line) => <li key={line}>{line}</li>)}</ul>
+      </>
+    )}
   </div>
 );
 
@@ -52,10 +58,6 @@ export const RulesEditor: React.FC<RulesEditorProps> = ({ channelId, rules, onCh
   const [lookupError, setLookupError] = useState<string | null>(null);
   const [looking, setLooking] = useState(false);
   const set = (patch: Partial<EligibilityRules>) => onChange({ ...rules, ...patch });
-  const setRole = (name: RoleName, choice: RoleChoice) =>
-    set({ roles: { ...rules.roles, [name]: choice, only: choice === 'exclude' ? rules.roles.only.filter((r) => r !== name) : rules.roles.only } });
-  const toggleOnly = (name: RoleName, on: boolean) =>
-    set({ roles: { ...rules.roles, only: on ? [...rules.roles.only, name] : rules.roles.only.filter((r) => r !== name) } });
   const prior = rules.prior_winners;
   const setPrior = (patch: Partial<EligibilityRules['prior_winners']>) => set({ prior_winners: { ...prior, ...patch } });
   const toggleStatus = (status: CountedStatus, on: boolean) =>
@@ -91,42 +93,43 @@ export const RulesEditor: React.FC<RulesEditorProps> = ({ channelId, rules, onCh
     }
   };
 
+  /** A role is either open, shut out, or (when any role is picked) one of the only ones let in. */
+  const roleValue = (name: RoleName): 'allow' | 'only' | 'exclude' =>
+    (rules.roles[name] === 'exclude' ? 'exclude' : rules.roles.only.includes(name) ? 'only' : 'allow');
+  const pickRole = (name: RoleName, value: 'allow' | 'only' | 'exclude') => {
+    const others = rules.roles.only.filter((r) => r !== name);
+    set({ roles: { ...rules.roles, [name]: value === 'exclude' ? 'exclude' : 'allow', only: value === 'only' ? [...others, name] : others } });
+  };
+
   return (
     <div className="tw-en-rules">
       <RulesSummary rules={rules} levelName={levelName} timezone={timezone} />
 
-      <fieldset className="tw-en-rules__group" disabled={disabled}>
-        <legend className="tw-en-subhead">Roles</legend>
-        <div className="tw-en-grid">
+      <fieldset disabled={disabled}>
+        <legend className="tw-subhead">Roles</legend>
+        <p className="tw-muted tw-note">Pick “Only these can enter” for one or more roles to keep everyone else out.</p>
+        <Rows>
           {ROLE_NAMES.map((name) => (
             <Field key={name} label={ROLE_LABEL[name]}>
               {(control) => (
-                <select {...control} className="form-select" value={rules.roles[name]} disabled={disabled}
-                  onChange={(event) => setRole(name, event.target.value as RoleChoice)}>
+                <select {...control} className="form-select" value={roleValue(name)} disabled={disabled}
+                  onChange={(event) => pickRole(name, event.target.value as 'allow' | 'only' | 'exclude')}>
                   <option value="allow">Can enter</option>
+                  <option value="only">Only these can enter</option>
                   <option value="exclude">Cannot enter</option>
                 </select>
               )}
             </Field>
           ))}
-        </div>
-        <p className="tw-en-rules__hint">Only let these roles in (leave all off for everyone):</p>
-        <div className="tw-en-grid">
-          {ROLE_NAMES.map((name) => (
-            <Switch key={name} label={ROLE_LABEL[name]} checked={rules.roles.only.includes(name)}
-              disabled={disabled || rules.roles[name] === 'exclude'}
-              description={rules.roles[name] === 'exclude' ? 'Set to "Cannot enter" above' : undefined}
-              onChange={(on) => toggleOnly(name, on)} />
-          ))}
-        </div>
-        <LevelSelect label="Lowest chat level" value={rules.min_level} disabled={disabled}
-          onChange={(min_level) => set({ min_level })}
-          help="Everyone is the usual choice. Higher levels also let in anyone above them." />
+          <LevelSelect label="Lowest chat level" value={rules.min_level} disabled={disabled}
+            onChange={(min_level) => set({ min_level })}
+            help="Everyone is the usual choice. A higher level also lets in anyone above it." />
+        </Rows>
       </fieldset>
 
-      <fieldset className="tw-en-rules__group" disabled={disabled}>
-        <legend className="tw-en-subhead">Subscribers and followers</legend>
-        <div className="tw-en-grid">
+      <fieldset disabled={disabled}>
+        <legend className="tw-subhead">Subscribers and followers</legend>
+        <Rows>
           <Field label="Subscription">
             {(control) => (
               <select {...control} className="form-select" value={rules.subscription} disabled={disabled}
@@ -137,7 +140,7 @@ export const RulesEditor: React.FC<RulesEditorProps> = ({ channelId, rules, onCh
               </select>
             )}
           </Field>
-          <Field label="Following" help="Checked with Twitch; needs Acosmibot's follower permission.">
+          <Field label="Following" help="Checked with Twitch. Needs Acosmibot's follower permission.">
             {(control) => (
               <select {...control} className="form-select" value={rules.following.mode} disabled={disabled}
                 onChange={(event) => {
@@ -151,21 +154,17 @@ export const RulesEditor: React.FC<RulesEditorProps> = ({ channelId, rules, onCh
             )}
           </Field>
           {rules.following.mode === 'followers' && (
-            <Field label="Following for at least (days)" optional help="0 for any follower. 0.5 is twelve hours.">
-              {(control) => (
-                <NumberInput {...control} className="form-control" min={0} max={365} step={0.5} disabled={disabled}
-                  value={round2(rules.following.min_follow_minutes / 1440)}
-                  onValueChange={(days) => set({ following: { mode: 'followers', min_follow_minutes: Math.round(days * 1440) } })} />
-              )}
-            </Field>
+            <NumberField label="Following for at least" unit="days" help="0 for any follower. 0.5 is twelve hours."
+              min={0} max={365} step={0.5} disabled={disabled} value={round2(rules.following.min_follow_minutes / 1440)}
+              onChange={(days) => set({ following: { mode: 'followers', min_follow_minutes: Math.round(days * 1440) } })} />
           )}
-        </div>
+        </Rows>
       </fieldset>
 
-      <fieldset className="tw-en-rules__group" disabled={disabled}>
-        <legend className="tw-en-subhead">Past winners</legend>
-        <div className="tw-en-grid">
-          <Field label="Winners of earlier giveaways" help="Counts giveaways in this channel. Days and weeks use the channel time zone.">
+      <fieldset disabled={disabled}>
+        <legend className="tw-subhead">Past winners</legend>
+        <Rows>
+          <Field label="Earlier winners" help="Counts giveaways in this channel. Days and weeks use the channel time zone.">
             {(control) => (
               <select {...control} className="form-select" value={prior.period} disabled={disabled}
                 onChange={(event) => setPeriod(event.target.value as PriorPeriod)}>
@@ -174,94 +173,78 @@ export const RulesEditor: React.FC<RulesEditorProps> = ({ channelId, rules, onCh
             )}
           </Field>
           {prior.period === 'rolling' && (
-            <Field label="Number of days" help="Counts back from the moment of the check, not from Monday.">
+            <NumberField label="How far back" unit="days" help="Counts back from the moment of the check, not from Monday."
+              min={1} max={RULE_LIMITS.rollingDaysMax} disabled={disabled} value={prior.days} onChange={(days) => setPrior({ days })} />
+          )}
+          {prior.period === 'range' && (
+            <Field label="From">
               {(control) => (
-                <NumberInput {...control} className="form-control" min={1} max={RULE_LIMITS.rollingDaysMax} disabled={disabled}
-                  value={prior.days} onValueChange={(days) => setPrior({ days })} />
+                <input {...control} className="form-control" type="date" value={prior.start ?? ''} disabled={disabled}
+                  onChange={(event) => setPrior({ start: event.target.value || null })} />
               )}
             </Field>
           )}
           {prior.period === 'range' && (
-            <>
-              <Field label="From">
-                {(control) => (
-                  <input {...control} className="form-control" type="date" value={prior.start ?? ''} disabled={disabled}
-                    onChange={(event) => setPrior({ start: event.target.value || null })} />
-                )}
-              </Field>
-              <Field label="Until (included)">
-                {(control) => (
-                  <input {...control} className="form-control" type="date" value={prior.end ?? ''} disabled={disabled}
-                    onChange={(event) => setPrior({ end: event.target.value || null })} />
-                )}
-              </Field>
-            </>
+            <Field label="Until, included">
+              {(control) => (
+                <input {...control} className="form-control" type="date" value={prior.end ?? ''} disabled={disabled}
+                  onChange={(event) => setPrior({ end: event.target.value || null })} />
+              )}
+            </Field>
           )}
-        </div>
-        {prior.period !== 'off' && (
-          <>
-            <p className="tw-en-rules__hint">What counts as a win:</p>
-            <div className="tw-en-grid">
-              {COUNTED_STATUSES.map((status) => (
-                <Switch key={status} label={COUNTED_LABEL[status]} checked={prior.statuses.includes(status)} disabled={disabled}
-                  onChange={(on) => toggleStatus(status, on)} />
-              ))}
+          {prior.period !== 'off' && (
+            <div role="group" aria-label="What counts as a win">
+              <p className="tw-en-label">What counts as a win</p>
+              <div className="tw-en-checks">
+                {COUNTED_STATUSES.map((status) => (
+                  <label key={status} className="tw-en-check">
+                    <input type="checkbox" className="form-check-input" checked={prior.statuses.includes(status)} disabled={disabled}
+                      onChange={(event) => toggleStatus(status, event.target.checked)} />
+                    {COUNTED_LABEL[status]}
+                  </label>
+                ))}
+              </div>
             </div>
-          </>
-        )}
+          )}
+        </Rows>
       </fieldset>
 
-      <fieldset className="tw-en-rules__group" disabled={disabled}>
-        <legend className="tw-en-subhead">Account and activity</legend>
-        <div className="tw-en-grid">
-          <Field label="Twitch account at least (days old)" help="0 for no requirement.">
-            {(control) => (
-              <NumberInput {...control} className="form-control" min={0} max={RULE_LIMITS.accountAgeDaysMax} disabled={disabled}
-                value={rules.min_account_age_days} onValueChange={(min_account_age_days) => set({ min_account_age_days })} />
-            )}
-          </Field>
-          <Field label="Watched at least (hours)" help="Watch time Acosmibot counted in this channel.">
-            {(control) => (
-              <NumberInput {...control} className="form-control" min={0} max={100_000} step={0.5} disabled={disabled}
-                value={round2(part.min_watch_minutes / 60)} onValueChange={(hours) => setPart({ min_watch_minutes: Math.round(hours * 60) })} />
-            )}
-          </Field>
-          <Field label="Chat messages at least" help="Messages Acosmibot counted in this channel.">
-            {(control) => (
-              <NumberInput {...control} className="form-control" min={0} max={RULE_LIMITS.messagesMax} disabled={disabled}
-                value={part.min_messages} onValueChange={(min_messages) => setPart({ min_messages })} />
-            )}
-          </Field>
-          <Field label="Points at least" help="The viewer's current loyalty balance.">
-            {(control) => (
-              <NumberInput {...control} className="form-control" min={0} max={RULE_LIMITS.pointsMax} disabled={disabled}
-                value={part.min_points} onValueChange={(min_points) => setPart({ min_points })} />
-            )}
-          </Field>
-        </div>
+      <fieldset disabled={disabled}>
+        <legend className="tw-subhead">Account and activity</legend>
+        <p className="tw-muted tw-note">0 means no requirement.</p>
+        <Rows>
+          <NumberField label="Twitch account at least" unit="days old" min={0} max={RULE_LIMITS.accountAgeDaysMax} disabled={disabled}
+            value={rules.min_account_age_days} onChange={(min_account_age_days) => set({ min_account_age_days })} />
+          <NumberField label="Watched at least" unit="hours" help="Watch time Acosmibot counted in this channel." min={0} max={100_000} step={0.5}
+            disabled={disabled} value={round2(part.min_watch_minutes / 60)} onChange={(hours) => setPart({ min_watch_minutes: Math.round(hours * 60) })} />
+          <NumberField label="Sent at least" unit="messages" help="Messages Acosmibot counted in this channel." min={0} max={RULE_LIMITS.messagesMax}
+            disabled={disabled} value={part.min_messages} onChange={(min_messages) => setPart({ min_messages })} />
+          <NumberField label="Has at least" unit="points" help="The viewer's current loyalty balance." min={0} max={RULE_LIMITS.pointsMax}
+            disabled={disabled} value={part.min_points} onChange={(min_points) => setPart({ min_points })} />
+        </Rows>
       </fieldset>
 
-      <fieldset className="tw-en-rules__group" disabled={disabled}>
-        <legend className="tw-en-subhead">Excluded accounts</legend>
-        <p className="tw-en-rules__hint">
-          These accounts can never enter. They stay excluded after a name change. {rules.named_exclusions.length} of {RULE_LIMITS.namedExclusionsMax}.
+      <fieldset disabled={disabled}>
+        <legend className="tw-subhead">Excluded accounts</legend>
+        <p className="tw-muted tw-note">
+          These accounts can never enter, even after a name change. {rules.named_exclusions.length} of {RULE_LIMITS.namedExclusionsMax} used.
         </p>
         {rules.named_exclusions.length > 0 && (
-          <ul className="tw-en-chips" aria-label="Excluded accounts">
+          <ul className="tw-tags" aria-label="Excluded accounts">
             {rules.named_exclusions.map((item) => (
-              <li key={item.user_id} className="tw-en-chip">
-                <span className="tw-en-name">{item.login}</span>
-                <button type="button" className="tw-en-chip__remove" disabled={disabled} aria-label={`Stop excluding ${item.login}`}
+              <li key={item.user_id}>
+                {item.login}
+                <button type="button" className="tw-icon-button" disabled={disabled} aria-label={`Stop excluding ${item.login}`}
                   onClick={() => set({ named_exclusions: rules.named_exclusions.filter((x) => x.user_id !== item.user_id) })}>
-                  <X size={16} aria-hidden="true" />
+                  <X aria-hidden="true" />
                 </button>
               </li>
             ))}
           </ul>
         )}
-        <div className="tw-en-list-editor__row">
-          <UserLookupInput label="Exclude a Twitch account" value={login} onChange={setLogin} disabled={disabled || full || looking}
-            onSubmit={() => { void addExclusion(); }} />
+        <div className="tw-toolbar">
+          <UserLookupInput label="Exclude a Twitch account" value={login} onChange={(value) => { setLogin(value); setLookupError(null); }}
+            disabled={disabled || full || looking} onSubmit={() => { void addExclusion(); }} />
           <button type="button" className="btn" disabled={disabled || full || looking || !login.trim()} aria-busy={looking}
             onClick={() => { void addExclusion(); }}>
             {looking ? 'Looking up…' : 'Exclude'}

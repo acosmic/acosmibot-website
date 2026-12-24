@@ -24,7 +24,6 @@ import { QuestionsTab } from './QuestionsTab';
 import { RoundsTab } from './RoundsTab';
 import { SettingsTab } from './SettingsTab';
 import { settingsProblem, type GamesSettings } from './model';
-import './games.css';
 
 const PREFIX = 'tw-games';
 const TABS = [
@@ -56,20 +55,20 @@ export const GamesPage: React.FC<SectionProps> = ({ channelId, role }) => {
       query={settings.query}
     >
       {loyaltyOff && (
-        <p className="tw-games-note" role="status">
-          Loyalty points are turned off, so every game is paused. Turn them on in Loyalty.
-        </p>
+        <p className="tw-readonly" role="status">Loyalty points are turned off, so every game is paused. Turn them on in Loyalty.</p>
       )}
       <Tabs tabs={TABS} active={tab} onChange={setTab} label="Games sections" idPrefix={PREFIX} />
-      <TabPanel idPrefix={PREFIX} id="live" active={tab}>
+      <TabPanel idPrefix={PREFIX} id="live" active={tab} keep>
         {form && saved && <LiveTab channelId={channelId} settings={saved} currency={currency} />}
       </TabPanel>
       <TabPanel idPrefix={PREFIX} id="settings" active={tab}>
-        {!settings.canWrite && <ReadOnlyNotice required={settings.writeRole} role={role} what="the game settings" />}
-        {form && (
-          <SettingsTab form={form} disabled={!settings.canWrite} currency={currency}
-            onChange={(next) => settings.setForm(next)} issuesFor={settings.issuesFor} />
-        )}
+        <div className="tw-stack">
+          {!settings.canWrite && <ReadOnlyNotice required={settings.writeRole} role={role} what="the game settings" />}
+          {form && (
+            <SettingsTab form={form} disabled={!settings.canWrite} currency={currency}
+              onChange={(next) => settings.setForm(next)} issues={settings.fieldIssues} />
+          )}
+        </div>
         <SettingsSaveBar settings={settings} validationMessage={problem ?? undefined} />
       </TabPanel>
       <TabPanel idPrefix={PREFIX} id="questions" active={tab}>

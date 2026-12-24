@@ -7,17 +7,19 @@
 import React, { useState } from 'react';
 import { useInfiniteQuery } from '@tanstack/react-query';
 import { RefreshCw } from 'lucide-react';
-import { FeatureToggle } from '@/components/ui';
 import type { SectionProps } from '../types';
 import {
+  DayLog,
   EmptyState,
+  LogEntry,
+  Panel,
   ReadOnlyNotice,
   SectionPage,
   SettingsSaveBar,
+  activitySentence,
   describeActivityEvent,
   describeActivityRow,
-  formatDateTime,
-  formatRelative,
+  mergeActivity,
   tk,
   twitchErrorMessage,
   twitchRetry,
@@ -37,9 +39,7 @@ import {
 } from './model';
 import './overlays.css';
 
-const sentence = (line: ActivityLine) => (line.actor ? line.text : line.text.charAt(0).toUpperCase() + line.text.slice(1));
-
-export const ActivityPage: React.FC<SectionProps> = ({ channelId, role }) => {
+export const ActivityPage: React.FC<SectionProps> = ({ channelId, channel, role }) => {
   const settings = useSectionSettings<ActivitySettings>(channelId, 'activity');
   const [selected, setSelected] = useState<ActivityType[]>([]);
   const [live, setLive] = useState<ActivityLine[]>([]);
@@ -67,7 +67,7 @@ export const ActivityPage: React.FC<SectionProps> = ({ channelId, role }) => {
   const refresh = () => { setLive([]); void log.refetch(); };
 
   const stored = (log.data?.pages ?? []).flatMap((page) => page.items ?? []).map(describeActivityRow);
-  const lines = [...live, ...stored];
+  const lines = mergeActivity(live, stored);
   const filtered = selected.length > 0;
 
   return (
@@ -81,10 +81,16 @@ export const ActivityPage: React.FC<SectionProps> = ({ channelId, role }) => {
         </button>
       )}
     >
-      <div className="tw-ov-stack">
-        <fieldset className="tw-ov-filter">
-          <legend className="form-label">Show</legend>
-          <div className="tw-ov-filter__chips">
+      <DayLog
+        live
+        label="Activity"
+        items={lines}
+        itemKey={(line) => line.key}
+        at={(line) => line.at}
+        toolbar={(
+          <fieldset className="tw-ov-filter">
+            <legend className="visually-hidden">Show only</legend>
+            <button type="button" className={`tw-ov-chip${filtered ? '' : ' is-selected'}`} aria-pressed={!filtered} onClick={clearFilters}>Everything</button>
             {ACTIVITY_TYPES.map((type) => {
               const id = `tw-activity-filter-${type}`;
               const checked = selected.includes(type);
@@ -92,64 +98,43 @@ export const ActivityPage: React.FC<SectionProps> = ({ channelId, role }) => {
                 <label key={type} htmlFor={id} className={`tw-ov-chip${checked ? ' is-selected' : ''}`}>
                   <input id={id} type="checkbox" className="visually-hidden" checked={checked}
                     onChange={(event) => toggle(type, event.target.checked)} />
-                  <span>{ACTIVITY_TYPE_LABELS[type]}</span>
+                  {ACTIVITY_TYPE_LABELS[type]}
                 </label>
               );
             })}
-            {filtered && <button type="button" className="btn" onClick={clearFilters}>Show all</button>}
-          </div>
-        </fieldset>
-
-        <section aria-labelledby="tw-activity-log-title">
-          <h2 id="tw-activity-log-title" className="visually-hidden">Events</h2>
-          {lines.length === 0 ? (
-            filtered ? (
-              <EmptyState title="No matching events" description="Nothing of these types has happened yet. Choose other types or show all." />
-            ) : (
-              <EmptyState title="No activity yet" description="Follows, subscriptions, cheers, raids and redemptions appear here as they happen." />
-            )
-          ) : (
-            <ol className="tw-activity-list tw-ov-log" aria-live="polite" aria-relevant="additions">
-              {lines.map((line) => (
-                <li key={line.key}>
-                  <span className="tw-activity-list__text">
-                    <span className="tw-ov-log__type">{ACTIVITY_TYPE_LABELS[line.type as ActivityType] ?? line.type}</span>
-                    {line.actor && <strong>{line.actor} </strong>}
-                    {sentence(line)}
-                    {line.message && <span className="tw-activity-list__message">“{line.message}”</span>}
-                  </span>
-                  <time dateTime={line.at} title={formatDateTime(line.at)}>{formatRelative(line.at)}</time>
-                </li>
-              ))}
-            </ol>
-          )}
-          {log.hasNextPage && (
-            <div className="tw-ov-more">
-              <button type="button" className="btn" onClick={() => void log.fetchNextPage()} disabled={log.isFetchingNextPage}
-                aria-busy={log.isFetchingNextPage}>
-                {log.isFetchingNextPage ? 'Loading…' : 'Load older'}
-              </button>
-            </div>
-          )}
-          {log.isFetchNextPageError && (
-            <p className="tw-field__error" role="alert">{twitchErrorMessage(log.error)}</p>
-          )}
-        </section>
-
-        {settings.form && (
-          <section className="tw-ov-card" aria-labelledby="tw-activity-settings">
-            <h2 id="tw-activity-settings" className="tw-ov-card__title">Activity log settings</h2>
-            {!settings.canWrite && <ReadOnlyNotice required={settings.writeRole} role={role} />}
-            <FeatureToggle
-              label="Record the activity log"
-              description="When off, new events are still shown here live but are not stored. Stored events are kept for 90 days."
-              enabled={settings.form.enabled}
-              onChange={(enabled) => settings.canWrite && settings.setForm({ enabled })}
-            />
-          </section>
+          </fieldset>
         )}
-        <SettingsSaveBar settings={settings} />
-      </div>
+        render={(line) => (
+          <LogEntry name={line.actor ?? channel.display_name}>
+            {activitySentence(line)}
+            {line.message && <small>“{line.message}”</small>}
+          </LogEntry>
+        )}
+        empty={filtered ? (
+          <EmptyState title="No matching events" description="Nothing of these types has happened yet. Choose other types or show everything." />
+        ) : (
+          <EmptyState title="No activity yet" description="Follows, subscriptions, cheers, raids and redemptions appear here as they happen." />
+        )}
+        footer={log.hasNextPage || log.isFetchNextPageError ? (
+          <>
+            <button type="button" className="btn" onClick={() => void log.fetchNextPage()} disabled={log.isFetchingNextPage}
+              aria-busy={log.isFetchingNextPage}>
+              {log.isFetchingNextPage ? 'Loading…' : 'Load older'}
+            </button>
+            {log.isFetchNextPageError && <span className="tw-field__error" role="alert">{twitchErrorMessage(log.error)}</span>}
+          </>
+        ) : undefined}
+      />
+
+      {settings.form && (
+        <Panel
+          title="Keep the activity log" description="Turning this off still shows new events here live, but stops storing them. Stored events are kept for 90 days."
+          toggle={{ checked: settings.form.enabled, disabled: !settings.canWrite, onChange: (enabled) => settings.setForm({ enabled }) }}
+        >
+          {!settings.canWrite && <ReadOnlyNotice required={settings.writeRole} role={role} />}
+        </Panel>
+      )}
+      <SettingsSaveBar settings={settings} />
     </SectionPage>
   );
 };

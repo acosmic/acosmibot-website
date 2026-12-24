@@ -18,7 +18,7 @@ export interface StatusChipProps {
   title?: string;
 }
 
-/** Compact uppercase state label with literal status colours (DESIGN.md "Chips"). */
+/** Soft state pill with literal status colours, as on the Discord server pages. */
 export const StatusChip: React.FC<StatusChipProps> = ({ tone, children, icon, title }) => (
   <span className={`tw-chip tw-chip--${tone}`} title={title}>
     {icon}
@@ -136,6 +136,8 @@ export interface FieldProps {
   id?: string;
   /** Visually hide the label (it stays available to screen readers). */
   hideLabel?: boolean;
+  /** Inside `Rows`: label above a full-width control instead of beside it (textareas, long text). */
+  wide?: boolean;
   className?: string;
   /** Either a render function that receives the wiring, or a control that already uses `id`. */
   children: React.ReactNode | ((control: FieldControlProps) => React.ReactNode);
@@ -148,7 +150,7 @@ export interface FieldProps {
  *     {(control) => <input className="form-control" {...control} />}
  *   </Field>
  */
-export const Field: React.FC<FieldProps> = ({ label, help, error, optional, id, hideLabel, className, children }) => {
+export const Field: React.FC<FieldProps> = ({ label, help, error, optional, id, hideLabel, wide, className, children }) => {
   const generated = useId();
   const controlId = id ?? `tw-field-${generated.replace(/:/g, '')}`;
   const helpId = help ? `${controlId}-help` : undefined;
@@ -157,7 +159,7 @@ export const Field: React.FC<FieldProps> = ({ label, help, error, optional, id, 
   const control: FieldControlProps = { id: controlId, 'aria-describedby': describedBy, 'aria-invalid': error ? true : undefined };
 
   return (
-    <div className={`tw-field${error ? ' is-invalid' : ''}${className ? ` ${className}` : ''}`}>
+    <div className={`tw-field${wide ? ' tw-field--wide' : ''}${error ? ' is-invalid' : ''}${className ? ` ${className}` : ''}`}>
       <label htmlFor={controlId} className={`form-label${hideLabel ? ' visually-hidden' : ''}`}>
         {label}
         {optional && <span className="tw-field__optional"> (optional)</span>}
@@ -175,20 +177,20 @@ export interface SwitchProps {
   checked: boolean;
   onChange: (checked: boolean) => void;
   label: string;
-  description?: string;
+  description?: React.ReactNode;
   disabled?: boolean;
   /** Keep the label for screen readers only (e.g. inside a table row). */
   hideLabel?: boolean;
   id?: string;
 }
 
-/** Native checkbox with `role="switch"` and a 44px target, for per-row enable toggles. */
+/** Native checkbox with `role="switch"` and a 44px target: label on the left, switch on the right. */
 export const Switch: React.FC<SwitchProps> = ({ checked, onChange, label, description, disabled, hideLabel, id }) => {
   const generated = useId();
   const inputId = id ?? `tw-switch-${generated.replace(/:/g, '')}`;
   const descriptionId = description ? `${inputId}-description` : undefined;
   return (
-    <div className={`tw-switch form-switch${disabled ? ' is-disabled' : ''}`}>
+    <div className={`tw-switch form-switch${hideLabel ? ' tw-switch--bare' : ''}${disabled ? ' is-disabled' : ''}`}>
       <input
         id={inputId}
         className="form-check-input tw-switch__input"

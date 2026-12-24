@@ -96,14 +96,16 @@ export const TwitchDashboardShell: React.FC = () => {
   if (!section && sectionId !== 'overview') return <Navigate to={`/twitch/c/${channelId}/overview`} replace />;
 
   let content: React.ReactNode;
-  if (summary.isError) {
+  const unavailable = summary.error instanceof TwitchApiError && (summary.error.status === 403 || summary.error.status === 404);
+  // The summary refreshes in the background. One failed refresh keeps the page (and any open editor)
+  // on the last known channel; only losing access, or never having loaded, replaces it.
+  if (summary.isError && (unavailable || !channel)) {
     const error = summary.error;
-    const unavailable = error instanceof TwitchApiError && (error.status === 403 || error.status === 404);
     content = unavailable ? (
       <div className="feature-page">
         <EmptyState
           title="This channel isn't available to you"
-          description={error.status === 404
+          description={(error as TwitchApiError).status === 404
             ? 'Acosmibot is not connected to this channel, or it is being removed.'
             : 'You are not a broadcaster, editor or moderator of this channel in Acosmibot.'}
           action={<Link className="btn" to="/twitch/dashboard"><ArrowLeft aria-hidden="true" size={16} /> Your channels</Link>}

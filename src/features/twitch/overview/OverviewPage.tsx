@@ -11,7 +11,7 @@
  * See `shared/ui/index.ts` for the list-page and settings-page examples.
  */
 import React, { useEffect, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { AlertTriangle, Pause, Play, RefreshCw, ShieldCheck } from 'lucide-react';
 import { ConfirmDialog } from '@/components/ui';
@@ -25,10 +25,15 @@ import { useChannel } from '../shared/useChannel';
 import { useFeedEvents } from '../shared/useChannelFeed';
 import {
   ChannelAvatar,
+  DayLog,
   EmptyState,
+  LogEntry,
+  Panel,
+  PublicLink,
   RoleGate,
   SectionPage,
   StatusChip,
+  activitySentence,
   channelStatusView,
   describeActivityEvent,
   describeActivityRow,
@@ -50,14 +55,16 @@ interface StatusResponse {
 }
 
 const HealthRow: React.FC<{ label: string; view: StatusView | null; detail: React.ReactNode; action?: React.ReactNode }> = ({ label, view, detail, action }) => (
-  <div className="dashboard-record-row tw-health-row">
-    <div className="tw-health-row__label">
-      <h3>{label}</h3>
-      {view && <StatusChip tone={view.tone}>{view.label}</StatusChip>}
+  <li className="tw-health-row">
+    <div>
+      <div className="tw-health-row__label">
+        <h3>{label}</h3>
+        {view && <StatusChip tone={view.tone}>{view.label}</StatusChip>}
+      </div>
+      <p>{detail}</p>
     </div>
-    <p className="tw-health-row__detail">{detail}</p>
     {action && <div className="tw-health-row__action">{action}</div>}
-  </div>
+  </li>
 );
 
 export const OverviewPage: React.FC<SectionProps> = ({ channelId, channel, role }) => {
@@ -152,13 +159,13 @@ export const OverviewPage: React.FC<SectionProps> = ({ channelId, channel, role 
   const statusAction = channel.status === 'active' ? (
     <RoleGate min="broadcaster" role={role}>
       <button type="button" className="btn" onClick={() => setConfirmPause(true)} disabled={pause.isPending}>
-        <Pause aria-hidden="true" size={16} /> Pause Acosmibot
+        <Pause aria-hidden="true" size={16} /> Pause
       </button>
     </RoleGate>
   ) : channel.status === 'paused' ? (
     <RoleGate min="broadcaster" role={role}>
       <button type="button" className="btn primary" onClick={() => resume.mutate()} disabled={resume.isPending} aria-busy={resume.isPending}>
-        <Play aria-hidden="true" size={16} /> {resume.isPending ? 'Resuming…' : 'Resume Acosmibot'}
+        <Play aria-hidden="true" size={16} /> {resume.isPending ? 'Resuming…' : 'Resume'}
       </button>
     </RoleGate>
   ) : channel.status === 'reauth_required' ? (
@@ -175,8 +182,8 @@ export const OverviewPage: React.FC<SectionProps> = ({ channelId, channel, role 
     </RoleGate>
   ) : null;
 
-  const lines: ActivityLine[] = activity.isSuccess ? (activity.data.items ?? []).map(describeActivityRow) : liveLines;
-  const showActivity = activity.isSuccess || (activityMissing && liveLines.length > 0) || (activity.isError && !activityMissing);
+  const lines: ActivityLine[] = activity.data ? (activity.data.items ?? []).map(describeActivityRow) : liveLines;
+  const showActivity = Boolean(activity.data) || (activityMissing && liveLines.length > 0) || (activity.isError && !activityMissing);
 
   const needsReauth = channel.status === 'reauth_required';
   const channelDetail = needsReauth
@@ -192,34 +199,29 @@ export const OverviewPage: React.FC<SectionProps> = ({ channelId, channel, role 
           {statusAction}
         </div>
       )}
-      <section className="overview-server-summary tw-overview-summary" aria-label="Channel">
-        <div className="overview-server-summary__identity">
-          <ChannelAvatar src={channel.profile_image_url} name={channel.display_name} size={56} className="overview-server-summary__avatar" />
-          <div className="overview-server-summary__copy">
-            <h2>{channel.display_name}</h2>
-            <p>twitch.tv/{channel.login}{channel.broadcaster_type ? ` · ${channel.broadcaster_type}` : ''}</p>
+      <Panel tone={channel.live?.live ? 'live' : 'default'}>
+        <div className="tw-overview">
+          <ChannelAvatar src={channel.profile_image_url} name={channel.display_name} size={56} />
+          <div className="tw-overview__who">
+            <div className="tw-panel__title">
+              <h2>{channel.display_name}</h2>
+              <StatusChip tone={live.tone}>{live.label}</StatusChip>
+            </div>
+            <PublicLink to={`https://www.twitch.tv/${encodeURIComponent(channel.login)}`}>twitch.tv/{channel.login}</PublicLink>
           </div>
-        </div>
-        <div className="tw-overview-live">
-          <StatusChip tone={live.tone}>{live.label}</StatusChip>
           {channel.live?.live ? (
-            <dl className="tw-overview-live__facts">
-              {channel.live.title && <div><dt>Title</dt><dd>{channel.live.title}</dd></div>}
+            <dl className="tw-facts">
+              {channel.live.title && <div className="tw-overview__title"><dt>Title</dt><dd>{channel.live.title}</dd></div>}
               {channel.live.category_name && <div><dt>Category</dt><dd>{channel.live.category_name}</dd></div>}
               {typeof channel.live.viewer_count === 'number' && <div><dt>Viewers</dt><dd>{formatNumber(channel.live.viewer_count)}</dd></div>}
               {channel.live.started_at && <div><dt>Started</dt><dd>{formatRelative(channel.live.started_at)}</dd></div>}
             </dl>
-          ) : (
-            <p className="tw-muted">Not streaming right now.</p>
-          )}
+          ) : <p className="tw-muted">Not streaming right now.</p>}
         </div>
-      </section>
+      </Panel>
 
-      <section className="overview-section" aria-labelledby="tw-health-title">
-        <div className="overview-section__header">
-          <h2 id="tw-health-title">Bot health</h2>
-        </div>
-        <div className="dashboard-record-ledger tw-health">
+      <Panel flush title="Bot health">
+        <ul className="tw-health">
           <HealthRow
             label="Channel"
             view={channelState}
@@ -248,7 +250,7 @@ export const OverviewPage: React.FC<SectionProps> = ({ channelId, channel, role 
             action={bot?.user_id && !bot.is_moderator && !bot.is_custom ? (
               <RoleGate min="broadcaster" role={role} fallback={<span className="tw-muted">The broadcaster can make it a moderator.</span>}>
                 <button type="button" className="btn primary" onClick={() => makeModerator.mutate()} disabled={makeModerator.isPending} aria-busy={makeModerator.isPending}>
-                  <ShieldCheck aria-hidden="true" size={16} /> {makeModerator.isPending ? 'Working…' : 'Make Acosmibot a moderator'}
+                  <ShieldCheck aria-hidden="true" size={16} /> {makeModerator.isPending ? 'Working…' : 'Make it a moderator'}
                 </button>
               </RoleGate>
             ) : undefined}
@@ -297,38 +299,34 @@ export const OverviewPage: React.FC<SectionProps> = ({ channelId, channel, role 
               </button>
             ) : undefined}
           />
-        </div>
-      </section>
+        </ul>
+      </Panel>
 
       {showActivity && (
-        <section className="overview-section" aria-labelledby="tw-activity-title">
-          <div className="overview-section__header">
-            <h2 id="tw-activity-title">Recent activity</h2>
-          </div>
-          {activity.isError && !activityMissing ? (
+        <Panel
+          flush title="Recent activity"
+          actions={<Link className="btn" to={`/twitch/c/${channelId}/activity`}>All activity</Link>}
+        >
+          {activity.isLoadingError && !activityMissing ? (
             <div className="tw-inline-failed" role="alert">
               <span>Recent activity didn't load.</span>
               <button type="button" className="btn" onClick={() => void activity.refetch()}>
                 <RefreshCw aria-hidden="true" size={16} /> Retry
               </button>
             </div>
-          ) : lines.length === 0 ? (
-            <EmptyState title="No activity yet" description="Follows, subscriptions, cheers, raids and redemptions appear here as they happen." />
           ) : (
-            <ol className="tw-activity-list">
-              {lines.map((line) => (
-                <li key={line.key}>
-                  <span className="tw-activity-list__text">
-                    {line.actor && <strong>{line.actor} </strong>}
-                    {line.actor ? line.text : line.text.charAt(0).toUpperCase() + line.text.slice(1)}
-                    {line.message && <span className="tw-activity-list__message">“{line.message}”</span>}
-                  </span>
-                  <time dateTime={line.at}>{formatRelative(line.at)}</time>
-                </li>
-              ))}
-            </ol>
+            <DayLog
+              label="Recent activity" live items={lines} itemKey={(line) => line.key} at={(line) => line.at}
+              render={(line) => (
+                <LogEntry name={line.actor ?? channel.display_name}>
+                  {activitySentence(line)}
+                  {line.message && <small>“{line.message}”</small>}
+                </LogEntry>
+              )}
+              empty={<EmptyState title="No activity yet" description="Follows, subscriptions, cheers, raids and redemptions appear here as they happen." />}
+            />
           )}
-        </section>
+        </Panel>
       )}
 
       {confirmPause && isBroadcaster && (

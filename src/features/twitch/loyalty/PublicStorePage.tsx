@@ -22,7 +22,7 @@ export const PublicStorePage: React.FC<{ login: string }> = ({ login }) => {
     staleTime: 30_000,
   });
 
-  if (query.isError) {
+  if (query.isLoadingError) {
     return (
       <LoadFailed
         title="The store didn't load"
@@ -35,7 +35,7 @@ export const PublicStorePage: React.FC<{ login: string }> = ({ login }) => {
 
   const { items, currency_name: currency } = query.data;
   return (
-    <section aria-labelledby="tw-public-store-title" className="tw-loyalty-stack">
+    <section aria-labelledby="tw-public-store-title" className="tw-stack">
       <h2 id="tw-public-store-title" className="tw-section-title">Store</h2>
       <p className="tw-muted">Earn {currency} by watching and chatting, then type the command in chat to redeem.</p>
       {items.length === 0 ? (
@@ -46,7 +46,7 @@ export const PublicStorePage: React.FC<{ login: string }> = ({ login }) => {
             <li key={item.id} className="tw-loyalty-shop__item">
               <div className="tw-loyalty-shop__head">
                 <strong>{item.name}</strong>
-                <span className="tw-loyalty-number">{formatNumber(item.cost)} {currency}</span>
+                <span>{formatNumber(item.cost)} {currency}</span>
               </div>
               {item.description && <p>{item.description}</p>}
               <div className="tw-loyalty-shop__meta">

@@ -1,15 +1,14 @@
 /** Blocked videos, YouTube channels and title words (§12.7). Moderators can edit; the bot applies changes at once. */
 import React, { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Plus, Trash2 } from 'lucide-react';
+import { Plus } from 'lucide-react';
 import { LoadFailed, LoadingSpinner } from '@/components/ui';
 import {
-  EmptyState, Field, RecordTable, formatDateTime, isTwitchApiError, tk, twitchErrorMessage, twitchRetry,
+  EmptyState, Field, Panel, RecordTable, When, isTwitchApiError, tk, twitchErrorMessage, twitchRetry,
   useChannelMutation, type Column,
 } from '../shared/ui';
 import { songsApi } from './api';
 import { SONG_LIMITS, blockKindLabel, blockProblem, type BlockKind, type SongBlock } from './model';
-import './song-requests.css';
 
 export const BlocklistPanel: React.FC<{ channelId: string }> = ({ channelId }) => {
   const key = tk(channelId, 'songs', 'blocklist');
@@ -32,7 +31,7 @@ export const BlocklistPanel: React.FC<{ channelId: string }> = ({ channelId }) =
     errorMessage: 'Could not remove the entry.',
   });
 
-  if (list.isError) {
+  if (list.isLoadingError) {
     return <LoadFailed title="The blocklist didn't load" message={twitchErrorMessage(list.error)} onRetry={() => list.refetch()} />;
   }
   if (list.isPending) return <LoadingSpinner />;
@@ -48,9 +47,9 @@ export const BlocklistPanel: React.FC<{ channelId: string }> = ({ channelId }) =
     : null;
 
   const columns: Column<SongBlock>[] = [
-    { key: 'kind', header: 'Type', width: '120px', render: (row) => blockKindLabel(row.kind) },
-    { key: 'value', header: 'Blocked', primary: true, render: (row) => <span className="tw-st-text" title={row.value}>{row.value}</span> },
-    { key: 'when', header: 'Added', hideOnMobile: true, render: (row) => (row.created_at ? formatDateTime(row.created_at) : '') },
+    { key: 'kind', header: 'Type', width: '170px', render: (row) => blockKindLabel(row.kind) },
+    { key: 'value', header: 'Blocked', primary: true, clip: true, render: (row) => <span className="tw-clip" title={row.value}>{row.value}</span> },
+    { key: 'when', header: 'Added', hideOnMobile: true, render: (row) => <When value={row.created_at} /> },
   ];
   const help = kind === 'term'
     ? 'Any song whose title contains this word or phrase is refused (case does not matter).'
@@ -59,35 +58,41 @@ export const BlocklistPanel: React.FC<{ channelId: string }> = ({ channelId }) =
       : 'A YouTube link or an 11 character video id.';
 
   return (
-    <section className="tw-sr-card" aria-labelledby="tw-sr-block-title">
-      <h2 id="tw-sr-block-title" className="tw-st-card__title">Blocklist</h2>
-      <p className="tw-st-card__lead">Songs that match are refused when a viewer requests them. {list.data.items.length} of {list.data.limit} entries used.</p>
-      <form className="tw-st-inline" onSubmit={submit} noValidate>
-        <Field label="Type">
-          {(control) => (
-            <select {...control} className="form-control" value={kind} onChange={(event) => { setKind(event.target.value as BlockKind); setProblem(null); }}>
-              <option value="term">Title word</option>
-              <option value="video">Video</option>
-              <option value="channel">YouTube channel</option>
-            </select>
-          )}
-        </Field>
-        <Field label="Value" help={help} error={problem ?? serverError ?? undefined}>
-          {(control) => (
-            <input {...control} className="form-control" type="text" maxLength={kind === 'term' ? SONG_LIMITS.termMax : SONG_LIMITS.inputMax}
-              value={value} autoComplete="off" onChange={(event) => setValue(event.target.value)} />
-          )}
-        </Field>
-        <button type="submit" className="btn primary" disabled={add.isPending}><Plus size={16} aria-hidden="true" /> Add to blocklist</button>
-      </form>
+    <Panel flush title="Blocklist" description="Songs that match are refused when a viewer requests them.">
       <RecordTable
         rows={list.data.items} columns={columns} rowKey={(row) => row.id} caption="Blocklist"
+        toolbar={(
+          <>
+            <form className="tw-toolbar" onSubmit={submit} noValidate>
+              <Field label="Block a">
+                {(control) => (
+                  <select {...control} className="form-select" value={kind} onChange={(event) => { setKind(event.target.value as BlockKind); setProblem(null); }}>
+                    <option value="term">Word in the title</option>
+                    <option value="video">Video</option>
+                    <option value="channel">YouTube channel</option>
+                  </select>
+                )}
+              </Field>
+              <Field label={kind === 'term' ? 'Word or phrase' : kind === 'channel' ? 'Channel id' : 'Link or video id'} className="tw-grow">
+                {(control) => (
+                  <input {...control} className="form-control" type="text" maxLength={kind === 'term' ? SONG_LIMITS.termMax : SONG_LIMITS.inputMax}
+                    value={value} autoComplete="off" onChange={(event) => { setValue(event.target.value); setProblem(null); }} />
+                )}
+              </Field>
+              <button type="submit" className="btn primary" disabled={add.isPending}><Plus size={16} aria-hidden="true" /> {add.isPending ? 'Adding…' : 'Block'}</button>
+            </form>
+            {problem ?? serverError
+              ? <p className="tw-field__error" role="alert">{problem ?? serverError}</p>
+              : <p className="tw-field__help">{help}</p>}
+          </>
+        )}
         rowActions={(row) => (
           <button type="button" className="btn" aria-label={`Remove ${row.value} from the blocklist`} onClick={() => remove.mutate(row.id)}
-            disabled={remove.isPending}><Trash2 size={16} aria-hidden="true" /> Remove</button>
+            disabled={remove.isPending}>Remove</button>
         )}
+        footer={<span className="tw-muted">{list.data.items.length} of {list.data.limit} entries</span>}
         empty={<EmptyState title="Nothing is blocked" description="Add a video, a YouTube channel or a title word to refuse matching songs." />}
       />
-    </section>
+    </Panel>
   );
 };

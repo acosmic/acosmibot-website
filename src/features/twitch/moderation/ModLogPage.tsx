@@ -1,24 +1,26 @@
 /**
  * Moderation log (§11.4): every action the bot's filters, protections and
- * moderators on this dashboard took, newest first, filterable by action and
- * user. A row opens the user drawer. Entries are kept for 90 days.
+ * moderators on this dashboard took, newest first and grouped by day,
+ * filterable by action and user. A name opens the user drawer. Entries are kept for 90 days.
  */
 import React, { useState } from 'react';
 import { useInfiniteQuery } from '@tanstack/react-query';
+import { Filter, X } from 'lucide-react';
 import type { SectionProps } from '../types';
 import {
+  DayLog,
   EmptyState,
   Field,
-  RecordTable,
+  LogEntry,
   SectionPage,
-  formatDateTime,
+  StatusChip,
   tk,
+  twitchErrorMessage,
   twitchRetry,
   useFeedEvents,
-  type Column,
 } from '../shared/ui';
 import { moderationApi } from './api';
-import { LOG_ACTIONS, describeLogAction, modLogQuery, ruleLabel, type ModLogEntry } from './model';
+import { LOG_ACTIONS, describeLogAction, logActionTone, modLogQuery, ruleLabel } from './model';
 import { UserDrawer } from './UserDrawer';
 import './moderation.css';
 
@@ -37,16 +39,7 @@ export const ModLogPage: React.FC<SectionProps> = ({ channelId }) => {
   useFeedEvents(['moderation.action'], () => { void log.refetch(); });
 
   const rows = log.data?.pages.flatMap((page) => page.items) ?? [];
-  const columns: Column<ModLogEntry>[] = [
-    { key: 'time', header: 'When', render: (row) => formatDateTime(row.created_at), width: '180px' },
-    { key: 'user', header: 'User', primary: true, render: (row) => row.target_login ?? (row.target_user_id ? `User ${row.target_user_id}` : 'Channel') },
-    { key: 'action', header: 'Action', render: (row) => describeLogAction(row), width: '200px' },
-    { key: 'rule', header: 'Why', render: (row) => `${ruleLabel(row.rule)}${row.actor_type === 'user' ? '' : ' (bot)'}`, width: '200px' },
-    {
-      key: 'excerpt', header: 'Message', hideOnMobile: true,
-      render: (row) => row.message_excerpt ? <span className="tw-mod-message">{row.message_excerpt}</span> : '—',
-    },
-  ];
+  const filtered = Boolean(action || userFilter);
 
   return (
     <SectionPage
@@ -54,15 +47,13 @@ export const ModLogPage: React.FC<SectionProps> = ({ channelId }) => {
       description="Actions taken by the filters, raid and follow-bot protection, and moderators using this dashboard. Kept for 90 days."
       query={log}
     >
-      <RecordTable
-        rows={rows}
-        columns={columns}
-        rowKey={(row) => row.id}
-        caption="Moderation log"
-        onRowClick={(row) => row.target_user_id && setOpenUser(row.target_user_id)}
-        rowLabel={(row) => `Open ${row.target_login ?? 'user'}`}
+      <DayLog
+        label="Moderation log"
+        items={rows}
+        itemKey={(row) => row.id}
+        at={(row) => row.created_at}
         toolbar={(
-          <div className="tw-mod-toolbar">
+          <div className="tw-toolbar">
             <Field label="Action">
               {(control) => (
                 <select {...control} className="form-select" value={action} onChange={(event) => setAction(event.target.value)}>
@@ -71,23 +62,45 @@ export const ModLogPage: React.FC<SectionProps> = ({ channelId }) => {
                 </select>
               )}
             </Field>
-            {userFilter ? (
-              <button type="button" className="btn" onClick={() => setUserFilter(null)}>Show every user (now: {userFilter.name})</button>
-            ) : null}
+            {userFilter && (
+              <button type="button" className="btn" onClick={() => setUserFilter(null)}>
+                Only {userFilter.name} <X size={16} aria-hidden="true" /><span className="visually-hidden"> (show every user)</span>
+              </button>
+            )}
           </div>
         )}
-        rowActions={(row) => row.target_user_id && !userFilter ? (
-          <button type="button" className="btn" onClick={(event) => {
-            event.stopPropagation();
-            setUserFilter({ id: row.target_user_id as string, name: row.target_login ?? row.target_user_id as string });
-          }}>Only this user</button>
-        ) : null}
-        empty={<EmptyState title="Nothing logged yet" description="Filter actions and dashboard actions appear here as they happen." />}
-        footer={log.hasNextPage ? (
-          <div className="tw-mod-more">
+        render={(row) => {
+          const userId = row.target_user_id;
+          const name = row.target_login ?? (userId ? `User ${userId}` : 'Channel');
+          return (
+            <LogEntry
+              name={name}
+              onOpen={userId ? () => setOpenUser(userId) : undefined}
+              openLabel={`Open ${name}`}
+              actions={userId && !userFilter ? (
+                <button type="button" className="tw-icon-button tw-mod-only" aria-label={`Show only ${name}`} title={`Show only ${name}`}
+                  onClick={() => setUserFilter({ id: userId, name })}>
+                  <Filter aria-hidden="true" />
+                </button>
+              ) : undefined}
+            >
+              <span className="tw-mod-action">
+                <StatusChip tone={logActionTone(row.action)}>{describeLogAction(row)}</StatusChip>
+                <span>{ruleLabel(row.rule)}</span>
+              </span>
+              {row.message_excerpt && <small className="tw-mod-message">{row.message_excerpt}</small>}
+            </LogEntry>
+          );
+        }}
+        empty={filtered
+          ? <EmptyState title="Nothing matches" description="No entries for this action and user in the last 90 days." />
+          : <EmptyState title="Nothing logged yet" description="Filter actions and dashboard actions appear here as they happen." />}
+        footer={log.hasNextPage || log.isFetchNextPageError ? (
+          <>
             <button type="button" className="btn" disabled={log.isFetchingNextPage} aria-busy={log.isFetchingNextPage}
-              onClick={() => log.fetchNextPage()}>Load older entries</button>
-          </div>
+              onClick={() => void log.fetchNextPage()}>{log.isFetchingNextPage ? 'Loading…' : 'Load older entries'}</button>
+            {log.isFetchNextPageError && <span className="tw-field__error" role="alert">{twitchErrorMessage(log.error)}</span>}
+          </>
         ) : undefined}
       />
       <UserDrawer channelId={channelId} userId={openUser} onClose={() => setOpenUser(null)} />

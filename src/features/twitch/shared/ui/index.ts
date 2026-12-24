@@ -2,9 +2,8 @@
  * Twitch dashboard building blocks (TWITCH_BOT_SPEC.md §11.5).
  *
  * Feature slices build their pages from these exports plus the existing
- * `@/components/ui` primitives (FeatureToggle, SaveBar, NumberInput,
- * ConfirmDialog, LoadFailed, LoadingSpinner, CollapsibleSection), which are
- * reused, never copied. Import everything from
+ * `@/components/ui` primitives (SaveBar, ConfirmDialog, LoadFailed,
+ * LoadingSpinner), which are reused, never copied. Import everything from
  * `@/features/twitch/shared/ui`.
  *
  * ── Page frame and states ────────────────────────────────────────────────
@@ -21,11 +20,37 @@
  *                  {min: Role, role, children, fallback?}
  * RoleRequired     Full "You need the X role" panel (also used by the shell).
  *                  {required: Role, current?, sectionLabel?}
- * StatusChip       Uppercase literal-status chip.
+ * StatusChip       Soft literal-status pill.
  *                  {tone: 'active'|'neutral'|'warning'|'error', children, icon?, title?}
  *
+ * ── Layout ───────────────────────────────────────────────────────────────
+ * Panel            The one bordered container: heading, state pill, master
+ *                  switch or actions, content. Never nest panels.
+ *                  {title?, state?: {tone,label}, description?, actions?,
+ *                   toggle?: {checked,onChange,disabled?,label?}, flush?,
+ *                   tone?: 'default'|'live'|'danger', children?}
+ * Rows             Settings as rows: label and help left, control right, sized
+ *                  to its content. Put Field / NumberField / LevelSelect /
+ *                  DurationInput / Switch inside; `<Field wide>` and
+ *                  TemplateField take the full width.
+ * FormGrid         Side-by-side fields whose inputs always line up.
+ * ExpandList / ExpandRow  Feature rows with a switch; settings open on demand.
+ *                  {title, description?, summary?, toggle?, forceOpen?, defaultOpen?}
+ * SearchField      Search box with icon. {label, value, onChange, placeholder?, maxLength?}
+ * Pager            "1–25 of 142" with Previous/Next. {page, pageSize, shown, total, onPage}
+ * PublicLink       Link to a public page in a new tab. {to, children}
+ * Classes          `tw-toolbar` (one line of controls; `tw-grow`, `tw-push`),
+ *                  `tw-actions` (buttons), `tw-facts` (dl), `tw-pager`,
+ *                  `tw-clip` (one line of long text), `tw-square` (icon button).
+ *
  * ── Lists ────────────────────────────────────────────────────────────────
- * RecordTable<T>   Semantic table; labelled card rows at <= 768px.
+ * DayLog<T>        Log grouped by local day with sticky day headings, so rows
+ *                  only carry a time. {items, itemKey, at, render, label,
+ *                   toolbar?, footer?, empty, live?}; rows are `LogEntry`
+ *                  {name, onOpen?, openLabel?, tags?, children, actions?}
+ * When             A date shown briefly, full date and time as tooltip.
+ *                  {value, as?: 'date'|'time'|'relative', empty?}
+ * RecordTable<T>   Semantic table; labelled card rows below 860px of room.
  *                  {rows, columns: Column<T>[], rowKey, caption, empty,
  *                   onRowClick?, rowLabel?, rowActions?, activeKey?, toolbar?,
  *                   footer?, selection?: {selected, onChange, label}}
@@ -45,7 +70,11 @@
  * Field            Label + control + help + error with ids wired.
  *                  {label, help?, error?, optional?, id?, hideLabel?,
  *                   children: node | (control) => node}
- * Switch           role="switch" checkbox with a 44px target (per-row toggles).
+ * NumberField      Field + Amount: a number as wide as the largest value it
+ *                  accepts, with its unit. {label, help?, value, onChange,
+ *                   onEmpty?, min, max, step?, unit?, optional?, error?, disabled?}
+ * Amount           The bare control of NumberField, for toolbars and tables.
+ * Switch           Label left, role="switch" right, 44px target.
  *                  {checked, onChange, label, description?, disabled?, hideLabel?, id?}
  * TemplateField    Response template textarea with character count and
  *                  VariablePicker inserting $(name) at the cursor.
@@ -140,12 +169,13 @@
  *       <SectionPage title="Loyalty" query={settings.query}>
  *         {!settings.canWrite && <ReadOnlyNotice required={settings.writeRole} role={role} />}
  *         {form && (
- *           <>
- *             <FeatureToggle label="Loyalty points" enabled={form.enabled}
- *               onChange={(enabled) => settings.setForm({ enabled })} />
- *             <DurationInput label="Award every" seconds={form.interval_s} min={60} max={3600}
- *               onChange={(interval_s) => settings.setForm({ interval_s })} disabled={!settings.canWrite} />
- *           </>
+ *           <Panel title="Loyalty points" description="Viewers earn points while they watch."
+ *             toggle={{ checked: form.enabled, disabled: !settings.canWrite, onChange: (enabled) => settings.setForm({ enabled }) }}>
+ *             <Rows>
+ *               <DurationInput label="Award every" seconds={form.interval_s} min={60} max={3600}
+ *                 onChange={(interval_s) => settings.setForm({ interval_s })} disabled={!settings.canWrite} />
+ *             </Rows>
+ *           </Panel>
  *         )}
  *         <SettingsSaveBar settings={settings} />
  *       </SectionPage>
@@ -156,6 +186,11 @@ export { SectionPage, type SectionPageProps } from './SectionPage';
 export { combineQueries, type QueryState } from './queries';
 export { RecordTable, type Column, type RecordTableProps, type RowKey } from './RecordTable';
 export { EditorDrawer, type EditorDrawerProps } from './EditorDrawer';
+export {
+  Panel, Rows, FormGrid, SearchField, Pager, PublicLink, Amount, NumberField, ExpandList, ExpandRow, When, DayLog, LogEntry,
+  type PanelProps, type ToggleProps, type AmountProps, type NumberFieldProps, type ExpandRowProps, type DayLogProps, type LogEntryProps,
+} from './layout';
+export { amountChars, dayKey, describeDay, formatDate, formatTime, groupByDay } from './days';
 export { Tabs, TabPanel, type TabItem, type TabsProps } from './Tabs';
 export { TemplateField, type TemplateFieldProps } from './TemplateField';
 export { VariablePicker, type VariablePickerProps, type TemplateContext } from './VariablePicker';
@@ -193,7 +228,9 @@ export { useChannelMutation, type ChannelMutationOptions } from './useChannelMut
 export {
   REAUTH_GRACE_DAYS, channelStatusView, channelHealthView, liveView, reauthDetail, reauthReasonText, type StatusTone, type StatusView,
 } from './channelStatus';
-export { describeActivityRow, describeActivityEvent, type ActivityRow, type ActivityLine } from './activity';
+export {
+  activitySentence, describeActivityRow, describeActivityEvent, mergeActivity, type ActivityRow, type ActivityLine,
+} from './activity';
 export { formatDuration, describeDuration, formatDateTime, formatRelative, formatNumber } from './format';
 export { RoleRequired } from '../../shell/RoleRequired';
 

@@ -14,6 +14,8 @@ export interface SectionPageProps {
   /**
    * The query the page cannot render without. While pending the page shows a
    * spinner; on failure `LoadFailed` with Retry (or the role panel on a 403).
+   * A failed background refresh keeps the page and says so above it, because
+   * replacing the page would close open editors and lose what was typed.
    * Use `combineQueries(a, b)` for several.
    */
   query?: QueryState;
@@ -24,14 +26,26 @@ export interface SectionPageProps {
 
 /**
  * Standard frame for every Twitch dashboard page: header, then exactly one of
- * loading / failed / content. The working width is capped at 1080px.
+ * loading / failed / content. The working width is capped at 1080px and the
+ * children are stacked with one even gap, so pages add no wrappers or margins.
  */
 export const SectionPage: React.FC<SectionPageProps> = ({ title, description, actions, query, failedTitle, children }) => {
   let body: React.ReactNode = children;
 
   if (query?.isError) {
     const error = query.error;
-    if (error instanceof TwitchApiError && error.status === 403 && error.code === 'insufficient_role') {
+    const lostRole = error instanceof TwitchApiError && error.status === 403 && error.code === 'insufficient_role';
+    if (!lostRole && query.isLoadingError === false) {
+      body = (
+        <>
+          <div className="tw-inline-failed" role="status">
+            <span>This page couldn't refresh, so it may be out of date.</span>
+            <button type="button" className="btn" onClick={() => void query.refetch()}>Try again</button>
+          </div>
+          {children}
+        </>
+      );
+    } else if (lostRole) {
       const required = (error.details as { required?: unknown } | undefined)?.required;
       body = <RoleRequired required={isRole(required) ? required : 'editor'} sectionLabel={title} />;
     } else {
@@ -58,7 +72,7 @@ export const SectionPage: React.FC<SectionPageProps> = ({ title, description, ac
         </div>
         {actions && <div className="tw-page-header__actions">{actions}</div>}
       </header>
-      {body}
+      <div className="tw-stack">{body}</div>
     </div>
   );
 };

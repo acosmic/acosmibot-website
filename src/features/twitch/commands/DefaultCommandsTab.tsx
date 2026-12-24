@@ -6,18 +6,17 @@
  */
 import React, { useEffect, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Search } from 'lucide-react';
-import { LoadFailed, LoadingSpinner, NumberInput } from '@/components/ui';
+import { LoadFailed, LoadingSpinner } from '@/components/ui';
 import type { Role, SectionProps } from '../types';
 import {
-  DurationInput, EditorDrawer, EmptyState, Field, LevelSelect, ReadOnlyNotice, RecordTable, StatusChip, Switch,
-  TemplateField, hasRole, isTwitchApiError, twitchErrorMessage, twitchRetry, useChannelMutation, useLevelLabel,
+  DurationInput, EditorDrawer, EmptyState, Field, FormGrid, LevelSelect, NumberField, ReadOnlyNotice, RecordTable, SearchField, StatusChip, Switch,
+  TemplateField, describeDuration, hasRole, isTwitchApiError, twitchErrorMessage, twitchRetry, useChannelMutation, useLevelLabel,
 } from '../shared/ui';
 import { defaultCommandsApi } from './api';
 import { CommandPreview } from './CommandPreview';
 import { defaultCommandsKey, useCurrencyName, useTemplateIssues } from './hooks';
 import {
-  COMMAND_LIMITS, MODULE_LABELS, cooldownSummary, defaultDraftProblems, describeCommand, fromDefaultDraft,
+  COMMAND_LIMITS, MODULE_LABELS, cooldownDetail, cooldownSummary, defaultDraftProblems, describeCommand, fromDefaultDraft,
   issueMessages, parseBuiltinAliases, templateIssuesFrom, toDefaultDraft, withPrefix,
   type DefaultCommandState, type DefaultDraft,
 } from './model';
@@ -77,7 +76,7 @@ const DefaultEditor: React.FC<{
       onClose={() => { save.reset(); reset.reset(); onClose(); }}
       onSubmit={canEdit ? submit : onClose}
       submitting={save.isPending}
-      error={error ? twitchErrorMessage(error) : null}
+      error={error ? twitchErrorMessage(error) : showProblems && Object.keys(problems).length ? 'Fix the marked fields to save.' : null}
       dirty={canEdit && dirty}
       submitLabel={canEdit ? 'Save' : 'Close'}
       secondaryAction={canEdit && state.override ? (
@@ -85,24 +84,20 @@ const DefaultEditor: React.FC<{
       ) : undefined}
     >
       {!canEdit && <ReadOnlyNotice required="editor" role={role} what="built-in commands" />}
-      <p className="tw-muted">Usage: <code className="tw-code-list">{withPrefix(state.usage, prefix)}</code> · {MODULE_LABELS[state.module] ?? state.module}</p>
-      <Switch checked={draft.enabled} onChange={(value) => set('enabled', value)} label="Enabled" disabled={!canEdit}
+      <p className="tw-muted tw-note">Usage: <code className="tw-code-list">{withPrefix(state.usage, prefix)}</code></p>
+      <Switch checked={draft.enabled} onChange={(value) => set('enabled', value)} label="Command is on" disabled={!canEdit}
         description={`Turning it off frees ${prefix}${state.trigger} for a custom command.`} />
-      <div className="tw-cmd-grid">
+      <FormGrid className="tw-cmd-grid">
         <LevelSelect value={draft.level} onChange={(value) => set('level', value)} disabled={!canEdit}
           help={`Default: ${levelLabel(state.defaults.level)}`} />
-        <Field label={`Cost (${currency})`} error={showProblems ? problems.cost : undefined}
-          help={`Default: ${state.defaults.cost}`}>
-          {(control) => (
-            <NumberInput {...control} className="form-control" min={0} max={COMMAND_LIMITS.costMax} step={1} disabled={!canEdit}
-              value={draft.cost} onValueChange={(value) => set('cost', Math.max(0, Math.round(value)))} />
-          )}
-        </Field>
+        <NumberField label="Cost" unit={currency} error={showProblems ? problems.cost : undefined} disabled={!canEdit}
+          help={state.defaults.cost ? `Default: ${state.defaults.cost}` : 'Default: free'} min={0} max={COMMAND_LIMITS.costMax}
+          value={draft.cost} onChange={(value) => set('cost', Math.max(0, Math.round(value)))} />
         <DurationInput label="Channel cooldown" seconds={draft.global_cooldown_s} min={0} max={COMMAND_LIMITS.cooldownMax}
-          disabled={!canEdit} onChange={(value) => set('global_cooldown_s', value)} help={`Default: ${state.defaults.global_cooldown_s} s`} />
+          disabled={!canEdit} onChange={(value) => set('global_cooldown_s', value)} help={`Default: ${describeDuration(state.defaults.global_cooldown_s)}`} />
         <DurationInput label="Per-viewer cooldown" seconds={draft.user_cooldown_s} min={0} max={COMMAND_LIMITS.cooldownMax}
-          disabled={!canEdit} onChange={(value) => set('user_cooldown_s', value)} help={`Default: ${state.defaults.user_cooldown_s} s`} />
-      </div>
+          disabled={!canEdit} onChange={(value) => set('user_cooldown_s', value)} help={`Default: ${describeDuration(state.defaults.user_cooldown_s)}`} />
+      </FormGrid>
       <Field label="Aliases" optional error={showProblems ? problems.aliases : undefined}
         help={`Other names, separated by commas${state.defaults.aliases.length ? `. Default: ${state.defaults.aliases.map((a) => prefix + a).join(', ')}` : ''}.`}>
         {(control) => (
@@ -149,7 +144,7 @@ export const DefaultCommandsTab: React.FC<SectionProps> = ({ channelId, role }) 
     errorMessage: 'The built-in command could not be changed.',
   });
 
-  if (list.isError) {
+  if (list.isLoadingError) {
     return (
       <LoadFailed
         title="Built-in commands didn't load"
@@ -169,7 +164,7 @@ export const DefaultCommandsTab: React.FC<SectionProps> = ({ channelId, role }) 
   const open = list.data.items.find((item) => item.key === openKey) ?? null;
 
   return (
-    <div className="tw-cmd-stack">
+    <>
       {!canEdit && <ReadOnlyNotice required="editor" role={role} what="built-in commands" />}
       <RecordTable<DefaultCommandState>
         caption="Built-in commands"
@@ -179,16 +174,8 @@ export const DefaultCommandsTab: React.FC<SectionProps> = ({ channelId, role }) 
         onRowClick={(item) => setOpenKey(item.key)}
         rowLabel={(item) => `${canEdit ? 'Edit' : 'View'} ${prefix}${item.trigger}`}
         toolbar={(
-          <div className="tw-cmd-toolbar">
-            <Field label="Search built-in commands" hideLabel>
-              {(control) => (
-                <div className="tw-cmd-search">
-                  <Search size={16} aria-hidden="true" />
-                  <input {...control} className="form-control" type="search" placeholder="Search built-in commands"
-                    value={search} maxLength={100} onChange={(event) => setSearch(event.target.value)} />
-                </div>
-              )}
-            </Field>
+          <div className="tw-toolbar">
+            <SearchField label="Search built-in commands" value={search} onChange={setSearch} />
           </div>
         )}
         columns={[
@@ -201,16 +188,16 @@ export const DefaultCommandsTab: React.FC<SectionProps> = ({ channelId, role }) 
               </span>
             ),
           },
-          { key: 'description', header: 'What it does', render: (item) => item.description },
-          { key: 'module', header: 'Feature', width: '130px', hideOnMobile: true, render: (item) => MODULE_LABELS[item.module] ?? item.module },
-          { key: 'level', header: 'Who', width: '140px', render: (item) => levelLabel(item.effective.level) },
+          { key: 'description', header: 'What it does', width: '40%', render: (item) => item.description },
+          { key: 'module', header: 'Feature', hideOnMobile: true, render: (item) => MODULE_LABELS[item.module] ?? item.module },
+          { key: 'level', header: 'Who', render: (item) => levelLabel(item.effective.level) },
           {
-            key: 'cooldown', header: 'Cooldown', width: '110px', hideOnMobile: true,
-            render: (item) => cooldownSummary(item.effective.global_cooldown_s, item.effective.user_cooldown_s),
+            key: 'cooldown', header: 'Cooldown', hideOnMobile: true,
+            render: (item) => <span className="tw-nowrap" title={cooldownDetail(item.effective.global_cooldown_s, item.effective.user_cooldown_s)}>{cooldownSummary(item.effective.global_cooldown_s, item.effective.user_cooldown_s)}</span>,
           },
           {
-            key: 'state', header: 'Changed', width: '110px', hideOnMobile: true,
-            render: (item) => (item.override ? <StatusChip tone="neutral">Customised</StatusChip> : null),
+            key: 'state', header: 'Changed', hideHeader: true, hideOnMobile: true,
+            render: (item) => (item.override ? <StatusChip tone="neutral">Changed</StatusChip> : null),
           },
         ]}
         rowActions={(item) => (
@@ -221,6 +208,6 @@ export const DefaultCommandsTab: React.FC<SectionProps> = ({ channelId, role }) 
       />
       <DefaultEditor channelId={channelId} state={open} prefix={prefix} canEdit={canEdit} role={role}
         onClose={() => setOpenKey(null)} />
-    </div>
+    </>
   );
 };

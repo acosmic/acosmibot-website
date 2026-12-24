@@ -7,11 +7,13 @@
 import React, { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import {
+  DayLog,
   DurationInput,
   EditorDrawer,
   Field,
+  FormGrid,
   StatusChip,
-  formatDateTime,
+  When,
   formatNumber,
   formatDuration,
   tk,
@@ -25,6 +27,7 @@ import {
   LIMITS,
   describeActionError,
   describeLogAction,
+  logActionTone,
   ruleLabel,
   type ManualAction,
   type ManualActionInput,
@@ -90,7 +93,7 @@ export const UserDrawer: React.FC<{ channelId: string; userId: string | null; on
   return (
     <EditorDrawer
       open={userId !== null}
-      title={name ? `User: ${name}` : 'User'}
+      title={name || 'User'}
       description="This channel only. Messages appear while the chat log is on and for as long as it keeps them."
       onClose={onClose}
       onSubmit={submit}
@@ -109,51 +112,28 @@ export const UserDrawer: React.FC<{ channelId: string; userId: string | null; on
       )}
       {data && (
         <>
-          <dl className="tw-mod-facts">
-            <div><dt>Login</dt><dd>{data.user.login ?? '—'}</dd></div>
-            <div><dt>Points</dt><dd>{data.viewer ? formatNumber(data.viewer.points) : '—'}</dd></div>
-            <div><dt>Watch time</dt><dd>{data.viewer ? formatDuration(data.viewer.watch_minutes * 60) : '—'}</dd></div>
-            <div><dt>Following since</dt><dd>{data.follow ? formatDateTime(data.follow.followed_at) : 'Not following or unknown'}</dd></div>
+          <dl className="tw-facts tw-mod-facts">
+            <div><dt>Username</dt><dd>{data.user.login ?? 'Unknown'}</dd></div>
+            <div><dt>Points</dt><dd>{data.viewer ? formatNumber(data.viewer.points) : 'None yet'}</dd></div>
+            <div><dt>Watch time</dt><dd>{data.viewer ? formatDuration(data.viewer.watch_minutes * 60) : 'None yet'}</dd></div>
+            <div><dt>Following since</dt><dd><When value={data.follow?.followed_at} empty="Not following or unknown" /></dd></div>
             <div><dt>Regular</dt><dd>{data.is_regular ? 'Yes' : 'No'}</dd></div>
           </dl>
 
-          <h3 className="tw-mod-subtitle">Recent messages</h3>
-          {data.recent_messages.length ? (
-            <ul className="tw-mod-history">
-              {data.recent_messages.map((message) => (
-                <li key={message.id}>
-                  <time dateTime={message.created_at ?? undefined}>{formatDateTime(message.created_at)}</time>
-                  <span className={`tw-mod-message${message.is_deleted ? ' is-deleted' : ''}`}>{message.text}</span>
-                  {message.is_deleted && <StatusChip tone="neutral">Deleted</StatusChip>}
-                </li>
-              ))}
-            </ul>
-          ) : <p className="tw-muted">No logged messages.</p>}
-
-          <h3 className="tw-mod-subtitle">Moderation history</h3>
-          {data.moderation.length ? (
-            <ul className="tw-mod-history">
-              {data.moderation.map((entry) => (
-                <li key={entry.id}>
-                  <time dateTime={entry.created_at ?? undefined}>{formatDateTime(entry.created_at)}</time>
-                  {describeLogAction(entry)} · {ruleLabel(entry.rule)}
-                </li>
-              ))}
-            </ul>
-          ) : <p className="tw-muted">No moderation actions.</p>}
-
           <h3 className="tw-mod-subtitle">Take action</h3>
-          <Field label="Action">
-            {(control) => (
-              <select {...control} className="form-select" value={action}
-                onChange={(event) => { setAction(event.target.value as Exclude<ManualAction, 'delete'>); setError(null); }}>
-                {ACTIONS.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}
-              </select>
+          <FormGrid>
+            <Field label="Action">
+              {(control) => (
+                <select {...control} className="form-select" value={action}
+                  onChange={(event) => { setAction(event.target.value as Exclude<ManualAction, 'delete'>); setError(null); }}>
+                  {ACTIONS.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}
+                </select>
+              )}
+            </Field>
+            {action === 'timeout' && (
+              <DurationInput label="Timeout length" seconds={duration} min={1} max={LIMITS.maxTimeoutS} onChange={setDuration} />
             )}
-          </Field>
-          {action === 'timeout' && (
-            <DurationInput label="Timeout length" seconds={duration} min={1} max={LIMITS.maxTimeoutS} onChange={setDuration} />
-          )}
+          </FormGrid>
           {action !== 'unban' && (
             <Field label="Reason" optional help="Shown to the user by Twitch.">
               {(control) => (
@@ -162,6 +142,28 @@ export const UserDrawer: React.FC<{ channelId: string; userId: string | null; on
               )}
             </Field>
           )}
+
+          <h3 className="tw-mod-subtitle">Recent messages</h3>
+          <DayLog compact label="Recent messages" items={data.recent_messages} itemKey={(message) => message.id} at={(message) => message.created_at}
+            empty={<p className="tw-muted">No logged messages.</p>}
+            render={(message) => (
+              <div className="tw-log__what">
+                <span className={`tw-mod-message${message.is_deleted ? ' is-deleted' : ''}`}>{message.text}</span>
+                {message.is_deleted && <> <StatusChip tone="neutral">Deleted</StatusChip></>}
+              </div>
+            )} />
+
+          <h3 className="tw-mod-subtitle">Moderation history</h3>
+          <DayLog compact label="Moderation history" items={data.moderation} itemKey={(entry) => entry.id} at={(entry) => entry.created_at}
+            empty={<p className="tw-muted">No moderation actions.</p>}
+            render={(entry) => (
+              <div className="tw-log__what">
+                <span className="tw-mod-action">
+                  <StatusChip tone={logActionTone(entry.action)}>{describeLogAction(entry)}</StatusChip>
+                  <span>{ruleLabel(entry.rule)}</span>
+                </span>
+              </div>
+            )} />
         </>
       )}
     </EditorDrawer>

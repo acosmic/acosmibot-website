@@ -1,7 +1,6 @@
-/** Per-game settings cards (§12.5 Settings: `games`). Each card owns its fields; the page owns saving. */
-import React from 'react';
-import { NumberInput } from '@/components/ui';
-import { DurationInput, Field, Switch } from '../shared/ui';
+/** Per-game settings (§12.5 Settings: `games`), one expandable row per game. The page owns saving. */
+import React, { useEffect, useState } from 'react';
+import { DurationInput, ExpandList, ExpandRow, Field, FormGrid, NumberField, Panel, Rows, Switch } from '../shared/ui';
 import {
   EMOTE_RE, GAME_LIMITS, RULES, SLOT_SYMBOLS, linesOf, listText,
   type GameCommon, type GamesSettings,
@@ -12,190 +11,175 @@ interface Props {
   disabled: boolean;
   currency: string;
   onChange: (patch: Partial<GamesSettings>) => void;
-  issuesFor: (path: string) => string[];
+  /** Problems the server reported, by field path (`games.slots.symbols.bell`). */
+  issues: Record<string, string[]>;
 }
 
-interface CardProps {
-  id: string;
-  title: string;
-  rules: string;
-  enabled: boolean;
-  disabled: boolean;
-  onEnabled: (enabled: boolean) => void;
-  children?: React.ReactNode;
-}
+/**
+ * A list typed one item per line. The typed text is kept as it is while editing: rebuilding it from the
+ * cleaned list on every key would eat the space or the new line that was just typed.
+ */
+const LinesField: React.FC<{
+  label: string; help: string; error?: string; rows: number; items: string[]; disabled: boolean; onItems: (items: string[]) => void;
+}> = ({ label, help, error, rows, items, disabled, onItems }) => {
+  const saved = listText(items);
+  const [text, setText] = useState(saved);
+  useEffect(() => { setText((current) => (listText(linesOf(current)) === saved ? current : saved)); }, [saved]);
+  return (
+    <Field label={label} help={help} error={error} wide>
+      {(control) => (
+        <textarea {...control} className="form-control" rows={rows} value={text} disabled={disabled} onBlur={() => setText(saved)}
+          onChange={(event) => { setText(event.target.value); onItems(linesOf(event.target.value)); }} />
+      )}
+    </Field>
+  );
+};
 
-const Card: React.FC<CardProps> = ({ id, title, rules, enabled, disabled, onEnabled, children }) => (
-  <section className="tw-games-card" aria-labelledby={`tw-games-${id}`}>
-    <div className="tw-games-card__header">
-      <div>
-        <h2 id={`tw-games-${id}`} className="tw-games-card__title">{title}</h2>
-        <p className="tw-muted">{rules}</p>
-      </div>
-      <Switch label={`${title} enabled`} checked={enabled} disabled={disabled} onChange={onEnabled} />
-    </div>
-    {children && <div className="tw-games-card__grid">{children}</div>}
-  </section>
-);
-
-interface NumberFieldProps {
-  label: string; help?: string; value: number; min: number; max: number; step?: number; disabled: boolean; error?: string;
-  onValue: (value: number) => void;
-}
-const NumberField: React.FC<NumberFieldProps> = ({ label, help, value, min, max, step, disabled, error, onValue }) => (
-  <Field label={label} help={help} error={error}>
-    {(control) => <NumberInput {...control} className="form-control" min={min} max={max} step={step} value={value}
-      disabled={disabled} onValueChange={onValue} />}
-  </Field>
-);
-
-export const SettingsTab: React.FC<Props> = ({ form, disabled, currency, onChange, issuesFor }) => {
-  const err = (path: string) => issuesFor(`games.${path}`)[0];
-  const common = <K extends 'gamble' | 'roulette' | 'slots' | 'duel' | 'heist'>(key: K) => {
+export const SettingsTab: React.FC<Props> = ({ form, disabled, currency, onChange, issues }) => {
+  const err = (path: string) => issues[`games.${path}`]?.[0];
+  const bets = <K extends 'gamble' | 'roulette' | 'slots' | 'duel' | 'heist'>(key: K) => {
     const game = form[key] as GameCommon;
     const patch = (next: Partial<GameCommon>) => onChange({ [key]: { ...form[key], ...next } } as Partial<GamesSettings>);
     return (
       <>
-        <NumberField label={`Smallest bet (${currency})`} value={game.min_bet} min={1} max={1_000_000_000}
-          disabled={disabled} error={err(`${key}.min_bet`)} onValue={(min_bet) => patch({ min_bet })} />
-        <NumberField label={`Largest bet (${currency})`} value={game.max_bet} min={1} max={1_000_000_000}
-          disabled={disabled} error={err(`${key}.max_bet`)} onValue={(max_bet) => patch({ max_bet })} />
-        <div className="tw-games-card__switch">
-          <Switch label="Allow all-in bets" description="Viewers can bet “all” or 100% of their balance." checked={game.allow_all_in}
-            disabled={disabled} onChange={(allow_all_in) => patch({ allow_all_in })} />
-        </div>
+        <NumberField label="Smallest bet" unit={currency} value={game.min_bet} min={1} max={1_000_000_000}
+          disabled={disabled} error={err(`${key}.min_bet`)} onChange={(min_bet) => patch({ min_bet })} />
+        <NumberField label="Largest bet" unit={currency} value={game.max_bet} min={1} max={1_000_000_000}
+          disabled={disabled} error={err(`${key}.max_bet`)} onChange={(max_bet) => patch({ max_bet })} />
+        <Switch label="Allow all-in bets" description="Viewers can bet “all” or 100% of their balance." checked={game.allow_all_in}
+          disabled={disabled} onChange={(allow_all_in) => patch({ allow_all_in })} />
       </>
     );
   };
   const set = <K extends keyof GamesSettings>(key: K, next: Partial<GamesSettings[K]>) =>
     onChange({ [key]: { ...form[key], ...next } } as Partial<GamesSettings>);
 
+  const seconds = (label: string, value: number, min: number, max: number, onValue: (value: number) => void) => (
+    <NumberField label={label} unit="seconds" min={min} max={max} value={value} disabled={disabled}
+      onChange={(next) => onValue(Math.min(max, Math.max(min, Math.round(next))))} />
+  );
+  const row = (key: keyof GamesSettings, title: string, summary: string, body: React.ReactNode, below?: React.ReactNode) => {
+    const { enabled } = form[key] as { enabled: boolean };
+    return (
+      <ExpandRow
+        title={title} description={RULES[key]} summary={enabled ? summary : undefined}
+        forceOpen={Object.keys(issues).some((path) => path.startsWith(`games.${key}.`))}
+        toggle={{ checked: enabled, disabled, onChange: (next) => set(key, { enabled: next } as Partial<GamesSettings[typeof key]>) }}
+      >
+        <Rows>{body}</Rows>
+        {below}
+      </ExpandRow>
+    );
+  };
+  const amount = (value: number) => `${value.toLocaleString()} ${currency}`;
+
   return (
-    <div className="tw-games-stack">
-      <Card id="gamble" title="Gamble" rules={RULES.gamble} enabled={form.gamble.enabled} disabled={disabled}
-        onEnabled={(enabled) => set('gamble', { enabled })}>
-        <NumberField label="Win chance (%)" help="48% is the default. At 48% the house keeps 4% of every bet."
-          value={form.gamble.win_chance_percent} min={1} max={95} disabled={disabled}
-          error={err('gamble.win_chance_percent')} onValue={(win_chance_percent) => set('gamble', { win_chance_percent })} />
-        {common('gamble')}
-      </Card>
-
-      <Card id="roulette" title="Roulette" rules={RULES.roulette} enabled={form.roulette.enabled} disabled={disabled}
-        onEnabled={(enabled) => set('roulette', { enabled })}>
-        {common('roulette')}
-      </Card>
-
-      <Card id="slots" title="Slots" rules={RULES.slots} enabled={form.slots.enabled} disabled={disabled}
-        onEnabled={(enabled) => set('slots', { enabled })}>
-        {common('slots')}
-        <fieldset className="tw-games-card__symbols">
-          <legend>Symbols</legend>
-          {SLOT_SYMBOLS.map((name) => (
-            <Field key={name} label={name[0].toUpperCase() + name.slice(1)} error={err(`slots.symbols.${name}`)}>
-              {(control) => (
-                <input {...control} className="form-control" maxLength={25} value={form.slots.symbols?.[name] ?? ''}
-                  disabled={disabled}
-                  onChange={(event) => set('slots', { symbols: { ...form.slots.symbols, [name]: event.target.value } })} />
-              )}
-            </Field>
-          ))}
-        </fieldset>
-      </Card>
-
-      <Card id="duel" title="Duel" rules={RULES.duel} enabled={form.duel.enabled} disabled={disabled}
-        onEnabled={(enabled) => set('duel', { enabled })}>
-        <DurationInput label="Time to accept" seconds={form.duel.accept_seconds} min={10} max={600} units={['s']}
-          disabled={disabled} onChange={(accept_seconds) => set('duel', { accept_seconds })} />
-        <NumberField label="Fee (%)" help="Taken from the winner's payout. 0 means the winner takes both bets."
-          value={form.duel.fee_percent} min={0} max={20} disabled={disabled} error={err('duel.fee_percent')}
-          onValue={(fee_percent) => set('duel', { fee_percent })} />
-        {common('duel')}
-      </Card>
-
-      <Card id="heist" title="Heist" rules={RULES.heist} enabled={form.heist.enabled} disabled={disabled}
-        onEnabled={(enabled) => set('heist', { enabled })}>
-        <DurationInput label="Lobby time" seconds={form.heist.lobby_seconds} min={30} max={600} units={['s']}
-          disabled={disabled} onChange={(lobby_seconds) => set('heist', { lobby_seconds })} />
-        <NumberField label="Fewest players" help="With fewer, everyone gets their bet back."
-          value={form.heist.min_players} min={1} max={100} disabled={disabled} error={err('heist.min_players')}
-          onValue={(min_players) => set('heist', { min_players })} />
-        <DurationInput label="Wait between heists" seconds={form.heist.cooldown_s} min={0} max={7200} units={['s', 'm']}
-          disabled={disabled} onChange={(cooldown_s) => set('heist', { cooldown_s })} />
-        {common('heist')}
-      </Card>
-
-      <Card id="raffle" title="Raffle" rules={RULES.raffle} enabled={form.raffle.enabled} disabled={disabled}
-        onEnabled={(enabled) => set('raffle', { enabled })}>
-        <NumberField label={`Default prize (${currency})`} value={form.raffle.default_amount} min={1} max={10_000_000}
-          disabled={disabled} error={err('raffle.default_amount')} onValue={(default_amount) => set('raffle', { default_amount })} />
-        <NumberField label={`Largest prize (${currency})`} value={form.raffle.max_amount} min={1} max={1_000_000_000}
-          disabled={disabled} error={err('raffle.max_amount')} onValue={(max_amount) => set('raffle', { max_amount })} />
-        <DurationInput label="Default length" seconds={form.raffle.default_duration_s} min={10} max={600} units={['s']}
-          disabled={disabled} onChange={(default_duration_s) => set('raffle', { default_duration_s })} />
-        <NumberField label="Most winners" value={form.raffle.max_winners} min={1} max={100} disabled={disabled}
-          error={err('raffle.max_winners')} onValue={(max_winners) => set('raffle', { max_winners })} />
-        <NumberField label="Subscriber luck" help="1 gives everyone the same chance. 2 makes a subscriber twice as likely to win."
-          value={form.raffle.subscriber_luck} min={1} max={10} step={0.5} disabled={disabled} error={err('raffle.subscriber_luck')}
-          onValue={(subscriber_luck) => set('raffle', { subscriber_luck })} />
-      </Card>
-
-      <Card id="eightball" title="8-ball" rules={RULES.eightball} enabled={form.eightball.enabled} disabled={disabled}
-        onEnabled={(enabled) => set('eightball', { enabled })}>
-        <Field label="Answers" help={`One per line, up to ${GAME_LIMITS.eightballAnswersMax} answers of ${GAME_LIMITS.eightballAnswerMax} characters.`}
-          error={err('eightball.answers')}>
-          {(control) => (
-            <textarea {...control} className="form-control" rows={6} value={listText(form.eightball.answers)}
-              disabled={disabled} onChange={(event) => set('eightball', { answers: linesOf(event.target.value) })} />
-          )}
-        </Field>
-      </Card>
-
-      <Card id="trivia" title="Trivia" rules={RULES.trivia} enabled={form.trivia.enabled} disabled={disabled}
-        onEnabled={(enabled) => set('trivia', { enabled })}>
-        <NumberField label={`Reward (${currency})`} value={form.trivia.reward} min={0} max={1_000_000} disabled={disabled}
-          error={err('trivia.reward')} onValue={(reward) => set('trivia', { reward })} />
-        <DurationInput label="Time to answer" seconds={form.trivia.answer_seconds} min={10} max={300} units={['s']}
-          disabled={disabled} onChange={(answer_seconds) => set('trivia', { answer_seconds })} />
-        <NumberField label="Ask automatically every (minutes)" help="0 means only when a moderator starts a question. Automatic questions are asked only while live."
-          value={form.trivia.auto_interval_minutes} min={0} max={240} disabled={disabled}
-          error={err('trivia.auto_interval_minutes')} onValue={(auto_interval_minutes) => set('trivia', { auto_interval_minutes })} />
-        <div className="tw-games-card__switch">
-          <Switch label="Forgive one typo" description="For answers of six or more characters, one wrong, missing or extra letter still counts."
-            checked={form.trivia.fuzzy} disabled={disabled} onChange={(fuzzy) => set('trivia', { fuzzy })} />
-        </div>
-      </Card>
-
-      <Card id="bingo" title="Bingo" rules={RULES.bingo} enabled={form.bingo.enabled} disabled={disabled}
-        onEnabled={(enabled) => set('bingo', { enabled })}>
-        <NumberField label={`Reward (${currency})`} value={form.bingo.reward} min={0} max={1_000_000} disabled={disabled}
-          error={err('bingo.reward')} onValue={(reward) => set('bingo', { reward })} />
-        <DurationInput label="Round length" seconds={form.bingo.duration_s} min={30} max={1800} units={['s', 'm']}
-          disabled={disabled} onChange={(duration_s) => set('bingo', { duration_s })} />
-        <DurationInput label="Hint every" seconds={form.bingo.hint_interval_s} min={0} max={600} units={['s', 'm']}
-          disabled={disabled} help="0 turns hints off. The first hint is the first letter, the second is the length."
-          onChange={(hint_interval_s) => set('bingo', { hint_interval_s })} />
-        <Field label="Emotes" error={err('bingo.emotes') ?? (form.bingo.emotes.some((e) => !EMOTE_RE.test(e)) ? 'Each emote is one word.' : undefined)}
-          help={`One per line, up to ${GAME_LIMITS.emotesMax}. Leave empty to use your channel's emotes.`}>
-          {(control) => (
-            <textarea {...control} className="form-control" rows={4} value={listText(form.bingo.emotes)} disabled={disabled}
-              onChange={(event) => set('bingo', { emotes: linesOf(event.target.value) })} />
-          )}
-        </Field>
-        <div className="tw-games-card__switch">
-          <Switch label="Use channel emotes when the list is empty" checked={form.bingo.use_channel_emotes}
-            disabled={disabled} onChange={(use_channel_emotes) => set('bingo', { use_channel_emotes })} />
-        </div>
-      </Card>
-
-      <Card id="contests" title="Betting contests" rules={RULES.contests} enabled={form.contests.enabled} disabled={disabled}
-        onEnabled={(enabled) => set('contests', { enabled })}>
-        <NumberField label={`Smallest bet (${currency})`} value={form.contests.min_bet} min={1} max={1_000_000_000}
-          disabled={disabled} error={err('contests.min_bet')} onValue={(min_bet) => set('contests', { min_bet })} />
-        <NumberField label={`Largest bet (${currency})`} value={form.contests.max_bet} min={1} max={1_000_000_000}
-          disabled={disabled} error={err('contests.max_bet')} onValue={(max_bet) => set('contests', { max_bet })} />
-        <NumberField label="Most options" value={form.contests.max_options} min={2} max={10} disabled={disabled}
-          error={err('contests.max_options')} onValue={(max_options) => set('contests', { max_options })} />
-      </Card>
-    </div>
+    <Panel flush title="Which games viewers can play" description="Open a game to change its limits. Changes apply to the next round.">
+      <ExpandList>
+        {row('gamble', 'Gamble', `${form.gamble.win_chance_percent}% to win`, (
+          <>
+            <NumberField label="Chance to win" unit="%" help="At the default 48%, the house keeps 4% of every bet."
+              value={form.gamble.win_chance_percent} min={1} max={95} disabled={disabled}
+              error={err('gamble.win_chance_percent')} onChange={(win_chance_percent) => set('gamble', { win_chance_percent })} />
+            {bets('gamble')}
+          </>
+        ))}
+        {row('roulette', 'Roulette', `Up to ${amount(form.roulette.max_bet)}`, bets('roulette'))}
+        {row('slots', 'Slots', `Up to ${amount(form.slots.max_bet)}`, bets('slots'), (
+          <fieldset className="tw-games-symbols">
+            <legend className="tw-subhead">Symbols</legend>
+            <p className="tw-muted tw-note">An emoji or the name of an emote for each symbol on the reels.</p>
+            <FormGrid>
+              {SLOT_SYMBOLS.map((name) => (
+                <Field key={name} label={name[0].toUpperCase() + name.slice(1)} error={err(`slots.symbols.${name}`)}>
+                  {(control) => (
+                    <input {...control} className="form-control" maxLength={25} value={form.slots.symbols?.[name] ?? ''}
+                      disabled={disabled}
+                      onChange={(event) => set('slots', { symbols: { ...form.slots.symbols, [name]: event.target.value } })} />
+                  )}
+                </Field>
+              ))}
+            </FormGrid>
+          </fieldset>
+        ))}
+        {row('duel', 'Duel', `Up to ${amount(form.duel.max_bet)}`, (
+          <>
+            {seconds('Time to accept', form.duel.accept_seconds, 10, 600, (accept_seconds) => set('duel', { accept_seconds }))}
+            <NumberField label="Fee" unit="%" help="Taken from the winner's payout. 0 means the winner takes both bets."
+              value={form.duel.fee_percent} min={0} max={20} disabled={disabled} error={err('duel.fee_percent')}
+              onChange={(fee_percent) => set('duel', { fee_percent })} />
+            {bets('duel')}
+          </>
+        ))}
+        {row('heist', 'Heist', form.heist.min_players > 1 ? `From ${form.heist.min_players} players` : 'Anyone can start', (
+          <>
+            {seconds('Time to join', form.heist.lobby_seconds, 30, 600, (lobby_seconds) => set('heist', { lobby_seconds }))}
+            <NumberField label="Fewest players" help="With fewer, everyone gets their bet back."
+              value={form.heist.min_players} min={1} max={100} disabled={disabled} error={err('heist.min_players')}
+              onChange={(min_players) => set('heist', { min_players })} />
+            <DurationInput label="Wait between heists" seconds={form.heist.cooldown_s} min={0} max={7200} units={['s', 'm']}
+              disabled={disabled} onChange={(cooldown_s) => set('heist', { cooldown_s })} />
+            {bets('heist')}
+          </>
+        ))}
+        {row('raffle', 'Raffle', `${amount(form.raffle.default_amount)} by default`, (
+          <>
+            <NumberField label="Usual prize" unit={currency} value={form.raffle.default_amount} min={1} max={10_000_000}
+              disabled={disabled} error={err('raffle.default_amount')} onChange={(default_amount) => set('raffle', { default_amount })} />
+            <NumberField label="Largest prize" unit={currency} value={form.raffle.max_amount} min={1} max={1_000_000_000}
+              disabled={disabled} error={err('raffle.max_amount')} onChange={(max_amount) => set('raffle', { max_amount })} />
+            {seconds('Usual length', form.raffle.default_duration_s, 10, 600, (default_duration_s) => set('raffle', { default_duration_s }))}
+            <NumberField label="Most winners" value={form.raffle.max_winners} min={1} max={100} disabled={disabled}
+              error={err('raffle.max_winners')} onChange={(max_winners) => set('raffle', { max_winners })} />
+            <NumberField label="Subscriber luck" unit="times" help="1 gives everyone the same chance. 2 makes a subscriber twice as likely to win."
+              value={form.raffle.subscriber_luck} min={1} max={10} step={0.5} disabled={disabled} error={err('raffle.subscriber_luck')}
+              onChange={(subscriber_luck) => set('raffle', { subscriber_luck })} />
+          </>
+        ))}
+        {row('eightball', '8-ball', `${form.eightball.answers.length} answers`, (
+          <LinesField label="Answers" rows={8} items={form.eightball.answers} disabled={disabled} error={err('eightball.answers')}
+            help={`One per line, up to ${GAME_LIMITS.eightballAnswersMax} answers of ${GAME_LIMITS.eightballAnswerMax} characters.`}
+            onItems={(answers) => set('eightball', { answers })} />
+        ))}
+        {row('trivia', 'Trivia', `${amount(form.trivia.reward)} to win`, (
+          <>
+            <NumberField label="Reward" unit={currency} value={form.trivia.reward} min={0} max={1_000_000} disabled={disabled}
+              error={err('trivia.reward')} onChange={(reward) => set('trivia', { reward })} />
+            {seconds('Time to answer', form.trivia.answer_seconds, 10, 300, (answer_seconds) => set('trivia', { answer_seconds }))}
+            <NumberField label="Ask by itself every" unit="minutes" help="Only while live. 0 means only when a moderator starts a question."
+              value={form.trivia.auto_interval_minutes} min={0} max={240} disabled={disabled}
+              error={err('trivia.auto_interval_minutes')} onChange={(auto_interval_minutes) => set('trivia', { auto_interval_minutes })} />
+            <Switch label="Forgive one typo" description="For answers of six or more characters, one wrong, missing or extra letter still counts."
+              checked={form.trivia.fuzzy} disabled={disabled} onChange={(fuzzy) => set('trivia', { fuzzy })} />
+          </>
+        ))}
+        {row('bingo', 'Bingo', `${amount(form.bingo.reward)} to win`, (
+          <>
+            <NumberField label="Reward" unit={currency} value={form.bingo.reward} min={0} max={1_000_000} disabled={disabled}
+              error={err('bingo.reward')} onChange={(reward) => set('bingo', { reward })} />
+            <DurationInput label="Round length" seconds={form.bingo.duration_s} min={30} max={1800} units={['s', 'm']}
+              disabled={disabled} onChange={(duration_s) => set('bingo', { duration_s })} />
+            <DurationInput label="Give a hint every" seconds={form.bingo.hint_interval_s} min={0} max={600} units={['s', 'm']}
+              disabled={disabled} help="First the first letter, then the length. 0 turns hints off."
+              onChange={(hint_interval_s) => set('bingo', { hint_interval_s })} />
+            <Switch label="Use channel emotes when the list is empty" checked={form.bingo.use_channel_emotes}
+              disabled={disabled} onChange={(use_channel_emotes) => set('bingo', { use_channel_emotes })} />
+            <LinesField label="Emotes" rows={4} items={form.bingo.emotes} disabled={disabled}
+              error={err('bingo.emotes') ?? (form.bingo.emotes.some((e) => !EMOTE_RE.test(e)) ? 'Each emote is one word.' : undefined)}
+              help={`One per line, up to ${GAME_LIMITS.emotesMax}.`} onItems={(emotes) => set('bingo', { emotes })} />
+          </>
+        ))}
+        {row('contests', 'Betting contests', `Up to ${amount(form.contests.max_bet)}`, (
+          <>
+            <NumberField label="Smallest bet" unit={currency} value={form.contests.min_bet} min={1} max={1_000_000_000}
+              disabled={disabled} error={err('contests.min_bet')} onChange={(min_bet) => set('contests', { min_bet })} />
+            <NumberField label="Largest bet" unit={currency} value={form.contests.max_bet} min={1} max={1_000_000_000}
+              disabled={disabled} error={err('contests.max_bet')} onChange={(max_bet) => set('contests', { max_bet })} />
+            <NumberField label="Most options" value={form.contests.max_options} min={2} max={10} disabled={disabled}
+              error={err('contests.max_options')} onChange={(max_options) => set('contests', { max_options })} />
+          </>
+        ))}
+      </ExpandList>
+    </Panel>
   );
 };

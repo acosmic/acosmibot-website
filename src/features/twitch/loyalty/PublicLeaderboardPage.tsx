@@ -24,7 +24,7 @@ export const PublicLeaderboardPage: React.FC<{ login: string }> = ({ login }) =>
     placeholderData: (previous) => previous,
   });
 
-  if (query.isError) {
+  if (query.isLoadingError) {
     return (
       <LoadFailed
         title="The leaderboard didn't load"
@@ -37,7 +37,7 @@ export const PublicLeaderboardPage: React.FC<{ login: string }> = ({ login }) =>
 
   const { items, currency_name: currency } = query.data;
   return (
-    <section aria-labelledby="tw-public-leaderboard-title" className="tw-loyalty-stack">
+    <section aria-labelledby="tw-public-leaderboard-title" className="tw-stack">
       <h2 id="tw-public-leaderboard-title" className="tw-section-title">Leaderboard</h2>
       <Tabs
         label="Rank by" idPrefix="tw-public-leaderboard"

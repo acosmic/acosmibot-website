@@ -171,8 +171,9 @@ export interface NumberFieldMeta {
   label: string;
   min: number;
   max: number;
-  /** `seconds` fields use DurationInput; `percent` shows a % suffix in the label. */
+  /** `seconds` fields use DurationInput; the others are plain numbers followed by `unit`. */
   kind: 'count' | 'percent' | 'seconds';
+  unit?: string;
   help?: string;
 }
 
@@ -191,20 +192,20 @@ export const FILTERS: FilterMeta[] = [
   },
   {
     key: 'length', label: 'Long messages', description: 'Removes messages longer than the limit.',
-    fields: [{ key: 'max_length', label: 'Longest message (characters)', min: 20, max: 500, kind: 'count' }],
+    fields: [{ key: 'max_length', label: 'Longest message', unit: 'characters', min: 20, max: 500, kind: 'count' }],
   },
   {
     key: 'caps', label: 'Capital letters', description: 'Removes messages that are mostly capital letters.',
     fields: [
-      { key: 'min_length', label: 'Only check messages with at least this many letters', min: 5, max: 500, kind: 'count' },
-      { key: 'max_percent', label: 'Most capitals allowed (%)', min: 10, max: 100, kind: 'percent' },
+      { key: 'min_length', label: 'Only check messages with at least', unit: 'letters', min: 5, max: 500, kind: 'count' },
+      { key: 'max_percent', label: 'Most capitals allowed', unit: '%', min: 10, max: 100, kind: 'percent' },
     ],
   },
   {
     key: 'symbols', label: 'Symbols', description: 'Removes messages made mostly of symbols, or with a long run of one symbol. Emoji are counted by the emote filter instead.',
     fields: [
-      { key: 'min_length', label: 'Only check messages with at least this many characters', min: 5, max: 500, kind: 'count' },
-      { key: 'max_percent', label: 'Most symbols allowed (%)', min: 10, max: 100, kind: 'percent' },
+      { key: 'min_length', label: 'Only check messages with at least', unit: 'characters', min: 5, max: 500, kind: 'count' },
+      { key: 'max_percent', label: 'Most symbols allowed', unit: '%', min: 10, max: 100, kind: 'percent' },
       { key: 'max_consecutive', label: 'Longest run of one symbol', min: 3, max: 500, kind: 'count' },
     ],
   },
@@ -229,16 +230,32 @@ export const FILTERS: FilterMeta[] = [
   },
   {
     key: 'mentions', label: 'Mass mentions', description: 'Removes messages that mention too many different people.',
-    fields: [{ key: 'max_mentions', label: 'Most people mentioned', min: 1, max: 50, kind: 'count' }],
+    fields: [{ key: 'max_mentions', label: 'Most different people mentioned', min: 1, max: 50, kind: 'count' }],
   },
   {
     key: 'scripts', label: 'Non-Latin scripts', description: 'Removes messages written mostly outside the Latin alphabet.',
     fields: [
-      { key: 'min_length', label: 'Only check messages with at least this many letters', min: 1, max: 500, kind: 'count' },
-      { key: 'max_percent', label: 'Most non-Latin letters allowed (%)', min: 1, max: 100, kind: 'percent' },
+      { key: 'min_length', label: 'Only check messages with at least', unit: 'letters', min: 1, max: 500, kind: 'count' },
+      { key: 'max_percent', label: 'Most non-Latin letters allowed', unit: '%', min: 1, max: 100, kind: 'percent' },
     ],
   },
 ];
+
+/** The filter's main limit in a few words, for its closed row. */
+export function describeFilter(key: FilterMeta['key'], form: ModerationSettings): string {
+  switch (key) {
+    case 'links': return `${form.links.allowlist.length} allowed domain${form.links.allowlist.length === 1 ? '' : 's'}`;
+    case 'length': return `Over ${form.length.max_length} characters`;
+    case 'caps': return `Over ${form.caps.max_percent}% capitals`;
+    case 'symbols': return `Over ${form.symbols.max_percent}% symbols`;
+    case 'emotes': return `Over ${form.emotes.max_emotes} emotes`;
+    case 'repetition': return `Over ${form.repetition.max_repeated_words} repeats`;
+    case 'zalgo': return `Over ${form.zalgo.max_marks_per_char} marks per character`;
+    case 'mentions': return `Over ${form.mentions.max_mentions} people`;
+    case 'scripts': return `Over ${form.scripts.max_percent}% non-Latin`;
+    default: return '';
+  }
+}
 
 export const STRIKE_ACTIONS: { value: StrikeAction; label: string }[] = [
   { value: 'delete', label: 'Delete the message' },
@@ -367,6 +384,12 @@ export const LOG_ACTIONS: { value: string; label: string }[] = [
 const ACTION_LABEL = new Map(LOG_ACTIONS.map((item) => [item.value, item.label]));
 
 export const actionLabel = (action: string): string => ACTION_LABEL.get(action) ?? action;
+
+/** Pill colour of a log entry: red for bans, amber for warnings, timeouts and protections, grey for the rest. */
+export function logActionTone(action: string): 'error' | 'warning' | 'neutral' {
+  if (action === 'ban') return 'error';
+  return ['warn', 'timeout', 'followers_only_on', 'shield_on'].includes(action) ? 'warning' : 'neutral';
+}
 
 const RULE_LABEL: Record<string, string> = {
   links: 'Links filter', length: 'Long messages filter', caps: 'Capital letters filter', symbols: 'Symbols filter',

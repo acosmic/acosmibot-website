@@ -68,7 +68,7 @@ export const TwitchPublicRoot: React.FC = () => {
         action={<Link className="btn" to="/twitch">About Acosmibot on Twitch</Link>}
       />
     );
-  } else if (query.isError) {
+  } else if (query.isLoadingError) {
     content = (
       <LoadFailed
         title="This channel page didn't load"

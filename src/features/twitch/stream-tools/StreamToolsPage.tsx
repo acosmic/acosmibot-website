@@ -6,15 +6,17 @@
 import React, { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Megaphone, Save, Search } from 'lucide-react';
-import { FeatureToggle } from '@/components/ui';
 import { showToast } from '@/utils/toast';
 import type { SectionProps } from '../types';
 import {
   Field,
+  Panel,
   ReadOnlyNotice,
   RoleGate,
+  Rows,
   SectionPage,
   SettingsSaveBar,
+  Switch,
   TemplateField,
   UserLookupInput,
   hasRole,
@@ -112,109 +114,106 @@ export const StreamToolsPage: React.FC<SectionProps> = ({ channelId, role }) => 
       description="Change the title and category, give another channel a shoutout, and control how Acosmibot answers !so, !clip, !marker and !commercial."
       query={info}
     >
-      <div className="tw-st-stack">
-        <section className="tw-st-card" aria-labelledby="tw-st-info">
-          <h2 id="tw-st-info" className="tw-st-card__title">Title and category</h2>
-          <p className="tw-st-card__lead">
-            Applies to the live stream and to the channel when it is offline.
-            {saved?.category_name ? ` Current category: ${saved.category_name}.` : ''}
-          </p>
-          {!canEdit && <ReadOnlyNotice required="editor" role={role} what="Changing the title or category" />}
-          <form onSubmit={(event) => { event.preventDefault(); submit(); }}>
-            <Field label="Stream title" help={`${oneLine(title).length} of ${STREAM_LIMITS.titleMax} characters`}>
-              {(control) => (
-                <input {...control} className="form-control" type="text" maxLength={STREAM_LIMITS.titleMax + 40} value={title}
-                  disabled={!canEdit} onChange={(event) => setTitleDraft(event.target.value)} />
-              )}
-            </Field>
-            {canEdit && (
-              <>
-                <div className="tw-st-inline">
-                  <Field label="Find a category" help="Search Twitch categories, then choose one below.">
-                    {(control) => (
-                      <input {...control} className="form-control" type="search" maxLength={STREAM_LIMITS.categoryQueryMax} value={categoryText}
-                        onChange={(event) => setCategoryText(event.target.value)}
-                        onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); setCategoryQuery(oneLine(categoryText)); } }} />
-                    )}
-                  </Field>
-                  <button type="button" className="btn" disabled={!oneLine(categoryText)} onClick={() => setCategoryQuery(oneLine(categoryText))}>
-                    <Search size={16} aria-hidden="true" /> Search
-                  </button>
-                </div>
-                {categories.isFetching && <p className="tw-muted" role="status">Searching…</p>}
-                {categories.isError && <p className="tw-muted" role="alert">{twitchErrorMessage(categories.error, 'The search did not work.')}</p>}
-                {categories.data && categories.data.items.length === 0 && <p className="tw-muted">No categories found.</p>}
-                {categories.data && categories.data.items.length > 0 && (
-                  <ul className="tw-st-results" aria-label="Categories">
-                    {categories.data.items.map((category) => (
-                      <li key={category.id}>
-                        <button type="button" aria-pressed={picked?.id === category.id} onClick={() => setPicked(category)}>
-                          {category.box_art_url && (
-                            <img alt="" loading="lazy" src={category.box_art_url.replace('{width}', '56').replace('{height}', '76')} />
-                          )}
-                          <span>{category.name}</span>
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-                {picked && <p className="tw-muted">New category: <strong>{picked.name}</strong></p>}
-              </>
+      <Panel title="Title and category" description="Applies to the live stream, and to the channel while it is offline.">
+        {!canEdit && <div className="tw-note"><ReadOnlyNotice required="editor" role={role} what="the title and category" /></div>}
+        <form onSubmit={(event) => { event.preventDefault(); submit(); }}>
+          <Field label="Stream title" help={`${oneLine(title).length} of ${STREAM_LIMITS.titleMax} characters`}>
+            {(control) => (
+              <input {...control} className="form-control" type="text" maxLength={STREAM_LIMITS.titleMax + 40} value={title}
+                disabled={!canEdit} onChange={(event) => setTitleDraft(event.target.value)} />
             )}
-            {formError && <p className="tw-field__error" role="alert">{formError}</p>}
-            <div className="tw-st-card__footer">
-              <button type="submit" className="btn primary" disabled={!canEdit || !dirty || save.isPending} aria-busy={save.isPending}>
+          </Field>
+          <p className="tw-st-current">
+            Category: <strong>{picked?.name ?? (saved?.category_name || 'none')}</strong>
+            {picked && saved?.category_name && picked.id !== saved.category_id && <span className="tw-muted"> (now {saved.category_name})</span>}
+          </p>
+          {canEdit && (
+            <>
+              <div className="tw-toolbar">
+                <Field label="Change category" className="tw-st-category">
+                  {(control) => (
+                    <input {...control} className="form-control" type="search" maxLength={STREAM_LIMITS.categoryQueryMax} value={categoryText}
+                      placeholder="Search Twitch categories" onChange={(event) => setCategoryText(event.target.value)}
+                      onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); setCategoryQuery(oneLine(categoryText)); } }} />
+                  )}
+                </Field>
+                <button type="button" className="btn" disabled={!oneLine(categoryText)} onClick={() => setCategoryQuery(oneLine(categoryText))}>
+                  <Search size={16} aria-hidden="true" /> Search
+                </button>
+              </div>
+              {categories.isFetching && <p className="tw-muted tw-st-status" role="status">Searching…</p>}
+              {categories.isError && <p className="tw-field__error" role="alert">{twitchErrorMessage(categories.error, 'The search did not work.')}</p>}
+              {categories.data && categories.data.items.length === 0 && <p className="tw-muted tw-st-status">No categories found.</p>}
+              {categories.data && categories.data.items.length > 0 && (
+                <ul className="tw-st-results" aria-label="Categories">
+                  {categories.data.items.map((category) => (
+                    <li key={category.id}>
+                      <button type="button" aria-pressed={picked?.id === category.id} onClick={() => setPicked(category)}>
+                        {category.box_art_url && (
+                          <img alt="" loading="lazy" src={category.box_art_url.replace('{width}', '56').replace('{height}', '76')} />
+                        )}
+                        <span>{category.name}</span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </>
+          )}
+          {formError && <p className="tw-field__error" role="alert">{formError}</p>}
+          {canEdit && (
+            <div className="tw-actions tw-st-footer">
+              <button type="submit" className="btn primary" disabled={!dirty || save.isPending} aria-busy={save.isPending}>
                 <Save size={16} aria-hidden="true" /> {save.isPending ? 'Saving…' : 'Update stream info'}
               </button>
-              {dirty && canEdit && (
+              {dirty && (
                 <button type="button" className="btn" onClick={() => { setTitleDraft(null); setPicked(null); setFormError(null); }}>Discard changes</button>
               )}
             </div>
-          </form>
-        </section>
+          )}
+        </form>
+      </Panel>
 
-        <section className="tw-st-card" aria-labelledby="tw-st-shoutout">
-          <h2 id="tw-st-shoutout" className="tw-st-card__title">Shoutout</h2>
-          <p className="tw-st-card__lead">Posts your shoutout message in chat, and sends a Twitch shoutout while you are live.</p>
-          <form className="tw-st-inline" onSubmit={(event) => { event.preventDefault(); sendShoutout(); }}>
-            <UserLookupInput label="Channel to shout out" value={shoutoutLogin} onChange={setShoutoutLogin} onSubmit={sendShoutout} />
-            <button type="submit" className="btn primary" disabled={!isValidLogin(shoutoutLogin) || shoutout.isPending} aria-busy={shoutout.isPending}>
-              <Megaphone size={16} aria-hidden="true" /> {shoutout.isPending ? 'Sending…' : 'Send shoutout'}
-            </button>
-          </form>
-          {shoutoutResult && <p className="tw-muted" role="status">{shoutoutResult}</p>}
-        </section>
+      <Panel title="Give a shoutout" description="Posts your shoutout message in chat, and sends a Twitch shoutout while you are live.">
+        <form className="tw-toolbar" onSubmit={(event) => { event.preventDefault(); sendShoutout(); }}>
+          <UserLookupInput label="Channel" value={shoutoutLogin} onChange={(value) => { setShoutoutLogin(value); setShoutoutResult(null); }} onSubmit={sendShoutout} />
+          <button type="submit" className="btn primary" disabled={!isValidLogin(shoutoutLogin) || shoutout.isPending} aria-busy={shoutout.isPending}>
+            <Megaphone size={16} aria-hidden="true" /> {shoutout.isPending ? 'Sending…' : 'Send shoutout'}
+          </button>
+        </form>
+        {shoutoutResult && <p className="tw-muted tw-st-status" role="status">{shoutoutResult}</p>}
+      </Panel>
 
-        {form && (
-          <section className="tw-st-card" aria-labelledby="tw-st-settings">
-            <h2 id="tw-st-settings" className="tw-st-card__title">Chat commands</h2>
-            <p className="tw-st-card__lead">
-              !title and !game show the current value to everyone; moderators can change them. !clip, !marker and !commercial only work while you are live.
-            </p>
-            {!settings.canWrite && <ReadOnlyNotice required={settings.writeRole} role={role} />}
-            <FeatureToggle
-              label="Twitch shoutout with !so" description="Also sends Twitch's own shoutout while live. Twitch limits these to one every two minutes."
-              enabled={form.shoutout_native} onChange={(shoutout_native) => settings.canWrite && settings.setForm({ shoutout_native })}
-            />
+      {form && (
+        <Panel
+          title="Chat commands"
+          description="!title and !game show the current value to everyone, and moderators can change them. !clip, !marker and !commercial only work while you are live."
+        >
+          {!settings.canWrite && <div className="tw-note"><ReadOnlyNotice required={settings.writeRole} role={role} /></div>}
+          <Rows>
             <TemplateField
-              label="Shoutout message" value={form.shoutout_template} maxLength={TEMPLATE_MAX} context="other"
+              label="Shoutout message (!so)" value={form.shoutout_template} maxLength={TEMPLATE_MAX} context="other"
               contextVars={['touser', 'touserlogin', 'togame']} field="stream_tools.shoutout_template"
               issues={settings.issuesFor('stream_tools.shoutout_template')} disabled={!settings.canWrite} rows={2}
               onChange={(shoutout_template) => settings.setForm({ shoutout_template })}
             />
+            <Switch
+              label="Also send Twitch's own shoutout with !so" description="Only while live. Twitch allows one every two minutes."
+              checked={form.shoutout_native} disabled={!settings.canWrite} onChange={(shoutout_native) => settings.setForm({ shoutout_native })}
+            />
             <TemplateField
-              label="Clip reply" value={form.clip_template} maxLength={TEMPLATE_MAX} context="other"
+              label="Clip reply (!clip)" value={form.clip_template} maxLength={TEMPLATE_MAX} context="other"
               contextVars={['clipid']} field="stream_tools.clip_template"
               issues={settings.issuesFor('stream_tools.clip_template')} disabled={!settings.canWrite} rows={2}
               onChange={(clip_template) => settings.setForm({ clip_template })}
             />
             <TemplateField
-              label="Marker reply" value={form.marker_template} maxLength={TEMPLATE_MAX} context="other"
+              label="Marker reply (!marker)" value={form.marker_template} maxLength={TEMPLATE_MAX} context="other"
               field="stream_tools.marker_template"
               issues={settings.issuesFor('stream_tools.marker_template')} disabled={!settings.canWrite} rows={2}
               onChange={(marker_template) => settings.setForm({ marker_template })}
             />
-            <Field label="Default !commercial length" help="Used when nobody types a length. Only partners and affiliates can run commercials, and only while live.">
+            <Field label="Usual !commercial length" help="Used when nobody types a length. Only partners and affiliates can run commercials.">
               {(control) => (
                 <select {...control} className="form-select" value={form.default_commercial_length_s} disabled={!settings.canWrite}
                   onChange={(event) => settings.setForm({ default_commercial_length_s: Number(event.target.value) })}>
@@ -222,9 +221,9 @@ export const StreamToolsPage: React.FC<SectionProps> = ({ channelId, role }) => 
                 </select>
               )}
             </Field>
-          </section>
-        )}
-      </div>
+          </Rows>
+        </Panel>
+      )}
       <RoleGate min="editor" role={role}>
         <SettingsSaveBar settings={settings} />
       </RoleGate>

@@ -3,6 +3,8 @@
 export interface QueryState {
   isPending: boolean;
   isError: boolean;
+  /** Failed without ever having loaded. A failed background refresh keeps the data that is there. */
+  isLoadingError?: boolean;
   error: unknown;
   refetch: () => Promise<unknown>;
 }
@@ -16,10 +18,12 @@ export interface QueryState {
  */
 export function combineQueries(...queries: QueryState[]): QueryState {
   const failed = queries.filter((query) => query.isError);
+  const neverLoaded = failed.filter((query) => query.isLoadingError ?? true);
   return {
     isPending: queries.some((query) => query.isPending && !query.isError),
     isError: failed.length > 0,
-    error: failed[0]?.error ?? null,
+    isLoadingError: neverLoaded.length > 0,
+    error: (neverLoaded[0] ?? failed[0])?.error ?? null,
     refetch: () => Promise.all((failed.length ? failed : queries).map((query) => query.refetch())),
   };
 }

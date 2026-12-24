@@ -7,19 +7,20 @@
  */
 import React, { useEffect, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Download, FileDown, Upload } from 'lucide-react';
+import { Download, FileDown } from 'lucide-react';
 import { ConfirmDialog } from '@/components/ui';
 import { showToast } from '@/utils/toast';
 import type { SectionProps } from '../types';
 import {
   EmptyState,
   Field,
+  Panel,
   RecordTable,
   RoleGate,
   SectionPage,
   StatusChip,
+  When,
   formatNumber,
-  formatRelative,
   hasRole,
   isTwitchApiError,
   tk,
@@ -220,7 +221,7 @@ export const ImportExportPage: React.FC<SectionProps> = ({ channelId, channel, r
           failed: job.summary.failed ?? 0, builtins_disabled: job.summary.builtins_disabled ?? [], interrupted: job.summary.interrupted })
         : typeof job.summary.total === 'number' ? `${formatNumber(job.summary.total)} items previewed` : ''),
     },
-    { key: 'when', header: 'When', hideOnMobile: true, render: (job) => formatRelative(job.applied_at ?? job.created_at) },
+    { key: 'when', header: 'When', hideOnMobile: true, render: (job) => <When value={job.applied_at ?? job.created_at} /> },
   ];
 
   const bytes = kind === 'paste' ? pasteBytes(paste) : 0;
@@ -231,118 +232,116 @@ export const ImportExportPage: React.FC<SectionProps> = ({ channelId, channel, r
       description="Move commands and timers from another bot, and keep a copy of this channel’s Acosmibot configuration."
       query={jobs}
     >
-      <section className="tw-admin-card" aria-labelledby="tw-import-title">
-        <h2 id="tw-import-title" className="tw-admin-card__title">Import from another bot</h2>
-        <p className="tw-admin-card__lead">
-          Nothing is changed until you review the preview and choose Import. Variables are translated to Acosmibot’s;
-          anything that cannot be translated is kept as plain text and flagged.
-        </p>
+      <Panel
+        title="Import from another bot"
+        description="Nothing changes until you review the preview and choose Import. Variables are translated to Acosmibot’s, and anything that cannot be translated is kept as plain text and flagged."
+      >
         <form onSubmit={(event) => { event.preventDefault(); startPreview(); }} noValidate>
-          <fieldset className="tw-admin-choice">
-            <legend className="form-label">Import from</legend>
-            {(['streamelements', 'nightbot'] as const).map((value) => (
-              <div className="tw-checkbox" key={value}>
-                <input id={`tw-import-source-${value}`} type="radio" name="tw-import-source" className="form-check-input"
-                  checked={source === value} onChange={() => { setSource(value); setInputProblem(null); }} />
-                <label htmlFor={`tw-import-source-${value}`}>{SOURCE_LABELS[value]}</label>
-              </div>
-            ))}
-          </fieldset>
-          {sourceAllowsChannel(source) && (
-            <fieldset className="tw-admin-choice">
-              <legend className="form-label">How</legend>
-              <div className="tw-checkbox">
-                <input id="tw-import-kind-channel" type="radio" name="tw-import-kind" className="form-check-input"
-                  checked={kind === 'channel'} onChange={() => { setKind('channel'); setInputProblem(null); }} />
-                <label htmlFor="tw-import-kind-channel">By channel name (public commands)</label>
-              </div>
-              <div className="tw-checkbox">
-                <input id="tw-import-kind-paste" type="radio" name="tw-import-kind" className="form-check-input"
-                  checked={kind === 'paste'} onChange={() => { setKind('paste'); setInputProblem(null); }} />
-                <label htmlFor="tw-import-kind-paste">Paste an export</label>
-              </div>
-            </fieldset>
+          <div className="tw-toolbar tw-import-source">
+            <Field label="Import from">
+              {(control) => (
+                <select {...control} className="form-select" value={source}
+                  onChange={(event) => { setSource(event.target.value as ImportSource); setInputProblem(null); }}>
+                  {(['streamelements', 'nightbot'] as const).map((value) => <option key={value} value={value}>{SOURCE_LABELS[value]}</option>)}
+                </select>
+              )}
+            </Field>
+            {sourceAllowsChannel(source) && (
+              <Field label="How">
+                {(control) => (
+                  <select {...control} className="form-select" value={kind}
+                    onChange={(event) => { setKind(event.target.value as ImportInputKind); setInputProblem(null); }}>
+                    <option value="channel">By channel name</option>
+                    <option value="paste">Paste an export</option>
+                  </select>
+                )}
+              </Field>
+            )}
+            {kind === 'channel' && (
+              <Field label="Channel name">
+                {(control) => (
+                  <input {...control} className="form-control" type="text" maxLength={26} autoComplete="off" spellCheck={false}
+                    value={seLogin} onChange={(event) => { setSeLogin(event.target.value); setInputProblem(null); }} />
+                )}
+              </Field>
+            )}
+            {kind === 'channel' && (
+              <button type="submit" className="btn primary" disabled={runPreview.isPending} aria-busy={runPreview.isPending}>
+                {runPreview.isPending ? 'Reading…' : 'Preview'}
+              </button>
+            )}
+          </div>
+          {kind === 'channel' && !inputProblem && (
+            <p className="tw-field__help">Reads the channel’s public command list from StreamElements. Timers are not public, so they are not included.</p>
           )}
-          {kind === 'channel' ? (
-            <Field label="StreamElements channel name"
-              help="Acosmibot reads the channel’s public command list from StreamElements. Timers are not public, so they are not included.">
-              {(control) => (
-                <input {...control} className="form-control" type="text" maxLength={26} autoComplete="off" spellCheck={false}
-                  value={seLogin} onChange={(event) => { setSeLogin(event.target.value); setInputProblem(null); }} />
-              )}
-            </Field>
-          ) : (
+          {kind === 'paste' && (
             <Field label={source === 'nightbot' ? 'Nightbot export (JSON)' : 'StreamElements export (JSON)'}
-              help={source === 'nightbot'
-                ? 'A list of Nightbot commands, or an object with "commands" and "timers" lists, in the JSON format Nightbot’s API returns.'
-                : 'The list of commands in the JSON format StreamElements’ API returns.'}>
-              {(control) => (
+              help={(
                 <>
-                  <textarea {...control} className="form-control tw-import-paste" rows={8} spellCheck={false} value={paste}
-                    onChange={(event) => { setPaste(event.target.value); setInputProblem(null); }} />
-                  <p className={`tw-field__help${bytes > IMPORT_MAX_BYTES ? ' tw-admin-over' : ''}`}>
-                    {formatNumber(Math.ceil(bytes / 1024))} KB of 1,024 KB
-                  </p>
+                  {source === 'nightbot'
+                    ? 'A list of Nightbot commands, or an object with "commands" and "timers" lists, as Nightbot’s API returns them.'
+                    : 'The list of commands as StreamElements’ API returns it.'}
+                  {' '}<span className={bytes > IMPORT_MAX_BYTES ? 'tw-import-over' : undefined}>{formatNumber(Math.ceil(bytes / 1024))} KB of 1,024 KB.</span>
                 </>
+              )}>
+              {(control) => (
+                <textarea {...control} className="form-control tw-import-paste" rows={8} spellCheck={false} value={paste}
+                  onChange={(event) => { setPaste(event.target.value); setInputProblem(null); }} />
               )}
             </Field>
+          )}
+          {kind === 'paste' && (
+            <button type="submit" className="btn primary" disabled={runPreview.isPending} aria-busy={runPreview.isPending}>
+              {runPreview.isPending ? 'Reading…' : 'Preview'}
+            </button>
           )}
           {inputProblem && <p className="tw-field__error" role="alert">{inputProblem}</p>}
-          <div className="tw-admin-actions">
-            <button type="submit" className="btn primary" disabled={runPreview.isPending} aria-busy={runPreview.isPending}>
-              <Upload size={16} aria-hidden="true" /> {runPreview.isPending ? 'Reading…' : 'Preview import'}
-            </button>
-          </div>
         </form>
-      </section>
+      </Panel>
 
       {preview && (
-        <section className="tw-admin-section" aria-labelledby="tw-import-preview">
-          <h2 id="tw-import-preview" className="tw-section-title">Preview</h2>
-          <p className="tw-muted tw-admin-section__lead">{describePreview(preview.summary)}</p>
-          {preview.summary.conflict > 0 && (
-            <fieldset className="tw-admin-choice">
-              <legend className="form-label">When a name is already used here</legend>
-              <div className="tw-checkbox">
-                <input id="tw-import-conflict-skip" type="radio" name="tw-import-conflict" className="form-check-input"
-                  checked={onConflict === 'skip'} onChange={() => changeConflict('skip')} />
-                <label htmlFor="tw-import-conflict-skip">Skip it and keep what is here</label>
-              </div>
-              <div className="tw-checkbox">
-                <input id="tw-import-conflict-overwrite" type="radio" name="tw-import-conflict" className="form-check-input"
-                  checked={onConflict === 'overwrite'} onChange={() => changeConflict('overwrite')} />
-                <label htmlFor="tw-import-conflict-overwrite">Replace it (built-in commands with that name are turned off)</label>
-              </div>
-            </fieldset>
+        <Panel
+          title="Preview" description={describePreview(preview.summary)} tone="live"
+          actions={(
+            <>
+              <button type="button" className="btn" onClick={() => setPreview(null)} disabled={apply.isPending}>Discard</button>
+              <button type="button" className="btn primary" disabled={selected.length === 0 || apply.isPending} aria-busy={apply.isPending}
+                onClick={() => (overwriting ? setConfirmApply(true) : apply.mutate())}>
+                {apply.isPending ? 'Importing…' : `Import ${selected.length} item${selected.length === 1 ? '' : 's'}`}
+              </button>
+            </>
           )}
-          <div className="tw-admin-actions">
+        >
+          <div className="tw-toolbar">
+            {preview.summary.conflict > 0 && (
+              <Field label="When a name is already used here">
+                {(control) => (
+                  <select {...control} className="form-select" value={onConflict} onChange={(event) => changeConflict(event.target.value as OnConflict)}>
+                    <option value="skip">Keep what is here</option>
+                    <option value="overwrite">Replace it</option>
+                  </select>
+                )}
+              </Field>
+            )}
             <button type="button" className="btn" onClick={() => setSelected(defaultSelection(items, onConflict))}
               disabled={selectableCount === 0}>Select all</button>
             <button type="button" className="btn" onClick={() => setSelected([])} disabled={selected.length === 0}>Select none</button>
-            <span className="tw-muted" role="status">{selected.length} of {selectableCount} selected</span>
+            <span className="tw-muted tw-import-count" role="status">{selected.length} of {selectableCount} selected</span>
           </div>
+          {onConflict === 'overwrite' && <p className="tw-field__help">Built-in commands with the same name are turned off. You can turn them back on under Commands.</p>}
           <ol className="tw-import-list">
             {items.map((item) => (
               <ItemCard key={item.index} item={item} checked={selectedSet.has(item.index)}
                 selectable={isSelectable(item, onConflict)} onToggle={(checked) => toggle(item.index, checked)} />
             ))}
           </ol>
-          <div className="tw-admin-actions">
-            <button type="button" className="btn primary" disabled={selected.length === 0 || apply.isPending} aria-busy={apply.isPending}
-              onClick={() => (overwriting ? setConfirmApply(true) : apply.mutate())}>
-              {apply.isPending ? 'Importing…' : `Import ${selected.length} item${selected.length === 1 ? '' : 's'}`}
-            </button>
-            <button type="button" className="btn" onClick={() => setPreview(null)} disabled={apply.isPending}>Discard preview</button>
-          </div>
-        </section>
+        </Panel>
       )}
 
       {result && (
-        <section className="tw-admin-section" aria-labelledby="tw-import-result">
-          <h2 id="tw-import-result" className="tw-section-title">Import result</h2>
-          <p className="tw-muted tw-admin-section__lead">{describeApply(result.summary)}</p>
+        <Panel title="Import result" description={describeApply(result.summary)}>
           {result.summary.builtins_disabled.length > 0 && (
-            <p className="tw-muted">Built-in commands turned off: <span className="tw-code-list">{result.summary.builtins_disabled.join(', ')}</span>.</p>
+            <p className="tw-muted tw-note">Built-in commands turned off: <span className="tw-code-list">{result.summary.builtins_disabled.join(', ')}</span>.</p>
           )}
           <ul className="tw-import-report">
             {result.report.map((entry) => (
@@ -355,29 +354,28 @@ export const ImportExportPage: React.FC<SectionProps> = ({ channelId, channel, r
               </li>
             ))}
           </ul>
-        </section>
+        </Panel>
       )}
 
-      <section className="tw-admin-section" aria-labelledby="tw-import-history">
-        <h2 id="tw-import-history" className="tw-section-title">Recent imports</h2>
+      <Panel flush title="Recent imports">
         <RecordTable rows={jobs.data?.items ?? []} columns={jobColumns} rowKey={(job) => job.id} caption="Recent imports"
           empty={<EmptyState title="No imports yet" description="Previews and imports from Nightbot or StreamElements are listed here for 30 days." />} />
-      </section>
+      </Panel>
 
-      <section className="tw-admin-card" aria-labelledby="tw-export-title">
-        <h2 id="tw-export-title" className="tw-admin-card__title">Export</h2>
-        <p className="tw-admin-card__lead">
-          One JSON file with this channel’s settings, commands, built-in command changes, timers, blocked terms, quotes,
-          counters, store items, trivia questions, regulars, channel point actions and viewers’ points and watch time.
-          It never contains passwords, tokens, chat or moderation logs, or Twitch user ids.
-        </p>
-        <RoleGate min="broadcaster" role={role} fallback={<p className="tw-muted">Only the broadcaster can download the export.</p>}>
-          <button type="button" className="btn" onClick={() => void doExport()} disabled={exporting} aria-busy={exporting}>
-            {exporting ? <FileDown size={16} aria-hidden="true" /> : <Download size={16} aria-hidden="true" />}
-            {exporting ? ' Preparing…' : ' Download export'}
-          </button>
-        </RoleGate>
-      </section>
+      <Panel
+        title="Export"
+        description="One JSON file with this channel’s settings, commands, timers, blocked terms, quotes, counters, store items, trivia questions, regulars, channel point actions, and viewers’ points and watch time. It never contains passwords, tokens, chat or moderation logs, or Twitch user ids."
+        actions={(
+          <RoleGate min="broadcaster" role={role}>
+            <button type="button" className="btn" onClick={() => void doExport()} disabled={exporting} aria-busy={exporting}>
+              {exporting ? <FileDown size={16} aria-hidden="true" /> : <Download size={16} aria-hidden="true" />}
+              {exporting ? 'Preparing…' : 'Download export'}
+            </button>
+          </RoleGate>
+        )}
+      >
+        {!hasRole(role, 'broadcaster') && <p className="tw-muted">Only the broadcaster can download the export.</p>}
+      </Panel>
 
       {confirmApply && hasRole(role, 'editor') && (
         <ConfirmDialog

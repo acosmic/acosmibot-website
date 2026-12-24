@@ -12,11 +12,11 @@ import type { SectionProps } from '../types';
 import {
   EmptyState,
   Field,
+  Panel,
   RecordTable,
   SectionPage,
-  StatusChip,
   UserLookupInput,
-  formatRelative,
+  When,
   isTwitchApiError,
   tk,
   twitchErrorMessage,
@@ -34,7 +34,6 @@ import {
   type ManagerRole,
   type ManualManager,
 } from './model';
-import './admin.css';
 
 type SyncedRow = ReturnType<typeof groupSynced>[number];
 
@@ -91,15 +90,15 @@ export const ManagersPage: React.FC<SectionProps> = ({ channelId, channel }) => 
     { key: 'login', header: 'Username', primary: true, render: (row) => row.login },
     {
       key: 'role', header: 'Access',
-      render: (row) => <StatusChip tone="neutral">{row.role === 'editor' ? 'Editor' : 'Moderator'}</StatusChip>,
+      render: (row) => (row.role === 'editor' ? 'Editor' : 'Moderator'),
     },
-    { key: 'added', header: 'Added', hideOnMobile: true, render: (row) => (row.created_at ? formatRelative(row.created_at) : '') },
+    { key: 'added', header: 'Added', hideOnMobile: true, render: (row) => <When value={row.created_at} /> },
   ];
   const syncedColumns: Column<SyncedRow>[] = [
     { key: 'login', header: 'Username', primary: true, render: (row) => row.login },
     {
       key: 'role', header: 'Access',
-      render: (row) => <StatusChip tone="neutral">{row.role === 'editor' ? 'Editor' : 'Moderator'}</StatusChip>,
+      render: (row) => (row.role === 'editor' ? 'Editor' : 'Moderator'),
     },
     { key: 'source', header: 'From Twitch', render: (row) => row.sources.map((source) => SYNCED_SOURCE_LABELS[source]).join(', ') },
   ];
@@ -110,56 +109,55 @@ export const ManagersPage: React.FC<SectionProps> = ({ channelId, channel }) => 
       description="Choose who can use this dashboard. Your Twitch editors and moderators get access automatically; add anyone else here."
       query={list}
     >
-      <section className="tw-admin-card" aria-labelledby="tw-managers-add">
-        <h2 id="tw-managers-add" className="tw-admin-card__title">Add a manager</h2>
-        <p className="tw-admin-card__lead">They sign in with their own Twitch account and see this channel in their dashboard.</p>
-        <form className="tw-admin-inline" onSubmit={(event) => { event.preventDefault(); submit(); }} noValidate>
-          <UserLookupInput value={login} onChange={(value) => { setLogin(value); setProblem(null); }} label="Twitch username"
-            disabled={add.isPending} required />
-          <Field label="Access" help={MANAGER_ROLE_HELP[role]}>
-            {(control) => (
-              <select {...control} className="form-select" value={role} disabled={add.isPending}
-                onChange={(event) => setRole(event.target.value === 'editor' ? 'editor' : 'moderator')}>
-                <option value="moderator">Moderator</option>
-                <option value="editor">Editor</option>
-              </select>
-            )}
-          </Field>
-          <button type="submit" className="btn primary tw-admin-inline__action" disabled={add.isPending || manual.length >= limit}
-            aria-busy={add.isPending}>
-            <UserPlus size={16} aria-hidden="true" /> {add.isPending ? 'Adding…' : 'Add manager'}
-          </button>
-        </form>
-        {problem && <p className="tw-field__error" role="alert">{problem}</p>}
-      </section>
-
-      <section className="tw-admin-section" aria-labelledby="tw-managers-manual">
-        <h2 id="tw-managers-manual" className="tw-section-title">Added here</h2>
+      <Panel
+        flush title="Added here"
+        description="They sign in with their own Twitch account and see this channel in their dashboard."
+      >
         <RecordTable
           rows={manual} columns={manualColumns} rowKey={(row) => row.user_id} caption="Managers added here"
-          rowActions={(row) => (
-            <button type="button" className="btn" onClick={() => setRemoving(row)}>Remove</button>
+          toolbar={(
+            <>
+              <form className="tw-toolbar" onSubmit={(event) => { event.preventDefault(); submit(); }} noValidate>
+                <UserLookupInput value={login} onChange={(value) => { setLogin(value); setProblem(null); }} label="Twitch username"
+                  disabled={add.isPending} required />
+                <Field label="Access">
+                  {(control) => (
+                    <select {...control} className="form-select" value={role} disabled={add.isPending}
+                      onChange={(event) => setRole(event.target.value === 'editor' ? 'editor' : 'moderator')}>
+                      <option value="moderator">Moderator</option>
+                      <option value="editor">Editor</option>
+                    </select>
+                  )}
+                </Field>
+                <button type="submit" className="btn primary" disabled={add.isPending || manual.length >= limit} aria-busy={add.isPending}>
+                  <UserPlus size={16} aria-hidden="true" /> {add.isPending ? 'Adding…' : 'Add manager'}
+                </button>
+              </form>
+              {problem ? <p className="tw-field__error" role="alert">{problem}</p> : <p className="tw-field__help">{MANAGER_ROLE_HELP[role]}</p>}
+            </>
           )}
-          footer={manual.length ? <p className="tw-muted">{manual.length} of {limit} managers.</p> : undefined}
+          rowActions={(row) => (
+            <button type="button" className="btn" aria-label={`Remove ${row.login}`} onClick={() => setRemoving(row)}>Remove</button>
+          )}
+          footer={<span className="tw-muted">{manual.length} of {limit} managers</span>}
           empty={<EmptyState title="No managers added yet" description="People you add here can open this channel’s dashboard with the access you choose." />}
         />
-      </section>
+      </Panel>
 
-      <section className="tw-admin-section" aria-labelledby="tw-managers-synced">
-        <div className="tw-admin-section__header">
-          <h2 id="tw-managers-synced" className="tw-section-title">From Twitch</h2>
+      <Panel
+        flush title="From Twitch"
+        description="Your Twitch editors become editors here and your Twitch moderators become moderators. Change them on Twitch; this list refreshes every few hours."
+        actions={(
           <button type="button" className="btn" onClick={() => sync.mutate()} disabled={sync.isPending} aria-busy={sync.isPending}>
-            <RefreshCw size={16} aria-hidden="true" /> {sync.isPending ? 'Syncing…' : 'Sync from Twitch'}
+            <RefreshCw size={16} aria-hidden="true" /> {sync.isPending ? 'Syncing…' : 'Sync now'}
           </button>
-        </div>
-        <p className="tw-muted tw-admin-section__lead">
-          Your Twitch editors become editors here and your Twitch moderators become moderators. Change them on Twitch; Acosmibot refreshes this list every few hours.
-        </p>
+        )}
+      >
         <RecordTable
           rows={synced} columns={syncedColumns} rowKey={(row) => row.user_id} caption="Editors and moderators from Twitch"
           empty={<EmptyState title="No editors or moderators synced" description="Editors and moderators you add on Twitch appear here after the next sync." />}
         />
-      </section>
+      </Panel>
 
       {removing && (
         <ConfirmDialog

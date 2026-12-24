@@ -1,155 +1,29 @@
-/* Managers, Import & export, Analytics and Channel settings (§12.10). Existing tokens only; cyan marks action, active state and data. */
-.tw-admin-card {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  margin-bottom: 22px;
-  padding: 20px 22px;
-  border: 1px solid var(--border-light);
-  border-radius: 15px;
-  background: var(--bg-card);
-}
-
-.tw-admin-card--danger {
-  border-color: rgba(255, 68, 68, 0.35);
-}
-
-.tw-admin-card__title {
-  margin: 0;
-  color: var(--text-primary);
-  font-size: 16px;
-  font-weight: 650;
-}
-
-.tw-admin-card__lead,
-.tw-admin-card > p {
-  margin: 0;
-  color: var(--text-secondary);
-  font-size: 13px;
-  line-height: 1.55;
-}
-
-.tw-admin-section {
-  margin-bottom: 28px;
-}
-
-.tw-admin-section__header {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-}
-
-.tw-admin-section__header .tw-section-title {
-  margin-bottom: 0;
-}
-
-.tw-admin-section__lead {
-  margin: 8px 0 14px;
-}
-
-.tw-admin-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
-  gap: 4px 16px;
-}
-
-.tw-admin-inline {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  gap: 10px 12px;
-}
-
-.tw-admin-inline > .tw-field {
-  flex: 1 1 220px;
-  margin-bottom: 0;
-}
-
-.tw-admin-inline__action {
-  min-height: 44px;
-  margin-top: 26px;
-}
-
-.tw-admin-actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 10px 12px;
-  margin: 12px 0;
-}
-
-.tw-admin-actions .btn,
-.tw-admin-card .btn {
-  min-height: 44px;
-}
-
-.tw-admin-choice {
-  margin: 0 0 12px;
-  padding: 0;
-  border: 0;
-}
-
-.tw-admin-choice legend {
-  margin-bottom: 2px;
-}
-
-.tw-admin-danger {
-  align-self: flex-start;
-  border-color: rgba(255, 68, 68, 0.5);
-  background: rgba(255, 68, 68, 0.14);
-  color: #ffb3b3;
-}
-
-.tw-admin-danger:hover:not(:disabled) {
-  background: rgba(255, 68, 68, 0.24);
-  color: #fff;
-}
-
-.tw-admin-over {
-  color: var(--error-color);
-}
-
-.tw-admin-clip {
-  display: block;
-  max-width: 40ch;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.tw-admin-table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 13px;
-}
-
-.tw-admin-table th,
-.tw-admin-table td {
-  padding: 6px 8px;
-  border-bottom: 1px solid var(--border-light);
-  color: var(--text-secondary);
-  text-align: left;
-}
-
-.tw-admin-table td:last-child,
-.tw-admin-table th:last-child {
-  text-align: right;
-  font-variant-numeric: tabular-nums;
-}
+/* Import & export and Analytics (§12.10). Layout comes from the shared Twitch styles. */
 
 /* ── Import preview ─────────────────────────────────────────────────────── */
+.tw-import-over {
+  color: #ff9ca3;
+}
+
+.tw-import-source + .tw-field {
+  margin-top: 18px;
+}
+
+.tw-import-count {
+  align-self: center;
+  margin-left: auto;
+}
+
 .tw-import-paste {
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   font-size: 12px;
 }
 
 .tw-import-list {
-  margin: 0;
+  margin: 18px 0 0;
   padding: 0;
   list-style: none;
-  border-top: 1px solid var(--border-light);
+  border-top: 1px solid var(--tw-line);
 }
 
 .tw-import-item {
@@ -157,7 +31,7 @@
   flex-direction: column;
   gap: 6px;
   padding: 12px 0;
-  border-bottom: 1px solid var(--border-light);
+  border-bottom: 1px solid var(--tw-line);
 }
 
 .tw-import-item.is-selected .tw-import-item__name {
@@ -213,7 +87,7 @@
   margin-top: 4px;
   padding: 8px 10px;
   border-radius: 8px;
-  background: var(--bg-tertiary);
+  background: var(--tw-well);
   color: var(--text-primary);
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   white-space: pre-wrap;
@@ -243,7 +117,7 @@
   align-items: center;
   gap: 8px 12px;
   padding: 8px 0;
-  border-bottom: 1px solid var(--border-light);
+  border-bottom: 1px solid var(--tw-line);
 }
 
 .tw-import-report__name {
@@ -252,54 +126,36 @@
 }
 
 /* ── Analytics ──────────────────────────────────────────────────────────── */
-.tw-analytics-range {
-  margin-bottom: 18px;
-}
-
-.tw-analytics-range > .tw-field {
-  flex: 0 1 220px;
-}
-
 .tw-analytics-totals {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
-  gap: 12px;
-  margin: 0 0 22px;
-}
-
-.tw-analytics-totals > div {
-  padding: 14px 16px;
-  border: 1px solid var(--border-light);
-  border-radius: 13px;
-  background: var(--bg-card);
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 22px 24px;
+  margin: 0;
 }
 
 .tw-analytics-totals dt {
   color: var(--text-muted);
-  font-size: 12px;
+  font-size: 13px;
+  font-weight: 500;
 }
 
 .tw-analytics-totals dd {
-  margin: 4px 0 0;
+  margin: 2px 0 0;
   color: var(--text-primary);
-  font-size: 22px;
-  font-weight: 650;
+  font-size: 24px;
   font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  line-height: 1.3;
 }
 
 .tw-analytics-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(420px, 1fr));
-  gap: 16px;
-  margin-bottom: 28px;
+  grid-template-columns: repeat(auto-fit, minmax(min(420px, 100%), 1fr));
+  gap: 22px;
 }
 
 .tw-chart {
   margin: 0;
-  padding: 16px 18px;
-  border: 1px solid var(--border-light);
-  border-radius: 13px;
-  background: var(--bg-card);
 }
 
 .tw-chart__head {
@@ -314,13 +170,13 @@
 .tw-chart__title {
   margin: 0;
   color: var(--text-primary);
-  font-size: 14px;
+  font-size: 15px;
   font-weight: 650;
 }
 
 .tw-chart__value {
   color: var(--text-secondary);
-  font-size: 12px;
+  font-size: 13px;
   font-variant-numeric: tabular-nums;
 }
 
@@ -370,16 +226,28 @@
   cursor: pointer;
 }
 
+.tw-admin-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.tw-admin-table th,
+.tw-admin-table td {
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--border-light);
+  color: var(--text-secondary);
+  text-align: left;
+}
+
+.tw-admin-table td:last-child,
+.tw-admin-table th:last-child {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
 @media (max-width: 768px) {
-  .tw-admin-card {
-    padding: 16px;
-  }
-
-  .tw-analytics-grid {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .tw-admin-inline__action {
-    margin-top: 0;
+  .tw-analytics-totals {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }

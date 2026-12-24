@@ -2,10 +2,9 @@
 import React, { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { LoadFailed, LoadingSpinner } from '@/components/ui';
-import { EmptyState, RecordTable, formatDateTime, tk, twitchErrorMessage, twitchRetry, type Column } from '../shared/ui';
+import { DayLog, EmptyState, LogEntry, StatusChip, tk, twitchErrorMessage, twitchRetry } from '../shared/ui';
 import { songsApi } from './api';
-import { describeStatus, formatSongDuration, requesterLabel, type SongRequest } from './model';
-import './song-requests.css';
+import { describeStatus, formatSongDuration, requesterLabel } from './model';
 
 export const HistoryPanel: React.FC<{ channelId: string }> = ({ channelId }) => {
   const [cursors, setCursors] = useState<Array<number | null>>([null]);
@@ -17,34 +16,34 @@ export const HistoryPanel: React.FC<{ channelId: string }> = ({ channelId }) => 
     placeholderData: (previous) => previous,
   });
 
-  if (history.isError) {
+  if (history.isLoadingError) {
     return <LoadFailed title="History didn't load" message={twitchErrorMessage(history.error)} onRetry={() => history.refetch()} />;
   }
   if (history.isPending) return <LoadingSpinner />;
 
-  const columns: Column<SongRequest>[] = [
-    { key: 'title', header: 'Song', primary: true, render: (row) => <span className="tw-st-text" title={row.title}>{row.title}</span> },
-    { key: 'by', header: 'Requested by', hideOnMobile: true, render: (row) => requesterLabel(row) },
-    { key: 'status', header: 'Result', render: (row) => describeStatus(row.status) },
-    { key: 'len', header: 'Length', hideOnMobile: true, align: 'end', render: (row) => formatSongDuration(row.duration_s) },
-    { key: 'when', header: 'Requested', hideOnMobile: true, render: (row) => (row.created_at ? formatDateTime(row.created_at) : '') },
-  ];
-
   return (
-    <section className="tw-sr-card" aria-labelledby="tw-sr-history-title">
-      <h2 id="tw-sr-history-title" className="tw-st-card__title">History</h2>
-      <p className="tw-st-card__lead">Finished requests are kept for 30 days.</p>
-      <RecordTable
-        rows={history.data.items} columns={columns} rowKey={(row) => row.id} caption="Song history"
-        empty={<EmptyState title="No finished songs yet" description="Songs appear here after they have played, been skipped or been removed." />}
-        footer={(cursors.length > 1 || history.data.next_before_id) ? (
-          <div className="tw-st-pager">
+    <DayLog
+      label="Song history"
+      items={history.data.items}
+      itemKey={(row) => row.id}
+      at={(row) => row.created_at}
+      render={(row) => (
+        <LogEntry name={requesterLabel(row)}
+          actions={<StatusChip tone={row.status === 'played' ? 'active' : 'neutral'}>{describeStatus(row.status)}</StatusChip>}>
+          {row.title} <span className="tw-muted">{formatSongDuration(row.duration_s)}</span>
+        </LogEntry>
+      )}
+      empty={<EmptyState title="No finished songs yet" description="Songs appear here for 30 days after they have played, been skipped or been removed." />}
+      footer={(cursors.length > 1 || history.data.next_before_id) ? (
+        <div className="tw-pager">
+          <span className="tw-muted">Kept for 30 days.</span>
+          <span className="tw-actions">
             <button type="button" className="btn" disabled={cursors.length <= 1} onClick={() => setCursors(cursors.slice(0, -1))}>Newer</button>
             <button type="button" className="btn" disabled={!history.data.next_before_id}
               onClick={() => history.data.next_before_id && setCursors([...cursors, history.data.next_before_id])}>Older</button>
-          </div>
-        ) : undefined}
-      />
-    </section>
+          </span>
+        </div>
+      ) : <span className="tw-muted">Kept for 30 days.</span>}
+    />
   );
 };

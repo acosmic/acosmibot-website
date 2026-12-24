@@ -1,7 +1,6 @@
 /** The per-widget config form, rendered from `WIDGET_FIELDS` (model.ts). */
 import React from 'react';
-import { NumberInput } from '@/components/ui';
-import { Field, Switch } from '../shared/ui';
+import { Field, NumberField, Rows, Switch } from '../shared/ui';
 import { WIDGET_FIELDS, type ConfigProblem, type WidgetConfig, type WidgetKind } from './model';
 
 interface ConfigFieldsProps {
@@ -18,7 +17,7 @@ export const ConfigFields: React.FC<ConfigFieldsProps> = ({ widget, config, onCh
   const errorFor = (key: string) => problems.find((problem) => problem.field === key)?.message;
 
   return (
-    <div className="tw-ov-fields">
+    <Rows>
       {WIDGET_FIELDS[widget].map((field) => {
         const error = errorFor(field.key);
         const id = `${idPrefix}-${field.key}`;
@@ -26,21 +25,16 @@ export const ConfigFields: React.FC<ConfigFieldsProps> = ({ widget, config, onCh
           case 'int':
           case 'float':
             return (
-              <Field key={field.key} id={id} label={field.unit ? `${field.label} (${field.unit})` : field.label}
-                help={field.help ?? `From ${field.min.toLocaleString('en-US')} to ${field.max.toLocaleString('en-US')}.`} error={error}>
-                {(control) => (
-                  <NumberInput {...control} className="form-control" min={field.min} max={field.max} step={field.step ?? 1}
-                    disabled={disabled} value={typeof config[field.key] === 'number' ? config[field.key] as number : null}
-                    onValueChange={(value) => set(field.key, value)} />
-                )}
-              </Field>
+              <NumberField key={field.key} id={id} label={field.label} unit={field.unit} error={error} disabled={disabled}
+                help={field.help ?? `${field.min.toLocaleString('en-US')} to ${field.max.toLocaleString('en-US')}.`}
+                min={field.min} max={field.max} step={field.step}
+                value={typeof config[field.key] === 'number' ? config[field.key] as number : null}
+                onChange={(value) => set(field.key, value)} />
             );
           case 'bool':
             return (
-              <div key={field.key} className="tw-ov-switch">
-                <Switch id={id} label={field.label} description={field.help} disabled={disabled}
-                  checked={config[field.key] === true} onChange={(checked) => set(field.key, checked)} />
-              </div>
+              <Switch key={field.key} id={id} label={field.label} description={field.help} disabled={disabled}
+                checked={config[field.key] === true} onChange={(checked) => set(field.key, checked)} />
             );
           case 'select':
             return (
@@ -80,7 +74,7 @@ export const ConfigFields: React.FC<ConfigFieldsProps> = ({ widget, config, onCh
           }
           case 'text':
             return (
-              <Field key={field.key} id={id} label={field.label} optional help={field.help ?? `At most ${field.maxLength} characters.`} error={error}>
+              <Field key={field.key} id={id} label={field.label} optional wide help={field.help ?? `At most ${field.maxLength} characters.`} error={error}>
                 {(control) => (
                   <input {...control} className="form-control" type="text" maxLength={field.maxLength} disabled={disabled}
                     value={String(config[field.key] ?? '')} onChange={(event) => set(field.key, event.target.value)} />
@@ -91,6 +85,6 @@ export const ConfigFields: React.FC<ConfigFieldsProps> = ({ widget, config, onCh
             return null;
         }
       })}
-    </div>
+    </Rows>
   );
 };

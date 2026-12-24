@@ -1,24 +1,29 @@
 /**
- * Filters (§11.4, §12.3): the moderation settings (each filter as a card, the
- * link allowlist, the strike ladder, the warning message), the blocked terms
- * table with its tester, and raid / follow-bot protection with a manual Shield
+ * Filters (§11.4, §12.3): the moderation settings (each filter as an expandable
+ * row, the link allowlist, the strike ladder, the warning message), the blocked
+ * terms table with its tester, and raid / follow-bot protection with a manual Shield
  * Mode switch. Moderators and the broadcaster are never filtered; that is a
  * rule of the bot, not a setting.
  */
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { FlaskConical, Plus, Shield, ShieldOff, Trash2, TriangleAlert, X } from 'lucide-react';
-import { ConfirmDialog, FeatureToggle, NumberInput } from '@/components/ui';
+import { ConfirmDialog } from '@/components/ui';
 import { showToast } from '@/utils/toast';
 import type { Level, SectionProps } from '../types';
 import {
   DurationInput,
   EditorDrawer,
   EmptyState,
+  ExpandList,
+  ExpandRow,
   Field,
   LevelSelect,
+  NumberField,
+  Panel,
   ReadOnlyNotice,
   RecordTable,
+  Rows,
   SectionPage,
   SettingsSaveBar,
   StatusChip,
@@ -41,6 +46,7 @@ import {
   MATCH_TYPES,
   STRIKE_ACTIONS,
   TERM_ACTIONS,
+  describeFilter,
   describeProtection,
   domainProblem,
   draftFromTerm,
@@ -65,33 +71,41 @@ import {
 } from './model';
 import './moderation.css';
 
-/* ── Filter card ────────────────────────────────────────────────────────── */
+/* ── Filter row ─────────────────────────────────────────────────────────── */
 
 type AnyFilter = Record<string, unknown> & { enabled: boolean; exempt_level: Level; reason: string };
 
-interface FilterCardProps {
+interface FilterRowProps {
   meta: FilterMeta;
   value: AnyFilter;
+  summary: string;
   disabled: boolean;
   onChange: (next: AnyFilter) => void;
+  /** Extra setting rows, and content below them. */
+  rows?: React.ReactNode;
   children?: React.ReactNode;
 }
 
-const FilterCard: React.FC<FilterCardProps> = ({ meta, value, disabled, onChange, children }) => {
+const FilterRow: React.FC<FilterRowProps> = ({ meta, value, summary, disabled, onChange, rows, children }) => {
   const patch = (next: Partial<AnyFilter>) => onChange({ ...value, ...next });
   return (
-    <section className="tw-mod-card" aria-labelledby={`tw-filter-${meta.key}`}>
-      <div className="tw-mod-card__header">
-        <div>
-          <h2 id={`tw-filter-${meta.key}`} className="tw-mod-card__title">{meta.label}</h2>
-          <p className="tw-muted">{meta.description}</p>
-        </div>
-        <Switch label={`${meta.label} filter`} checked={value.enabled} disabled={disabled}
-          onChange={(enabled) => patch({ enabled })} />
-      </div>
-      <div className="tw-mod-grid">
+    <ExpandRow
+      title={meta.label} description={meta.description} summary={value.enabled ? summary : undefined}
+      toggle={{ checked: value.enabled, disabled, label: `${meta.label} filter`, onChange: (enabled) => patch({ enabled }) }}
+    >
+      <Rows>
+        {meta.fields.map((field) => field.kind === 'seconds' ? (
+          <DurationInput key={field.key} label={field.label} help={field.help} min={field.min} max={field.max}
+            units={['s', 'm']} seconds={Number(value[field.key] ?? 0)} disabled={disabled}
+            onChange={(seconds) => patch({ [field.key]: seconds })} />
+        ) : (
+          <NumberField key={field.key} label={field.label} help={field.help} unit={field.unit} min={field.min} max={field.max}
+            value={Number(value[field.key] ?? 0)} disabled={disabled}
+            onChange={(next) => patch({ [field.key]: Math.round(next) })} />
+        ))}
+        {rows}
         <LevelSelect label="Exempt from" value={value.exempt_level} disabled={disabled} min={100}
-          help="This level and above are never checked by this filter. Moderators always are."
+          help="This level and above are never checked by this filter. Moderators are always exempt."
           onChange={(exempt_level) => patch({ exempt_level })} />
         <Field label="Reason in the warning" help="Filled in as $(reason) in the warning message.">
           {(control) => (
@@ -99,22 +113,9 @@ const FilterCard: React.FC<FilterCardProps> = ({ meta, value, disabled, onChange
               disabled={disabled} onChange={(event) => patch({ reason: event.target.value })} />
           )}
         </Field>
-        {meta.fields.map((field) => field.kind === 'seconds' ? (
-          <DurationInput key={field.key} label={field.label} help={field.help} min={field.min} max={field.max}
-            units={['s', 'm']} seconds={Number(value[field.key] ?? 0)} disabled={disabled}
-            onChange={(seconds) => patch({ [field.key]: seconds })} />
-        ) : (
-          <Field key={field.key} label={field.label} help={field.help}>
-            {(control) => (
-              <NumberInput {...control} className="form-control" min={field.min} max={field.max}
-                value={Number(value[field.key] ?? 0)} disabled={disabled}
-                onValueChange={(next) => patch({ [field.key]: Math.round(next) })} />
-            )}
-          </Field>
-        ))}
-      </div>
+      </Rows>
       {children}
-    </section>
+    </ExpandRow>
   );
 };
 
@@ -134,13 +135,15 @@ const AllowlistEditor: React.FC<{ domains: string[]; disabled: boolean; onChange
   };
   return (
     <>
-      <hr className="tw-mod-divider" />
-      <h3 className="tw-mod-subtitle">Allowed domains</h3>
-      <p className="tw-muted">Subdomains are allowed too: twitch.tv also allows clips.twitch.tv and www.twitch.tv.</p>
-      {domains.length > 0 ? (
-        <ul className="tw-mod-chips">
+      <h4 className="tw-mod-subtitle">Allowed domains</h4>
+      <p className="tw-muted">
+        {domains.length === 0 && 'No domains are allowed, so every link is removed. '}
+        Subdomains are allowed too: twitch.tv also allows clips.twitch.tv and www.twitch.tv.
+      </p>
+      {domains.length > 0 && (
+        <ul className="tw-tags" aria-label="Allowed domains">
           {domains.map((domain) => (
-            <li key={domain} className="tw-mod-chip">
+            <li key={domain}>
               {domain}
               <button type="button" className="tw-icon-button" aria-label={`Remove ${domain}`} disabled={disabled}
                 onClick={() => onChange(domains.filter((item) => item !== domain))}>
@@ -149,21 +152,21 @@ const AllowlistEditor: React.FC<{ domains: string[]; disabled: boolean; onChange
             </li>
           ))}
         </ul>
-      ) : <p className="tw-muted">No domains are allowed; every link is removed.</p>}
-      <div className="tw-mod-row">
-        <Field label="Add a domain" error={problem}>
+      )}
+      <div className="tw-toolbar">
+        <Field label="Add a domain" className="tw-mod-domain">
           {(control) => (
             <input {...control} className="form-control" placeholder="example.com" value={text} disabled={disabled}
+              autoCapitalize="none" spellCheck={false} aria-invalid={problem ? true : undefined}
               maxLength={253} onChange={(event) => { setText(event.target.value); setProblem(null); }}
               onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); add(); } }} />
           )}
         </Field>
-        <div className="tw-field">
-          <button type="button" className="btn" disabled={disabled || !text.trim()} onClick={add}>
-            <Plus size={16} aria-hidden="true" /> Allow
-          </button>
-        </div>
+        <button type="button" className="btn" disabled={disabled || !text.trim()} onClick={add}>
+          <Plus size={16} aria-hidden="true" /> Allow
+        </button>
       </div>
+      {problem && <p className="tw-field__error" role="alert">{problem}</p>}
     </>
   );
 };
@@ -172,15 +175,24 @@ const AllowlistEditor: React.FC<{ domains: string[]; disabled: boolean; onChange
 
 const LadderEditor: React.FC<{ ladder: StrikeStep[]; disabled: boolean; onChange: (ladder: StrikeStep[]) => void }> = ({ ladder, disabled, onChange }) => {
   const problem = ladderProblem(ladder);
+  // Steps have no id of their own; stable keys keep each step's unit choice with it when an earlier one is removed.
+  const keys = useRef<number[]>([]);
+  const nextKey = useRef(0);
+  while (keys.current.length < ladder.length) keys.current.push(nextKey.current++);
+  keys.current.length = ladder.length;
+  const removeStep = (index: number) => {
+    keys.current.splice(index, 1);
+    onChange(ladder.filter((_, i) => i !== index));
+  };
   const update = (index: number, next: Partial<StrikeStep>) =>
     onChange(ladder.map((step, i) => (i === index ? { ...step, ...next } : step)));
   return (
     <>
       <ol className="tw-mod-ladder">
         {ladder.map((step, index) => (
-          <li key={index} className="tw-mod-ladder__step">
-            <span className="tw-mod-ladder__label">Strike {index + 1}{index === ladder.length - 1 ? '+' : ''}</span>
-            <Field label="Action">
+          <li key={keys.current[index]}>
+            <span className="tw-mod-ladder__label">Strike {index + 1}{index === ladder.length - 1 && ladder.length > 1 ? ' and up' : ''}</span>
+            <Field label={`Strike ${index + 1} action`}>
               {(control) => (
                 <select {...control} className="form-select" value={step.action} disabled={disabled}
                   onChange={(event) => {
@@ -192,16 +204,13 @@ const LadderEditor: React.FC<{ ladder: StrikeStep[]; disabled: boolean; onChange
               )}
             </Field>
             {step.action === 'timeout' ? (
-              <DurationInput label="Timeout length" seconds={step.duration_s} min={1} max={LIMITS.maxTimeoutS}
+              <DurationInput label={`Strike ${index + 1} timeout length`} seconds={step.duration_s} min={1} max={LIMITS.maxTimeoutS}
                 disabled={disabled} onChange={(duration_s) => update(index, { duration_s })} />
             ) : <span aria-hidden="true" />}
-            <div className="tw-field">
-              <button type="button" className="tw-icon-button" aria-label={`Remove strike ${index + 1}`}
-                disabled={disabled || ladder.length <= 1}
-                onClick={() => onChange(ladder.filter((_, i) => i !== index))}>
-                <Trash2 aria-hidden="true" />
-              </button>
-            </div>
+            <button type="button" className="tw-icon-button" aria-label={`Remove strike ${index + 1}`} title="Remove"
+              disabled={disabled || ladder.length <= 1} onClick={() => removeStep(index)}>
+              <Trash2 aria-hidden="true" />
+            </button>
           </li>
         ))}
       </ol>
@@ -282,7 +291,7 @@ const BlockedTerms: React.FC<{ channelId: string; enabled: boolean; canEdit: boo
 
   const columns: Column<BlockedTerm>[] = [
     { key: 'pattern', header: 'Pattern', primary: true, render: (term) => <span className="tw-mod-pattern">{term.pattern}</span> },
-    { key: 'type', header: 'Type', render: (term) => matchLabel(term.match_type), width: '150px' },
+    { key: 'type', header: 'Match', render: (term) => matchLabel(term.match_type), width: '170px' },
     { key: 'action', header: 'Action', render: actionText, width: '190px' },
     { key: 'exempt', header: 'Exempt from', render: (term) => levelLabel(term.exempt_level), hideOnMobile: true, width: '140px' },
     {
@@ -296,15 +305,18 @@ const BlockedTerms: React.FC<{ channelId: string; enabled: boolean; canEdit: boo
   const serverError = save.error ? twitchErrorMessage(save.error) : null;
 
   return (
-    <section className="tw-mod-card" aria-labelledby="tw-blocked-terms">
-      <div className="tw-mod-card__header">
-        <div>
-          <h2 id="tw-blocked-terms" className="tw-mod-card__title">Blocked terms</h2>
-          <p className="tw-muted">Checked before every other filter. Each term has its own action instead of the strike ladder. The warning never repeats the term.</p>
-        </div>
-        <Switch label="Blocked terms" checked={enabled} disabled={!canEdit} onChange={onToggle} />
-      </div>
-      {list.isError ? (
+    <Panel
+      flush
+      title="Blocked terms"
+      description="Checked before every other filter. Each term has its own action instead of the strikes above. The warning never repeats the term."
+      toggle={{ checked: enabled, disabled: !canEdit, onChange: onToggle }}
+      actions={canEdit && (
+        <button type="button" className="btn primary" disabled={atLimit || list.isPending} onClick={() => open(null)}>
+          <Plus size={16} aria-hidden="true" /> Add term
+        </button>
+      )}
+    >
+      {list.isLoadingError ? (
         <div className="tw-inline-failed">
           <span>Blocked terms didn't load. {twitchErrorMessage(list.error)}</span>
           <button type="button" className="btn" onClick={() => list.refetch()}>Retry</button>
@@ -317,17 +329,14 @@ const BlockedTerms: React.FC<{ channelId: string; enabled: boolean; canEdit: boo
           caption="Blocked terms"
           onRowClick={canEdit ? (term) => open(term) : undefined}
           rowLabel={(term) => `Edit blocked term ${term.pattern}`}
-          toolbar={(
-            <div className="tw-mod-toolbar">
-              <span className="tw-muted">
-                {list.isPending ? 'Loading…' : `${terms.length} of ${list.data?.limit ?? 500} terms, ${regexCount} of ${list.data?.regex_limit ?? 50} regular expressions`}
-              </span>
-              <button type="button" className="btn primary" disabled={!canEdit || atLimit || list.isPending} onClick={() => open(null)}>
-                <Plus size={16} aria-hidden="true" /> Add term
-              </button>
-            </div>
+          footer={(
+            <span className="tw-muted">
+              {`${terms.length} of ${list.data?.limit ?? 500} terms, ${regexCount} of ${list.data?.regex_limit ?? 50} regular expressions`}
+            </span>
           )}
-          empty={<EmptyState title="No blocked terms" description="Add words, phrases or patterns the bot should remove from chat." />}
+          empty={list.isPending
+            ? <p className="tw-muted" role="status">Loading…</p>
+            : <EmptyState title="No blocked terms" description="Add words, phrases or patterns the bot should remove from chat." />}
         />
       )}
 
@@ -414,49 +423,40 @@ const BlockedTerms: React.FC<{ channelId: string; enabled: boolean; canEdit: boo
           <p>Messages with <span className="tw-mod-pattern">{confirmDelete.pattern}</span> will no longer be removed.</p>
         </ConfirmDialog>
       )}
-    </section>
+    </Panel>
   );
 };
 
 /* ── Protection ─────────────────────────────────────────────────────────── */
 
-interface ProtectionCardProps<T extends RaidProtection | FollowBotProtection> {
-  id: string;
+interface ProtectionRowProps<T extends RaidProtection | FollowBotProtection> {
   title: string;
   description: string;
+  summary: string;
   value: T;
   disabled: boolean;
   onChange: (next: T) => void;
   children: React.ReactNode;
 }
 
-function ProtectionCard<T extends RaidProtection | FollowBotProtection>({ id, title, description, value, disabled, onChange, children }: ProtectionCardProps<T>) {
+function ProtectionRow<T extends RaidProtection | FollowBotProtection>({ title, description, summary, value, disabled, onChange, children }: ProtectionRowProps<T>) {
   const patch = (next: Partial<T>) => onChange({ ...value, ...next });
   return (
-    <section className="tw-mod-card" aria-labelledby={id}>
-      <div className="tw-mod-card__header">
-        <div>
-          <h2 id={id} className="tw-mod-card__title">{title}</h2>
-          <p className="tw-muted">{description}</p>
-        </div>
-        <Switch label={title} checked={value.enabled} disabled={disabled} onChange={(enabled) => patch({ enabled } as Partial<T>)} />
-      </div>
-      <div className="tw-mod-grid">
+    <ExpandRow title={title} description={description} summary={value.enabled ? summary : undefined}
+      toggle={{ checked: value.enabled, disabled, onChange: (enabled) => patch({ enabled } as Partial<T>) }}>
+      <Rows>
         {children}
-        <Field label="Followers-only: minimum follow age (minutes)" help="0 lets any follower chat.">
-          {(control) => (
-            <NumberInput {...control} className="form-control" min={0} max={129_600} value={value.followers_only_minutes}
-              disabled={disabled} onValueChange={(next) => patch({ followers_only_minutes: Math.round(next) } as Partial<T>)} />
-          )}
-        </Field>
+        <NumberField label="Followers must have followed for" help="While protection is on. 0 lets any follower chat." unit="minutes"
+          min={0} max={129_600} value={value.followers_only_minutes} disabled={disabled}
+          onChange={(next) => patch({ followers_only_minutes: Math.round(next) } as Partial<T>)} />
         <DurationInput label="Keep it on for" seconds={value.duration_s}
           min={'follows_per_minute' in value ? 60 : 30} max={'follows_per_minute' in value ? 7200 : 3600}
           units={['s', 'm']} disabled={disabled} onChange={(duration_s) => patch({ duration_s } as Partial<T>)} />
-      </div>
-      <Switch label="Also turn on Shield Mode" checked={value.shield_mode} disabled={disabled}
-        description="Ended afterwards only if Acosmibot turned it on."
-        onChange={(shield_mode) => patch({ shield_mode } as Partial<T>)} />
-    </section>
+        <Switch label="Also turn on Shield Mode" checked={value.shield_mode} disabled={disabled}
+          description="Ended afterwards only if Acosmibot turned it on."
+          onChange={(shield_mode) => patch({ shield_mode } as Partial<T>)} />
+      </Rows>
+    </ExpandRow>
   );
 }
 
@@ -467,18 +467,20 @@ const ShieldControls: React.FC<{ channelId: string }> = ({ channelId }) => {
     onSuccess: (result) => showToast(describeProtection(result), result.errors.length ? 'error' : 'success'),
   });
   return (
-    <section className="tw-mod-card" aria-labelledby="tw-shield">
-      <h2 id="tw-shield" className="tw-mod-card__title">Shield Mode</h2>
-      <p className="tw-muted">Turn on Twitch's Shield Mode now, using the Shield Mode options set on Twitch. It stays on until you turn it off.</p>
-      <div className="tw-mod-row">
-        <button type="button" className="btn primary" disabled={toggle.isPending} onClick={() => toggle.mutate(true)}>
-          <Shield size={16} aria-hidden="true" /> Turn on Shield Mode
-        </button>
-        <button type="button" className="btn" disabled={toggle.isPending} onClick={() => toggle.mutate(false)}>
-          <ShieldOff size={16} aria-hidden="true" /> Turn off Shield Mode
-        </button>
-      </div>
-    </section>
+    <Panel
+      title="Shield Mode"
+      description="Turn on Twitch's Shield Mode now, with the options you set on Twitch. It stays on until you turn it off."
+      actions={(
+        <>
+          <button type="button" className="btn" disabled={toggle.isPending} onClick={() => toggle.mutate(false)}>
+            <ShieldOff size={16} aria-hidden="true" /> Turn off
+          </button>
+          <button type="button" className="btn primary" disabled={toggle.isPending} onClick={() => toggle.mutate(true)}>
+            <Shield size={16} aria-hidden="true" /> Turn on
+          </button>
+        </>
+      )}
+    />
   );
 };
 
@@ -506,94 +508,96 @@ export const FiltersPage: React.FC<SectionProps> = ({ channelId, channel, role }
     >
       {!settings.canWrite && <ReadOnlyNotice required={settings.writeRole} role={role} what="the filters" />}
       {(notPermitted || !botIsModerator) && (
-        <div className="tw-banner tw-banner--error" role="status">
+        <div className={`tw-banner tw-banner--${notPermitted ? 'error' : 'warning'}`} role="status">
           <TriangleAlert aria-hidden="true" />
           <p>
             {notPermitted
               ? 'Twitch refused a moderation action. Until Acosmibot is a moderator with the right permissions, filtered messages stay in chat.'
               : 'Acosmibot is not a moderator here. It acts with your permissions where Twitch allows; make it a moderator from the overview for reliable moderation.'}
           </p>
-          <span />
         </div>
       )}
       {form && (
-        <div className="tw-mod-stack">
-          <FeatureToggle
-            label="Chat filters"
-            description="Turn every filter and blocked term on or off at once. !filters on and !filters off do the same in chat."
-            enabled={form.enabled}
-            onChange={(enabled) => settings.canWrite && settings.setForm({ enabled })}
-          />
+        <>
+          <Panel
+            flush
+            title="Chat filters"
+            description="Turns every filter and blocked term on or off at once. !filters on and !filters off do the same in chat."
+            toggle={{ checked: form.enabled, disabled, onChange: (enabled) => settings.setForm({ enabled }) }}
+          >
+            <ExpandList>
+              {FILTERS.map((meta) => (
+                <FilterRow key={meta.key} meta={meta} value={form[meta.key] as unknown as AnyFilter} disabled={disabled}
+                  summary={describeFilter(meta.key, form)}
+                  onChange={(next) => setFilter(meta.key, next)}
+                  rows={meta.key === 'links' && (
+                    <Switch label="Treat bare domains as links" checked={form.links.block_bare_domains} disabled={disabled}
+                      description="example.com without https:// counts as a link."
+                      onChange={(block_bare_domains) => settings.updateForm((c) => ({ ...c, links: { ...c.links, block_bare_domains } }))} />
+                  )}
+                >
+                  {meta.key === 'links' && (
+                    <AllowlistEditor domains={form.links.allowlist} disabled={disabled}
+                      onChange={(allowlist) => settings.updateForm((c) => ({ ...c, links: { ...c.links, allowlist } }))} />
+                  )}
+                </FilterRow>
+              ))}
+            </ExpandList>
+          </Panel>
 
-          <section className="tw-mod-card" aria-labelledby="tw-mod-actions">
-            <h2 id="tw-mod-actions" className="tw-mod-card__title">What happens to a filtered message</h2>
-            <p className="tw-muted">Each filter violation adds a strike. The number of strikes in the window picks the step; the last step repeats.</p>
+          <Panel
+            title="What happens to a filtered message"
+            description="Each filtered message is a strike against the chatter. The number of recent strikes picks the action."
+          >
             <LadderEditor ladder={form.ladder} disabled={disabled} onChange={(ladder) => settings.setForm({ ladder })} />
-            <hr className="tw-mod-divider" />
-            <div className="tw-mod-grid">
-              <DurationInput label="Strikes are forgotten after" seconds={form.strike_window_s} min={60} max={86_400}
-                units={['m', 'h']} disabled={disabled} onChange={(strike_window_s) => settings.setForm({ strike_window_s })} />
-              <DurationInput label="At most one warning message per" seconds={form.warning_cooldown_s} min={0} max={3600}
-                units={['s', 'm']} disabled={disabled} help="0 sends a warning for every action."
-                onChange={(warning_cooldown_s) => settings.setForm({ warning_cooldown_s })} />
+            <div className="tw-block">
+              <Rows>
+                <DurationInput label="Forget strikes after" seconds={form.strike_window_s} min={60} max={86_400}
+                  units={['m', 'h']} disabled={disabled} onChange={(strike_window_s) => settings.setForm({ strike_window_s })} />
+                <DurationInput label="Post at most one warning every" seconds={form.warning_cooldown_s} min={0} max={3600}
+                  units={['s', 'm']} disabled={disabled} help="0 posts a warning for every action."
+                  onChange={(warning_cooldown_s) => settings.setForm({ warning_cooldown_s })} />
+                <TemplateField
+                  label="Warning message" value={form.warning_template} maxLength={LIMITS.warningChars} context="other"
+                  contextVars={['user', 'reason']} field="moderation.warning_template" rows={2}
+                  issues={settings.issuesFor('moderation.warning_template')} disabled={disabled}
+                  help="Posted in chat after an action, except Twitch warnings, which Twitch shows itself. Leave empty to post nothing."
+                  onChange={(warning_template) => settings.setForm({ warning_template })}
+                />
+              </Rows>
             </div>
-            <TemplateField
-              label="Warning message" value={form.warning_template} maxLength={LIMITS.warningChars} context="other"
-              contextVars={['user', 'reason']} field="moderation.warning_template" rows={2}
-              issues={settings.issuesFor('moderation.warning_template')} disabled={disabled}
-              help="Posted in chat after an action, except Twitch warnings, which Twitch shows itself. Leave empty to post nothing."
-              onChange={(warning_template) => settings.setForm({ warning_template })}
-            />
-          </section>
+          </Panel>
 
           <BlockedTerms channelId={channelId} enabled={form.blocked_terms_enabled} canEdit={settings.canWrite}
             onToggle={(blocked_terms_enabled) => settings.setForm({ blocked_terms_enabled })} />
 
-          {FILTERS.map((meta) => (
-            <FilterCard key={meta.key} meta={meta} value={form[meta.key] as unknown as AnyFilter} disabled={disabled}
-              onChange={(next) => setFilter(meta.key, next)}>
-              {meta.key === 'links' && (
-                <>
-                  <Switch label="Treat bare domains as links" checked={form.links.block_bare_domains} disabled={disabled}
-                    description="example.com without https:// counts as a link."
-                    onChange={(block_bare_domains) => settings.updateForm((c) => ({ ...c, links: { ...c.links, block_bare_domains } }))} />
-                  <AllowlistEditor domains={form.links.allowlist} disabled={disabled}
-                    onChange={(allowlist) => settings.updateForm((c) => ({ ...c, links: { ...c.links, allowlist } }))} />
-                </>
-              )}
-            </FilterCard>
-          ))}
-
-          <ProtectionCard
-            id="tw-raid-protection" title="Raid protection" value={form.raid_protection} disabled={disabled}
-            description="When a large raid arrives, turn on followers-only mode (and optionally Shield Mode), then restore the previous chat settings."
-            onChange={(raid_protection) => settings.setForm({ raid_protection })}
-          >
-            <Field label="Raids of at least (viewers)">
-              {(control) => (
-                <NumberInput {...control} className="form-control" min={1} max={1_000_000} value={form.raid_protection.min_viewers}
+          <Panel flush title="Protection" description="Slows chat down by itself when something unusual happens, then puts the previous chat settings back.">
+            <ExpandList>
+              <ProtectionRow
+                title="Raid protection" value={form.raid_protection} disabled={disabled}
+                summary={`Raids of ${form.raid_protection.min_viewers.toLocaleString()} or more`}
+                description="Turns on followers-only mode when a large raid arrives."
+                onChange={(raid_protection) => settings.setForm({ raid_protection })}
+              >
+                <NumberField label="Raids of at least" unit="viewers" min={1} max={1_000_000} value={form.raid_protection.min_viewers}
                   disabled={disabled}
-                  onValueChange={(next) => settings.updateForm((c) => ({ ...c, raid_protection: { ...c.raid_protection, min_viewers: Math.round(next) } }))} />
-              )}
-            </Field>
-          </ProtectionCard>
-
-          <ProtectionCard
-            id="tw-follow-protection" title="Follow-bot protection" value={form.follow_bot_protection} disabled={disabled}
-            description="When follows arrive faster than usual, turn on followers-only mode (and optionally Shield Mode) for a while."
-            onChange={(follow_bot_protection) => settings.setForm({ follow_bot_protection })}
-          >
-            <Field label="More follows than this in one minute">
-              {(control) => (
-                <NumberInput {...control} className="form-control" min={5} max={10_000} value={form.follow_bot_protection.follows_per_minute}
+                  onChange={(next) => settings.updateForm((c) => ({ ...c, raid_protection: { ...c.raid_protection, min_viewers: Math.round(next) } }))} />
+              </ProtectionRow>
+              <ProtectionRow
+                title="Follow-bot protection" value={form.follow_bot_protection} disabled={disabled}
+                summary={`Over ${form.follow_bot_protection.follows_per_minute.toLocaleString()} follows a minute`}
+                description="Turns on followers-only mode when follows arrive faster than usual."
+                onChange={(follow_bot_protection) => settings.setForm({ follow_bot_protection })}
+              >
+                <NumberField label="Follows in one minute, more than" min={5} max={10_000} value={form.follow_bot_protection.follows_per_minute}
                   disabled={disabled}
-                  onValueChange={(next) => settings.updateForm((c) => ({ ...c, follow_bot_protection: { ...c.follow_bot_protection, follows_per_minute: Math.round(next) } }))} />
-              )}
-            </Field>
-          </ProtectionCard>
+                  onChange={(next) => settings.updateForm((c) => ({ ...c, follow_bot_protection: { ...c.follow_bot_protection, follows_per_minute: Math.round(next) } }))} />
+              </ProtectionRow>
+            </ExpandList>
+          </Panel>
 
           <ShieldControls channelId={channelId} />
-        </div>
+        </>
       )}
       <SettingsSaveBar settings={settings} validationMessage={problem ?? undefined} />
     </SectionPage>

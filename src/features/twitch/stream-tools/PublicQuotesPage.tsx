@@ -4,14 +4,12 @@
  */
 import React, { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Search } from 'lucide-react';
 import { LoadFailed, LoadingSpinner } from '@/components/ui';
 import { publicKey } from '../shared/queryKeys';
 import { twitchRetry } from '../shared/api';
-import { EmptyState, Field } from '../shared/ui';
-import { formatDateTime } from '../shared/ui/format';
+import { EmptyState, Pager, Panel, SearchField, When } from '../shared/ui';
 import { publicQuotesApi } from './api';
-import { QUOTE_LIMITS, describePage, quoteQuery } from './model';
+import { QUOTE_LIMITS, quoteQuery } from './model';
 import './stream-tools.css';
 
 export const PublicQuotesPage: React.FC<{ login: string }> = ({ login }) => {
@@ -26,7 +24,7 @@ export const PublicQuotesPage: React.FC<{ login: string }> = ({ login }) => {
     placeholderData: (previous) => previous,
   });
 
-  if (query.isError) {
+  if (query.isLoadingError) {
     return (
       <LoadFailed
         title="Quotes didn't load"
@@ -38,23 +36,17 @@ export const PublicQuotesPage: React.FC<{ login: string }> = ({ login }) => {
   if (query.isPending) return <LoadingSpinner />;
 
   const { items, total } = query.data;
-  const lastPage = Math.max(0, Math.ceil(total / QUOTE_LIMITS.pageSize) - 1);
 
   return (
-    <section aria-labelledby="tw-public-quotes-title" className="tw-st-stack">
+    <section aria-labelledby="tw-public-quotes-title" className="tw-stack">
       <h2 id="tw-public-quotes-title" className="tw-section-title">Quotes</h2>
       <form
-        className="tw-st-inline"
+        className="tw-toolbar"
         role="search"
         onSubmit={(event) => { event.preventDefault(); setSearch(searchText.trim()); setPage(0); }}
       >
-        <Field label="Search quotes" hideLabel>
-          {(control) => (
-            <input {...control} className="form-control" type="search" placeholder="Search the quotes" maxLength={QUOTE_LIMITS.searchMax}
-              value={searchText} onChange={(event) => setSearchText(event.target.value)} />
-          )}
-        </Field>
-        <button type="submit" className="btn"><Search size={16} aria-hidden="true" /> Search</button>
+        <SearchField label="Search the quotes" value={searchText} onChange={setSearchText} maxLength={QUOTE_LIMITS.searchMax} />
+        <button type="submit" className="btn">Search</button>
         {search && <button type="button" className="btn" onClick={() => { setSearchText(''); setSearch(''); setPage(0); }}>Clear</button>}
       </form>
       {items.length === 0 ? (
@@ -63,30 +55,26 @@ export const PublicQuotesPage: React.FC<{ login: string }> = ({ login }) => {
           description={search ? 'Try fewer or different words.' : 'Quotes appear here once the channel has added some.'}
         />
       ) : (
-        <div aria-live="polite">
-          <ul className="tw-link-ledger" style={{ listStyle: 'none', padding: 0 }}>
+        <Panel>
+          <ul className="tw-st-quotes" aria-live="polite">
             {items.map((quote) => (
-              <li key={quote.number} className="tw-st-public-quote">
-                <blockquote className="tw-st-quote">&ldquo;{quote.text}&rdquo;</blockquote>
-                <small>
-                  #{quote.number}
-                  {quote.quoted_name ? ` · ${quote.quoted_name}` : ''}
-                  {quote.category_name ? ` · ${quote.category_name}` : ''}
-                  {quote.created_at ? ` · ${formatDateTime(quote.created_at)}` : ''}
-                </small>
+              <li key={quote.number}>
+                <span className="tw-st-quotes__number">#{quote.number}</span>
+                <div>
+                  <blockquote>“{quote.text}”</blockquote>
+                  <small>
+                    {[quote.quoted_name, quote.category_name].filter(Boolean).join(', ')}
+                    {(quote.quoted_name || quote.category_name) && quote.created_at ? ', ' : ''}
+                    <When value={quote.created_at} />
+                  </small>
+                </div>
               </li>
             ))}
           </ul>
-          {total > QUOTE_LIMITS.pageSize && (
-            <div className="tw-st-pager">
-              <span className="tw-muted">{describePage(page, QUOTE_LIMITS.pageSize, items.length, total)}</span>
-              <span className="tw-st-row-actions">
-                <button type="button" className="btn" disabled={page === 0} onClick={() => setPage(page - 1)}>Previous</button>
-                <button type="button" className="btn" disabled={page >= lastPage} onClick={() => setPage(page + 1)}>Next</button>
-              </span>
-            </div>
-          )}
-        </div>
+        </Panel>
+      )}
+      {total > QUOTE_LIMITS.pageSize && items.length > 0 && (
+        <Pager page={page} pageSize={QUOTE_LIMITS.pageSize} shown={items.length} total={total} onPage={setPage} />
       )}
     </section>
   );

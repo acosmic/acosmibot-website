@@ -13,7 +13,6 @@ import {
   counterNameProblem,
   counterValueProblem,
   describeBinding,
-  describePage,
   describeShoutout,
   draftFromBinding,
   draftFromReward,
@@ -75,12 +74,6 @@ test('quoteQuery builds a bounded offset query and drops an empty search', () =>
   assert.equal(quoteQuery('  cats  and dogs ', 2), '?q=cats+and+dogs&offset=100&limit=50');
   assert.equal(quoteQuery('a'.repeat(300), 0).match(/q=(a+)/)?.[1].length, 100);
   assert.equal(quoteQuery('x', -3), '?q=x&offset=0&limit=50');
-});
-
-test('describePage reports the visible range', () => {
-  assert.equal(describePage(0, 50, 50, 120), '1–50 of 120');
-  assert.equal(describePage(2, 50, 20, 120), '101–120 of 120');
-  assert.equal(describePage(0, 50, 0, 0), 'No results');
 });
 
 // ── counters ─────────────────────────────────────────────────────────────

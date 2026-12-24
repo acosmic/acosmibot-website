@@ -7,7 +7,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { Pause, Play, SkipForward, Volume2, VolumeX } from 'lucide-react';
-import { tk, twitchErrorMessage } from '../shared/ui';
+import { Panel, tk, twitchErrorMessage } from '../shared/ui';
 import { songsApi } from './api';
 import {
   PLAYER_STATE, START_TIMEOUT_MS, describePlayerError, formatSongDuration, planPlayer, requesterLabel,
@@ -36,7 +36,9 @@ export const PlayerPanel: React.FC<Props> = ({ channelId, queue, volume, fallbac
   const [playerState, setPlayerState] = useState<number>(PLAYER_STATE.UNSTARTED);
   const [blocked, setBlocked] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
-  const [localVolume, setLocalVolume] = useState(volume);
+  // Null until the slider is moved, so the saved volume still applies when settings load after the queue.
+  const [ownVolume, setOwnVolume] = useState<number | null>(null);
+  const localVolume = ownVolume ?? volume;
   const [muted, setMuted] = useState(false);
   const [progress, setProgress] = useState({ time: 0, duration: 0 });
   const [tick, setTick] = useState(0);
@@ -49,6 +51,7 @@ export const PlayerPanel: React.FC<Props> = ({ channelId, queue, volume, fallbac
   const lastIdleStartRef = useRef<number | null>(null);
   const startTimerRef = useRef<number | null>(null);
   const volumeRef = useRef(localVolume);
+  volumeRef.current = localVolume;
   const channelRef = useRef(channelId);
   channelRef.current = channelId;
 
@@ -165,10 +168,12 @@ export const PlayerPanel: React.FC<Props> = ({ channelId, queue, volume, fallbac
   }, []);
 
   const onVolume = (value: number) => {
-    setLocalVolume(value);
-    volumeRef.current = value;
-    try { playerRef.current?.setVolume(value); } catch { /* not ready */ }
+    setOwnVolume(value);
   };
+
+  useEffect(() => {
+    try { playerRef.current?.setVolume(localVolume); } catch { /* not ready */ }
+  }, [localVolume]);
 
   const togglePlay = () => {
     const player = playerRef.current;
@@ -189,67 +194,66 @@ export const PlayerPanel: React.FC<Props> = ({ channelId, queue, volume, fallbac
 
   const playing = playerState === PLAYER_STATE.PLAYING;
 
-  return (
-    <section className="tw-sr-card" aria-labelledby="tw-sr-player-title">
-      <h2 id="tw-sr-player-title" className="tw-st-card__title">Player</h2>
-      {!armed ? (
-        <div className="tw-sr-gate" role="status">
-          <p className="tw-sr-gate__lead"><strong>The player is off.</strong> Your browser only allows sound after you press a button, so nothing plays until you start it here.</p>
-          <p className="tw-muted">Start it in one tab only. If two tabs play, you hear the songs twice (the queue still advances once).</p>
+  if (!armed) {
+    return (
+      <Panel
+        title="Player" state={{ tone: 'neutral', label: 'Off' }}
+        description="Your browser only allows sound after you press a button, so nothing plays until you start it. Start it in one tab only, or you hear each song twice."
+        actions={(
           <button type="button" className="btn primary" onClick={() => setArmed(true)}>
             <Play size={16} aria-hidden="true" /> Start player
           </button>
+        )}
+      />
+    );
+  }
+
+  return (
+    <Panel className="tw-sr-player" tone={playing ? 'live' : 'default'}>
+      <div className="tw-sr-frame" ref={hostRef} aria-hidden={!current} />
+      <div className="tw-sr-side">
+        <div aria-live="polite">
+          {current ? (
+            <>
+              <p className="tw-sr-now">{current.title}</p>
+              <p className="tw-muted">{current.channel_title}, requested by {requesterLabel(current)}, {formatSongDuration(current.duration_s)}</p>
+            </>
+          ) : (
+            <>
+              <p className="tw-sr-now">{phase === 'failed' ? 'The player could not start' : 'Nothing is playing'}</p>
+              {phase !== 'failed' && <p className="tw-muted">Add a song, or turn on the fallback playlist in Settings.</p>}
+            </>
+          )}
         </div>
-      ) : (
-        <div className="tw-sr-player">
-          <div className="tw-sr-frame" ref={hostRef} aria-hidden={!current} />
-          <div className="tw-sr-now" aria-live="polite">
-            {current ? (
-              <>
-                <p className="tw-sr-now__title">{current.title}</p>
-                <p className="tw-muted">{current.channel_title} · requested by {requesterLabel(current)} · {formatSongDuration(current.duration_s)}</p>
-              </>
-            ) : (
-              <p className="tw-muted">
-                {phase === 'failed' ? 'The player could not start.' : 'Nothing is playing. Add a song or turn on the fallback playlist.'}
-              </p>
-            )}
-          </div>
-          {current && (
-            <div className="tw-sr-progress" role="progressbar" aria-label="Song progress" aria-valuemin={0}
-              aria-valuemax={Math.max(1, Math.round(progress.duration || current.duration_s))} aria-valuenow={Math.round(progress.time)}>
-              <span style={{ width: `${progress.duration > 0 ? Math.min(100, (progress.time / progress.duration) * 100) : 0}%` }} />
-            </div>
-          )}
-          {blocked && (
-            <p className="tw-sr-warning" role="alert">
-              Your browser is holding the song back. Press Play to let it start.
-            </p>
-          )}
-          {notice && <p className="tw-sr-warning" role="status">{notice}</p>}
-          {phase === 'failed' && (
-            <button type="button" className="btn" onClick={() => { setNotice(null); setPhase('off'); }}>Try again</button>
-          )}
-          <div className="tw-sr-controls">
+        <div className="tw-sr-progress" role="progressbar" aria-label="Song progress" aria-valuemin={0}
+          aria-valuemax={Math.max(1, Math.round(progress.duration || current?.duration_s || 1))} aria-valuenow={current ? Math.round(progress.time) : 0}>
+          <span style={{ width: `${current && progress.duration > 0 ? Math.min(100, (progress.time / progress.duration) * 100) : 0}%` }} />
+        </div>
+        {blocked && <p className="tw-sr-warning" role="alert">Your browser is holding the song back. Press Play to let it start.</p>}
+        {notice && <p className="tw-sr-warning" role="status">{notice}</p>}
+        <div className="tw-actions">
+          {phase === 'failed' ? (
+            <button type="button" className="btn primary" onClick={() => { setNotice(null); setPhase('off'); }}>Try again</button>
+          ) : (
             <button type="button" className="btn primary" onClick={togglePlay} disabled={!current || phase !== 'ready'}>
               {playing ? <Pause size={16} aria-hidden="true" /> : <Play size={16} aria-hidden="true" />}
               {playing ? 'Pause' : 'Play'}
             </button>
-            <button type="button" className="btn" onClick={skip} disabled={!current}>
-              <SkipForward size={16} aria-hidden="true" /> Skip
+          )}
+          <button type="button" className="btn" onClick={skip} disabled={!current}>
+            <SkipForward size={16} aria-hidden="true" /> Skip
+          </button>
+          <span className="tw-sr-volume">
+            <button type="button" className="tw-icon-button" onClick={toggleMute} disabled={phase !== 'ready'} aria-pressed={muted}
+              aria-label={muted ? 'Unmute' : 'Mute'} title={muted ? 'Unmute' : 'Mute'}>
+              {muted ? <VolumeX aria-hidden="true" /> : <Volume2 aria-hidden="true" />}
             </button>
-            <button type="button" className="btn" onClick={toggleMute} disabled={phase !== 'ready'} aria-pressed={muted}>
-              {muted ? <VolumeX size={16} aria-hidden="true" /> : <Volume2 size={16} aria-hidden="true" />}
-              {muted ? 'Unmute' : 'Mute'}
-            </button>
-            <label className="tw-sr-volume">
-              <span>Volume {localVolume}</span>
-              <input type="range" min={0} max={100} value={localVolume} onChange={(event) => onVolume(Number(event.target.value))} />
-            </label>
-          </div>
-          <p className="tw-muted">The volume here is for this tab. The default is in Settings.</p>
+            <input type="range" min={0} max={100} value={localVolume} aria-label="Volume in this tab"
+              onChange={(event) => onVolume(Number(event.target.value))} />
+            <span aria-hidden="true">{localVolume}</span>
+          </span>
         </div>
-      )}
-    </section>
+      </div>
+    </Panel>
   );
 };

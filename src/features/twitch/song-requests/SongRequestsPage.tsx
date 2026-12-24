@@ -1,12 +1,13 @@
 /**
  * Song requests (§11.4, §12.7): the player, the queue, history, the blocklist, the fallback playlist
  * and the settings. The bot owns the queue; this page plays it and reports what the player does.
+ * The player sits above the tabs and stays mounted, so opening another tab never stops the music.
  */
 import React, { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type { SectionProps } from '../types';
 import {
-  SectionPage, TabPanel, Tabs, formatNumber, tk, twitchRetry, useFeedEvents, useSectionSettings,
+  SectionPage, TabPanel, Tabs, tk, twitchRetry, useFeedEvents, useSectionSettings,
 } from '../shared/ui';
 import { songsApi } from './api';
 import { BlocklistPanel } from './BlocklistPanel';
@@ -42,40 +43,35 @@ export const SongRequestsPage: React.FC<SectionProps> = ({ channelId, channel, r
       description="Viewers request YouTube songs with !sr. This page plays the queue, so keep it open (in one tab) while you stream."
       query={queue}
     >
-      <div className="tw-st-stack">
-        <Tabs
-          label="Song request sections" idPrefix="tw-songs"
-          tabs={[
-            { id: 'queue', label: 'Player and queue', count: queue.data?.length },
-            { id: 'history', label: 'History' },
-            { id: 'blocklist', label: 'Blocklist' },
-            { id: 'fallback', label: 'Fallback playlist' },
-            { id: 'settings', label: 'Settings' },
-          ]}
-          active={tab} onChange={(id) => setTab(id as TabId)}
-        />
-        <TabPanel idPrefix="tw-songs" id="queue" active={tab}>
-          {queue.data && (
-            <div className="tw-st-stack">
-              <PlayerPanel channelId={channelId} queue={queue.data} volume={form?.player_volume ?? 50} fallbackOn={Boolean(form?.fallback_enabled)} />
-              <QueuePanel channelId={channelId} queue={queue.data} enabled={form?.enabled ?? true} />
-              {queue.data.length > 0 && <p className="tw-muted">{formatNumber(queue.data.length)} queued. The list refreshes by itself.</p>}
-            </div>
-          )}
-        </TabPanel>
-        <TabPanel idPrefix="tw-songs" id="history" active={tab}>
-          {tab === 'history' && <HistoryPanel channelId={channelId} />}
-        </TabPanel>
-        <TabPanel idPrefix="tw-songs" id="blocklist" active={tab}>
-          {tab === 'blocklist' && <BlocklistPanel channelId={channelId} />}
-        </TabPanel>
-        <TabPanel idPrefix="tw-songs" id="fallback" active={tab}>
-          {tab === 'fallback' && <FallbackPanel channelId={channelId} role={role} fallbackOn={Boolean(form?.fallback_enabled)} />}
-        </TabPanel>
-        <TabPanel idPrefix="tw-songs" id="settings" active={tab}>
-          {tab === 'settings' && <SettingsPanel settings={settings} role={role} login={channel.login} />}
-        </TabPanel>
-      </div>
+      {queue.data && (
+        <PlayerPanel channelId={channelId} queue={queue.data} volume={form?.player_volume ?? 50} fallbackOn={Boolean(form?.fallback_enabled)} />
+      )}
+      <Tabs
+        label="Song request sections" idPrefix="tw-songs"
+        tabs={[
+          { id: 'queue', label: 'Queue', count: queue.data?.length },
+          { id: 'history', label: 'History' },
+          { id: 'blocklist', label: 'Blocklist' },
+          { id: 'fallback', label: 'Fallback playlist' },
+          { id: 'settings', label: 'Settings' },
+        ]}
+        active={tab} onChange={(id) => setTab(id as TabId)}
+      />
+      <TabPanel idPrefix="tw-songs" id="queue" active={tab}>
+        {queue.data && <QueuePanel channelId={channelId} queue={queue.data} enabled={form?.enabled ?? true} />}
+      </TabPanel>
+      <TabPanel idPrefix="tw-songs" id="history" active={tab}>
+        <HistoryPanel channelId={channelId} />
+      </TabPanel>
+      <TabPanel idPrefix="tw-songs" id="blocklist" active={tab}>
+        <BlocklistPanel channelId={channelId} />
+      </TabPanel>
+      <TabPanel idPrefix="tw-songs" id="fallback" active={tab}>
+        <FallbackPanel channelId={channelId} role={role} fallbackOn={Boolean(form?.fallback_enabled)} />
+      </TabPanel>
+      <TabPanel idPrefix="tw-songs" id="settings" active={tab}>
+        <SettingsPanel settings={settings} role={role} login={channel.login} />
+      </TabPanel>
     </SectionPage>
   );
 };

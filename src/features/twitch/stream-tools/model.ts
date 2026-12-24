@@ -92,13 +92,6 @@ export function quoteQuery(search: string, page: number, pageSize: number = QUOT
   return `?${params.toString()}`;
 }
 
-/** "1–50 of 120" for a page of an offset list. */
-export function describePage(page: number, pageSize: number, shown: number, total: number): string {
-  if (total <= 0 || shown <= 0) return 'No results';
-  const first = page * pageSize + 1;
-  return `${first}–${first + shown - 1} of ${total}`;
-}
-
 // ── Counters ──────────────────────────────────────────────────────────────
 
 export const COUNTER_LIMITS = { nameMax: 40, valueMax: 1_000_000_000_000_000 } as const;

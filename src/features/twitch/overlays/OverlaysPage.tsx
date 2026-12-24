@@ -9,20 +9,21 @@
 import React, { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Plus, RefreshCw, Send } from 'lucide-react';
-import { ConfirmDialog, FeatureToggle } from '@/components/ui';
+import { ConfirmDialog } from '@/components/ui';
 import type { SectionProps } from '../types';
 import {
   EditorDrawer,
   EmptyState,
   Field,
+  Panel,
   ReadOnlyNotice,
   RecordTable,
+  Rows,
   SectionPage,
   SettingsSaveBar,
   StatusChip,
   Switch,
-  formatDateTime,
-  formatRelative,
+  When,
   hasRole,
   isTwitchApiError,
   tk,
@@ -169,7 +170,7 @@ export const OverlaysPage: React.FC<SectionProps> = ({ channelId, role }) => {
     { key: 'name', header: 'Name', primary: true, render: (overlay) => overlay.name },
     { key: 'widget', header: 'Widget', render: (overlay) => widgetLabel(overlay.widget) },
     {
-      key: 'connected', header: 'Connection', width: '150px',
+      key: 'connected', header: 'In OBS',
       render: (overlay) => (
         <StatusChip tone={overlay.connected ? 'active' : 'neutral'}
           title={overlay.connected ? 'This overlay asked for events in the last two minutes.' : 'No browser source has used this link in the last two minutes.'}>
@@ -178,12 +179,10 @@ export const OverlaysPage: React.FC<SectionProps> = ({ channelId, role }) => {
       ),
     },
     {
-      key: 'used', header: 'Last used', width: '140px', hideOnMobile: true,
-      render: (overlay) => (overlay.last_used_at
-        ? <time dateTime={overlay.last_used_at} title={formatDateTime(overlay.last_used_at)}>{formatRelative(overlay.last_used_at)}</time>
-        : 'Never'),
+      key: 'used', header: 'Last used', hideOnMobile: true,
+      render: (overlay) => <When value={overlay.last_used_at} as="relative" empty="Never" />,
     },
-    { key: 'created', header: 'Created', width: '190px', hideOnMobile: true, render: (overlay) => formatDateTime(overlay.created_at) },
+    { key: 'created', header: 'Created', hideOnMobile: true, render: (overlay) => <When value={overlay.created_at} /> },
   ], []);
 
   const saveError = save.error ? errorText(save.error) : null;
@@ -202,123 +201,109 @@ export const OverlaysPage: React.FC<SectionProps> = ({ channelId, role }) => {
         </button>
       )}
     >
-      <div className="tw-ov-stack">
-        {reveal && (
-          <OverlayUrlPanel url={reveal.url} name={reveal.name} widget={reveal.widget} replaced={reveal.replaced} onDone={() => setReveal(null)} />
-        )}
+      {reveal && (
+        <OverlayUrlPanel url={reveal.url} name={reveal.name} widget={reveal.widget} replaced={reveal.replaced} onDone={() => setReveal(null)} />
+      )}
 
-        <section aria-labelledby="tw-ov-mine">
-          <div className="tw-ov-heading">
-            <h2 id="tw-ov-mine" className="tw-ov-heading__title">Your overlays</h2>
-            <span className="tw-muted">{overlays.length} of {limit}</span>
-          </div>
-          {atLimit && (
-            <p className="tw-ov-note" role="status">
-              This channel has {limit} overlays, the most it can have. Delete one you no longer use to add another.
-            </p>
-          )}
-          <RecordTable
-            rows={overlays} columns={columns} rowKey={(overlay) => overlay.id} caption="Overlays"
-            onRowClick={canEdit ? (overlay) => open({ kind: 'edit', overlay }) : undefined}
-            rowLabel={(overlay) => `Edit ${overlay.name}`}
-            activeKey={editing?.kind === 'edit' ? editing.overlay.id : null}
-            rowActions={canEdit ? (overlay) => (
-              <span className="tw-ov-row-actions">
-                <button type="button" className="btn" onClick={() => setConfirmRotate(overlay)} aria-label={`Replace the link of ${overlay.name}`}>
-                  Replace link
-                </button>
-                <button type="button" className="btn" onClick={() => setConfirmDelete(overlay)} aria-label={`Delete ${overlay.name}`}>
-                  Delete
-                </button>
-              </span>
-            ) : undefined}
-            empty={(
-              <EmptyState
-                title="No overlays yet"
-                description="Pick a widget below to create an overlay and get its link for OBS."
-              />
-            )}
-          />
-        </section>
-
-        <section aria-labelledby="tw-ov-catalogue">
-          <div className="tw-ov-heading">
-            <h2 id="tw-ov-catalogue" className="tw-ov-heading__title">Widgets</h2>
-          </div>
-          <ul className="tw-ov-catalogue">
-            {WIDGETS.map((widget) => (
-              <li key={widget} className="tw-ov-widget">
-                <h3 className="tw-ov-widget__title">{WIDGET_INFO[widget].label}</h3>
-                <p className="tw-ov-widget__text">{WIDGET_INFO[widget].description}</p>
-                <button type="button" className="btn" disabled={!canEdit || atLimit}
-                  onClick={() => open({ kind: 'new', widget })} aria-label={`Create a ${WIDGET_INFO[widget].label} overlay`}>
-                  <Plus size={16} aria-hidden="true" /> Create
-                </button>
-              </li>
-            ))}
-          </ul>
-        </section>
-
-        <section className="tw-ov-card" aria-labelledby="tw-ov-test">
-          <h2 id="tw-ov-test" className="tw-ov-card__title">Test alerts</h2>
-          <p className="tw-ov-card__lead">
-            Sends a sample event, marked as a test, to your Alert box and Event list overlays. Nothing is posted in chat and nothing is recorded in the activity log.
-          </p>
-          {!hasAlertWidget && overlays.length > 0 && (
-            <p className="tw-muted">You have no Alert box or Event list overlay yet, so a test will not appear anywhere.</p>
-          )}
-          <form className="tw-ov-inline" onSubmit={(event) => { event.preventDefault(); if (canEdit) test.mutate(testKind); }}>
-            <Field label="Alert type">
-              {(control) => (
-                <select {...control} className="form-select" value={testKind} disabled={!canEdit}
-                  onChange={(event) => setTestKind(event.target.value as AlertKind)}>
-                  {ALERT_KINDS.map((kind) => <option key={kind} value={kind}>{ALERT_KIND_LABELS[kind]}</option>)}
-                </select>
-              )}
-            </Field>
-            <button type="submit" className="btn primary" disabled={!canEdit || test.isPending} aria-busy={test.isPending}>
-              <Send size={16} aria-hidden="true" /> {test.isPending ? 'Sending…' : 'Send test alert'}
-            </button>
-          </form>
-          {testError && <p className="tw-field__error" role="alert">{testError}</p>}
-        </section>
-
-        {settings.form && (
-          <section className="tw-ov-card" aria-labelledby="tw-ov-settings">
-            <h2 id="tw-ov-settings" className="tw-ov-card__title">Overlay settings</h2>
-            {!settings.canWrite && <ReadOnlyNotice required={settings.writeRole} role={role} />}
-            <FeatureToggle
-              label="Overlays"
-              description="When off, overlays show no live events and Acosmibot stops sending chat lines to the chat box. Links keep working once it is on again."
-              enabled={settings.form.enabled}
-              onChange={(enabled) => settings.canWrite && settings.setForm({ enabled })}
+      <Panel
+        flush title="Your overlays"
+        description={atLimit
+          ? `This channel has ${limit} overlays, the most it can have. Delete one you no longer use to add another.`
+          : 'Open one to change how it looks. Its link stays the same.'}
+      >
+        <RecordTable
+          rows={overlays} columns={columns} rowKey={(overlay) => overlay.id} caption="Overlays"
+          onRowClick={canEdit ? (overlay) => open({ kind: 'edit', overlay }) : undefined}
+          rowLabel={(overlay) => `Edit ${overlay.name}`}
+          activeKey={editing?.kind === 'edit' ? editing.overlay.id : null}
+          rowActions={canEdit ? (overlay) => (
+            <span className="tw-actions">
+              <button type="button" className="btn" onClick={() => setConfirmRotate(overlay)} aria-label={`Replace the link of ${overlay.name}`}>
+                Replace link
+              </button>
+              <button type="button" className="btn" onClick={() => setConfirmDelete(overlay)} aria-label={`Delete ${overlay.name}`}>
+                Delete
+              </button>
+            </span>
+          ) : undefined}
+          footer={<span className="tw-muted">{overlays.length} of {limit} overlays</span>}
+          empty={(
+            <EmptyState
+              title="No overlays yet"
+              description="Pick a widget below to create an overlay and get its link for OBS."
             />
-            <div className="tw-ov-switches">
-              <Switch
-                label="Hide chat commands in the chat box"
-                description="Messages that start with the channel's command prefix are not shown."
-                checked={settings.form.chat_hide_commands} disabled={!settings.canWrite}
-                onChange={(chat_hide_commands) => settings.setForm({ chat_hide_commands })}
-              />
-              <Switch
-                label="Hide known bots in the chat box"
-                description="Messages from well-known chat bots such as Nightbot and StreamElements are not shown."
-                checked={settings.form.chat_hide_bots} disabled={!settings.canWrite}
-                onChange={(chat_hide_bots) => settings.setForm({ chat_hide_bots })}
-              />
-            </div>
-          </section>
+          )}
+        />
+      </Panel>
+
+      <Panel title="Add a widget" description="Each one becomes its own browser source.">
+        <ul className="tw-ov-catalogue">
+          {WIDGETS.map((widget) => (
+            <li key={widget}>
+              <div>
+                <h3>{WIDGET_INFO[widget].label}</h3>
+                <p>{WIDGET_INFO[widget].description}</p>
+              </div>
+              <button type="button" className="btn" disabled={!canEdit || atLimit}
+                onClick={() => open({ kind: 'new', widget })} aria-label={`Create a ${WIDGET_INFO[widget].label} overlay`}>
+                Create
+              </button>
+            </li>
+          ))}
+        </ul>
+      </Panel>
+
+      <Panel title="Send a test alert" description="Shows a sample event in your Alert box and Event list overlays. Nothing is posted in chat or recorded.">
+        {!hasAlertWidget && overlays.length > 0 && (
+          <p className="tw-muted tw-note">You have no Alert box or Event list overlay yet, so a test will not appear anywhere.</p>
         )}
-        {settings.query.isError && (
-          <div className="tw-inline-failed" role="alert">
-            <span>Overlay settings didn't load.</span>
-            <button type="button" className="btn" onClick={() => void settings.query.refetch()}>
-              <RefreshCw size={16} aria-hidden="true" /> Retry
-            </button>
-          </div>
-        )}
-        <SettingsSaveBar settings={settings} />
-      </div>
+        <form className="tw-toolbar" onSubmit={(event) => { event.preventDefault(); if (canEdit) test.mutate(testKind); }}>
+          <Field label="Alert type">
+            {(control) => (
+              <select {...control} className="form-select" value={testKind} disabled={!canEdit}
+                onChange={(event) => setTestKind(event.target.value as AlertKind)}>
+                {ALERT_KINDS.map((kind) => <option key={kind} value={kind}>{ALERT_KIND_LABELS[kind]}</option>)}
+              </select>
+            )}
+          </Field>
+          <button type="submit" className="btn" disabled={!canEdit || test.isPending} aria-busy={test.isPending}>
+            <Send size={16} aria-hidden="true" /> {test.isPending ? 'Sending…' : 'Send test alert'}
+          </button>
+        </form>
+        {testError && <p className="tw-field__error" role="alert">{testError}</p>}
+      </Panel>
+
+      {settings.form && (
+        <Panel
+          title="Show overlays" description="Turning this off stops live events and chat in every overlay. Links keep working once it is on again."
+          toggle={{ checked: settings.form.enabled, disabled: !settings.canWrite, label: 'Overlays', onChange: (enabled) => settings.setForm({ enabled }) }}
+        >
+          {!settings.canWrite && <div className="tw-note"><ReadOnlyNotice required={settings.writeRole} role={role} /></div>}
+          <Rows>
+            <Switch
+              label="Hide chat commands in the chat box"
+              description="Messages that start with the channel's command prefix are not shown."
+              checked={settings.form.chat_hide_commands} disabled={!settings.canWrite}
+              onChange={(chat_hide_commands) => settings.setForm({ chat_hide_commands })}
+            />
+            <Switch
+              label="Hide known bots in the chat box"
+              description="Such as Nightbot and StreamElements."
+              checked={settings.form.chat_hide_bots} disabled={!settings.canWrite}
+              onChange={(chat_hide_bots) => settings.setForm({ chat_hide_bots })}
+            />
+          </Rows>
+        </Panel>
+      )}
+      {settings.query.isLoadingError && (
+        <div className="tw-inline-failed" role="alert">
+          <span>Overlay settings didn't load.</span>
+          <button type="button" className="btn" onClick={() => void settings.query.refetch()}>
+            <RefreshCw size={16} aria-hidden="true" /> Retry
+          </button>
+        </div>
+      )}
+      <SettingsSaveBar settings={settings} />
 
       <EditorDrawer
         open={editing !== null && draft !== null}
@@ -357,7 +342,7 @@ export const OverlaysPage: React.FC<SectionProps> = ({ channelId, role }) => {
                 )}
               </Field>
             ) : (
-              <p className="tw-muted">Widget: {WIDGET_INFO[draft.widget].label}</p>
+              <p className="tw-muted tw-note">Widget: {WIDGET_INFO[draft.widget].label}</p>
             )}
             <Field label="Name" error={nameError ?? undefined} help={`For you only; viewers never see it. ${draft.name.length} of ${OVERLAY_LIMITS.nameMax} characters.`}>
               {(control) => (

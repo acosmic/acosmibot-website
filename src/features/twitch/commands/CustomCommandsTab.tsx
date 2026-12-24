@@ -1,16 +1,16 @@
 /** Custom tab: the channel's own commands with search, an enable switch per row and the editor drawer. */
 import React, { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Plus, Search } from 'lucide-react';
+import { Plus } from 'lucide-react';
 import { LoadFailed, LoadingSpinner } from '@/components/ui';
 import type { SectionProps } from '../types';
 import {
-  EmptyState, Field, RecordTable, StatusChip, Switch, twitchRetry, useChannelMutation, useLevelLabel,
+  EmptyState, RecordTable, SearchField, StatusChip, Switch, twitchRetry, useChannelMutation, useLevelLabel,
 } from '../shared/ui';
 import { commandsApi } from './api';
 import { CommandEditor } from './CommandEditor';
 import { commandsKey } from './hooks';
-import { COMMAND_LIMITS, cooldownSummary, filterCommands, shorten, type Command } from './model';
+import { COMMAND_LIMITS, cooldownDetail, cooldownSummary, filterCommands, type Command } from './model';
 
 export const CustomCommandsTab: React.FC<SectionProps> = ({ channelId }) => {
   const levelLabel = useLevelLabel();
@@ -23,7 +23,7 @@ export const CustomCommandsTab: React.FC<SectionProps> = ({ channelId }) => {
     errorMessage: 'The command could not be changed.',
   });
 
-  if (list.isError) {
+  if (list.isLoadingError) {
     return (
       <LoadFailed
         title="Custom commands didn't load"
@@ -40,7 +40,7 @@ export const CustomCommandsTab: React.FC<SectionProps> = ({ channelId }) => {
   const full = count >= (limit || COMMAND_LIMITS.commandsMax);
 
   return (
-    <div className="tw-cmd-stack">
+    <>
       <RecordTable<Command>
         caption="Custom commands"
         rows={rows}
@@ -49,23 +49,15 @@ export const CustomCommandsTab: React.FC<SectionProps> = ({ channelId }) => {
         onRowClick={(command) => setEditing(command)}
         rowLabel={(command) => `Edit ${command.name}`}
         toolbar={(
-          <div className="tw-cmd-toolbar">
-            <Field label="Search commands" hideLabel>
-              {(control) => (
-                <div className="tw-cmd-search">
-                  <Search size={16} aria-hidden="true" />
-                  <input {...control} className="form-control" type="search" placeholder="Search names and responses"
-                    value={search} maxLength={100} onChange={(event) => setSearch(event.target.value)} />
-                </div>
-              )}
-            </Field>
-            <span className="tw-muted" aria-live="polite">{count.toLocaleString()} of {limit.toLocaleString()} commands</span>
+          <div className="tw-toolbar">
+            <SearchField label="Search commands" placeholder="Search names and responses" value={search} onChange={setSearch} />
             <button type="button" className="btn primary" disabled={full} onClick={() => setEditing('new')}
               title={full ? 'This channel has reached the command limit.' : undefined}>
               <Plus size={16} aria-hidden="true" /> Add command
             </button>
           </div>
         )}
+        footer={<span className="tw-muted">{count.toLocaleString()} of {limit.toLocaleString()} commands</span>}
         columns={[
           {
             key: 'name', header: 'Command', primary: true,
@@ -76,18 +68,18 @@ export const CustomCommandsTab: React.FC<SectionProps> = ({ channelId }) => {
               </span>
             ),
           },
-          { key: 'response', header: 'Response', render: (command) => <span className="tw-cmd-response">{shorten(command.response)}</span> },
-          { key: 'level', header: 'Who', width: '140px', render: (command) => levelLabel(command.level) },
+          { key: 'response', header: 'Response', clip: true, render: (command) => <span className="tw-clip" title={command.response}>{command.response}</span> },
+          { key: 'level', header: 'Who', render: (command) => levelLabel(command.level) },
           {
-            key: 'cooldown', header: 'Cooldown', width: '110px', hideOnMobile: true,
-            render: (command) => cooldownSummary(command.global_cooldown_s, command.user_cooldown_s),
+            key: 'cooldown', header: 'Cooldown', hideOnMobile: true,
+            render: (command) => <span className="tw-nowrap" title={cooldownDetail(command.global_cooldown_s, command.user_cooldown_s)}>{cooldownSummary(command.global_cooldown_s, command.user_cooldown_s)}</span>,
           },
           {
-            key: 'tags', header: 'Details', width: '150px', hideOnMobile: true,
+            key: 'tags', header: 'Details', hideHeader: true, hideOnMobile: true,
             render: (command) => (
               <span className="tw-cmd-tags">
                 {command.match_mode === 'keyword' && <StatusChip tone="neutral">Keyword</StatusChip>}
-                {command.cost > 0 && <StatusChip tone="neutral">{command.cost.toLocaleString()} cost</StatusChip>}
+                {command.cost > 0 && <StatusChip tone="neutral">Costs {command.cost.toLocaleString()}</StatusChip>}
                 {command.hidden && <StatusChip tone="neutral">Hidden</StatusChip>}
                 {command.availability !== 'always' && (
                   <StatusChip tone="neutral">{command.availability === 'online' ? 'Live only' : 'Offline only'}</StatusChip>
@@ -95,7 +87,7 @@ export const CustomCommandsTab: React.FC<SectionProps> = ({ channelId }) => {
               </span>
             ),
           },
-          { key: 'uses', header: 'Uses', width: '80px', align: 'end', render: (command) => command.use_count.toLocaleString() },
+          { key: 'uses', header: 'Uses', align: 'end', render: (command) => command.use_count.toLocaleString() },
         ]}
         rowActions={(command) => (
           <Switch
@@ -117,6 +109,6 @@ export const CustomCommandsTab: React.FC<SectionProps> = ({ channelId }) => {
         )}
       />
       <CommandEditor channelId={channelId} editing={editing} prefix={prefix} onClose={() => setEditing(null)} />
-    </div>
+    </>
   );
 };

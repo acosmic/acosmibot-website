@@ -4,7 +4,7 @@ export type RowKey = string | number;
 
 export interface Column<T> {
   key: string;
-  /** Column heading; also the field label when rows become cards (≤ 768px). */
+  /** Column heading; also the field label when rows become cards. */
   header: string;
   render: (row: T) => React.ReactNode;
   /**
@@ -15,6 +15,8 @@ export interface Column<T> {
   align?: 'start' | 'center' | 'end';
   /** CSS width for the desktop column, e.g. `'140px'`. */
   width?: string;
+  /** Long text: one line that ends in "…", taking about 40% of the table instead of squeezing the other columns. */
+  clip?: boolean;
   hideOnMobile?: boolean;
   /** Keep the heading for screen readers only (e.g. a narrow status column). */
   hideHeader?: boolean;
@@ -52,8 +54,9 @@ export interface RecordTableProps<T> {
 const INTERACTIVE = 'button, a, input, select, textarea, label, [role="switch"]';
 
 /**
- * Semantic table for record lists that turns into labelled cards at ≤ 768px
- * (DESIGN.md: "tables become labeled card rows"), with no horizontal scroll.
+ * Semantic table for record lists that turns into labelled cards when it has
+ * less than 860px of room (DESIGN.md: "tables become labeled card rows"), with
+ * no horizontal scroll.
  */
 export function RecordTable<T>({
   rows,
@@ -158,7 +161,7 @@ export function RecordTable<T>({
                         <td
                           key={column.key}
                           data-label={column.primary ? undefined : column.header}
-                          className={`tw-align-${column.align ?? 'start'}${column.primary ? ' tw-table__primary' : ''}${column.hideOnMobile ? ' tw-hide-mobile' : ''}`}
+                          className={`tw-align-${column.align ?? 'start'}${column.primary ? ' tw-table__primary' : ''}${column.clip ? ' tw-table__clip' : ''}${column.hideOnMobile ? ' tw-hide-mobile' : ''}`}
                         >
                           {column.primary && onRowClick ? (
                             <button

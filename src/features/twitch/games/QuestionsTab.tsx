@@ -13,6 +13,7 @@ import {
   Field,
   RecordTable,
   RoleGate,
+  SearchField,
   Switch,
   formatNumber,
   tk,
@@ -22,6 +23,7 @@ import {
   type Column,
 } from '../shared/ui';
 import { gamesApi } from './api';
+import './games.css';
 import {
   EMPTY_QUESTION_DRAFT, GAME_LIMITS, IMPORT_EXAMPLE, draftFromQuestion, parseQuestionImport, questionInputFromDraft,
   questionProblem, sameQuestionDraft, type QuestionDraft, type TriviaQuestion,
@@ -37,6 +39,11 @@ export const QuestionsTab: React.FC<{ channelId: string; canImport: boolean }> =
   });
   const rows = list.data?.items ?? [];
   const limit = list.data?.limit ?? 2000;
+  const [search, setSearch] = useState('');
+  const needle = search.trim().toLowerCase();
+  const shown = needle
+    ? rows.filter((q) => [q.question, q.category ?? '', ...q.answers_json].some((text) => text.toLowerCase().includes(needle)))
+    : rows;
 
   const [editing, setEditing] = useState<Editing>(null);
   const [draft, setDraft] = useState<QuestionDraft>(EMPTY_QUESTION_DRAFT);
@@ -106,11 +113,11 @@ export const QuestionsTab: React.FC<{ channelId: string; canImport: boolean }> =
 
   const columns: Column<TriviaQuestion>[] = [
     { key: 'question', header: 'Question', primary: true, render: (q) => q.question },
-    { key: 'answers', header: 'Accepted answers', hideOnMobile: true, render: (q) => q.answers_json.join(', ') },
-    { key: 'category', header: 'Category', width: '120px', hideOnMobile: true, render: (q) => q.category ?? '—' },
-    { key: 'asked', header: 'Asked', width: '80px', align: 'end', render: (q) => formatNumber(q.times_asked) },
+    { key: 'answers', header: 'Accepted answers', hideOnMobile: true, clip: true, render: (q) => <span className="tw-clip" title={q.answers_json.join(', ')}>{q.answers_json.join(', ')}</span> },
+    { key: 'category', header: 'Category', hideOnMobile: true, render: (q) => q.category ?? '' },
+    { key: 'asked', header: 'Asked', align: 'end', render: (q) => formatNumber(q.times_asked) },
     {
-      key: 'enabled', header: 'On', width: '90px',
+      key: 'enabled', header: 'On', width: '72px',
       render: (q) => (
         <Switch label={`${q.question.slice(0, 40)} enabled`} hideLabel checked={q.enabled} disabled={toggle.isPending}
           onChange={() => toggle.mutate(q)} />
@@ -119,30 +126,31 @@ export const QuestionsTab: React.FC<{ channelId: string; canImport: boolean }> =
   ];
 
   if (list.isPending) return <LoadingSpinner />;
-  if (list.isError) {
+  if (list.isLoadingError) {
     return <LoadFailed title="Trivia questions didn't load" message={`${twitchErrorMessage(list.error)} Nothing was changed.`} onRetry={() => list.refetch()} />;
   }
 
   return (
-    <div className="tw-games-stack">
-      <div className="tw-games-toolbar">
-        <p className="tw-muted">{formatNumber(rows.length)} of {formatNumber(limit)} questions. Answers are matched ignoring case and punctuation.</p>
-        <div className="tw-games-toolbar__actions">
-          <RoleGate min="editor" role={canImport ? 'editor' : 'moderator'}>
-            <button type="button" className="btn" onClick={() => { setImportError(null); setImportOpen(true); }}>
-              <Upload size={16} aria-hidden="true" /> Import JSON
-            </button>
-          </RoleGate>
-          <button type="button" className="btn primary" disabled={rows.length >= limit} onClick={() => open(null)}>
-            <Plus size={16} aria-hidden="true" /> Add question
-          </button>
-        </div>
-      </div>
+    <>
       <RecordTable
-        rows={rows} rowKey={(q) => q.id} caption="Trivia questions" columns={columns}
+        rows={shown} rowKey={(q) => q.id} caption="Trivia questions" columns={columns}
         onRowClick={open} rowLabel={(q) => `Edit question ${q.question.slice(0, 40)}`}
         activeKey={editing?.kind === 'edit' ? editing.question.id : null}
-        empty={<EmptyState title="No trivia questions yet"
+        toolbar={(
+          <div className="tw-toolbar">
+            <SearchField label="Search questions" value={search} onChange={setSearch} />
+            <RoleGate min="editor" role={canImport ? 'editor' : 'moderator'}>
+              <button type="button" className="btn" onClick={() => { setImportError(null); setImportOpen(true); }}>
+                <Upload size={16} aria-hidden="true" /> Import
+              </button>
+            </RoleGate>
+            <button type="button" className="btn primary" disabled={rows.length >= limit} onClick={() => open(null)}>
+              <Plus size={16} aria-hidden="true" /> Add question
+            </button>
+          </div>
+        )}
+        footer={<span className="tw-muted">{formatNumber(rows.length)} of {formatNumber(limit)} questions. Answers match in any case, with or without punctuation.</span>}
+        empty={needle ? <EmptyState title="No questions match" description="Try another word, or clear the search." /> : <EmptyState title="No trivia questions yet"
           description="Add a question with its accepted answers, or import a list. Trivia needs at least one enabled question."
           action={<button type="button" className="btn primary" onClick={() => open(null)}>Add question</button>} />}
       />
@@ -189,6 +197,6 @@ export const QuestionsTab: React.FC<{ channelId: string; canImport: boolean }> =
           <p>It will not be asked again. This cannot be undone.</p>
         </ConfirmDialog>
       )}
-    </div>
+    </>
   );
 };

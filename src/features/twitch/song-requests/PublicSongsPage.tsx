@@ -7,7 +7,7 @@ import { useQuery } from '@tanstack/react-query';
 import { LoadFailed, LoadingSpinner } from '@/components/ui';
 import { publicKey } from '../shared/queryKeys';
 import { twitchRetry } from '../shared/api';
-import { EmptyState } from '../shared/ui';
+import { EmptyState, Panel } from '../shared/ui';
 import { publicSongsApi } from './api';
 import { formatSongDuration } from './model';
 import './song-requests.css';
@@ -36,36 +36,36 @@ export const PublicSongsPage: React.FC<{ login: string }> = ({ login }) => {
 
   const { current, items } = query.data;
   return (
-    <section aria-labelledby="tw-public-songs-title" className="tw-st-stack">
+    <section aria-labelledby="tw-public-songs-title" className="tw-stack">
       <h2 id="tw-public-songs-title" className="tw-section-title">Song requests</h2>
-      <div className="tw-sr-card" aria-live="polite">
-        <h3 className="tw-st-card__title">Now playing</h3>
-        {current ? (
-          <>
-            <p className="tw-sr-now__title">{current.title}</p>
-            <p className="tw-muted">{current.channel_title} · requested by {current.requested_by_display_name}</p>
-          </>
-        ) : (
-          <p className="tw-muted">Nothing is playing right now.</p>
-        )}
+      <div aria-live="polite">
+        <Panel title="Now playing">
+          {current ? (
+            <>
+              <p className="tw-sr-now">{current.title}</p>
+              <p className="tw-muted">{current.channel_title}, requested by {current.requested_by_display_name}</p>
+            </>
+          ) : (
+            <p className="tw-muted">Nothing is playing right now.</p>
+          )}
+        </Panel>
       </div>
       {items.length === 0 ? (
         <EmptyState title="The queue is empty" description="Songs that viewers request in chat show up here." />
       ) : (
-        <div className="tw-sr-card">
-          <h3 className="tw-st-card__title">Up next</h3>
+        <Panel title="Up next">
           <ol className="tw-sr-public-list">
             {items.map((song) => (
               <li key={song.position}>
                 <span className="tw-sr-public-list__n">{song.position}</span>
                 <span className="tw-sr-public-list__body">
                   <strong>{song.title}</strong>
-                  <small>requested by {song.requested_by_display_name} · {formatSongDuration(song.duration_s)}</small>
+                  <small>{formatSongDuration(song.duration_s)}, requested by {song.requested_by_display_name}</small>
                 </span>
               </li>
             ))}
           </ol>
-        </div>
+        </Panel>
       )}
       <p className="tw-muted">The list refreshes by itself every few seconds.</p>
     </section>

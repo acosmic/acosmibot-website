@@ -64,7 +64,16 @@ export const Tabs: React.FC<TabsProps> = ({ tabs, active, onChange, label, idPre
   );
 };
 
-export const TabPanel: React.FC<{ idPrefix: string; id: string; active: string; children: React.ReactNode }> = ({ idPrefix, id, active, children }) => (
+export interface TabPanelProps {
+  idPrefix: string;
+  id: string;
+  active: string;
+  /** Keep the content mounted while another tab is open, so half-filled forms and running players survive. */
+  keep?: boolean;
+  children: React.ReactNode;
+}
+
+export const TabPanel: React.FC<TabPanelProps> = ({ idPrefix, id, active, keep, children }) => (
   <div
     role="tabpanel"
     id={`${idPrefix}-panel-${id}`}
@@ -73,6 +82,6 @@ export const TabPanel: React.FC<{ idPrefix: string; id: string; active: string; 
     tabIndex={0}
     className="tw-tabpanel"
   >
-    {id === active ? children : null}
+    {keep || id === active ? children : null}
   </div>
 );

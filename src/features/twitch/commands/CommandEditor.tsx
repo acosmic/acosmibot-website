@@ -5,9 +5,9 @@
  * command, how often and what it costs.
  */
 import React, { useEffect, useMemo, useState } from 'react';
-import { ConfirmDialog, NumberInput } from '@/components/ui';
+import { ConfirmDialog } from '@/components/ui';
 import {
-  DurationInput, EditorDrawer, Field, LevelSelect, Switch, TemplateField, isTwitchApiError, twitchErrorMessage,
+  DurationInput, EditorDrawer, Field, FormGrid, LevelSelect, NumberField, Switch, TemplateField, isTwitchApiError, twitchErrorMessage,
   useChannelMutation, useLevelLabel,
 } from '../shared/ui';
 import { commandsApi } from './api';
@@ -28,6 +28,9 @@ export interface CommandEditorProps {
 }
 
 type ServerErrors = Partial<Record<DraftField | 'level' | 'announce_color', string>>;
+
+/** Fields that show their own message; anything else the API refuses is named in the drawer footer. */
+const MARKED_FIELDS: ReadonlySet<string> = new Set(['name', 'aliases', 'response', 'cost', 'description']);
 
 const serverFieldErrors = (error: unknown): ServerErrors => {
   if (!isTwitchApiError(error)) return {};
@@ -90,9 +93,14 @@ export const CommandEditor: React.FC<CommandEditorProps> = ({ channelId, editing
   const input = fromDraft(draft);
   const preview = describeCommand(input, levelLabel, currency);
   const keyword = draft.match_mode === 'keyword';
-  const drawerError = save.error && !Object.keys(server).length && !submittedIssues.length
-    ? twitchErrorMessage(save.error)
-    : null;
+  const unmarked = Object.entries(server).find(([field]) => !MARKED_FIELDS.has(field));
+  const marked = submittedIssues.length > 0 || Object.keys(server).some((field) => MARKED_FIELDS.has(field));
+  // A refused save always says something down here; the field it is about can be scrolled out of view.
+  const drawerError = unmarked
+    ? `${unmarked[0].replace(/_s$/, '').replace(/_/g, ' ')}: ${unmarked[1]}`
+    : save.error && !marked
+      ? twitchErrorMessage(save.error)
+      : marked || (showProblems && (hasProblems || blockingServerIssue)) ? 'Fix the marked fields to save.' : null;
 
   return (
     <>
@@ -110,7 +118,7 @@ export const CommandEditor: React.FC<CommandEditorProps> = ({ channelId, editing
           <button type="button" className="btn" onClick={() => setConfirmDelete(true)}>Delete</button>
         ) : undefined}
       >
-        <div className="tw-cmd-grid">
+        <FormGrid>
           <Field
             label={keyword ? 'Keyword' : 'Command name'}
             error={problem('name')}
@@ -127,12 +135,12 @@ export const CommandEditor: React.FC<CommandEditorProps> = ({ channelId, editing
             {(control) => (
               <select {...control} className="form-select" value={draft.match_mode}
                 onChange={(event) => set('match_mode', event.target.value as MatchMode)}>
-                <option value="trigger">Message starts with the name</option>
-                <option value="keyword">Message contains the keyword</option>
+                <option value="trigger">With its name</option>
+                <option value="keyword">With a keyword</option>
               </select>
             )}
           </Field>
-        </div>
+        </FormGrid>
 
         {!keyword && (
           <Field label="Aliases" optional error={problem('aliases')}
@@ -157,7 +165,7 @@ export const CommandEditor: React.FC<CommandEditorProps> = ({ channelId, editing
           help={live.checking ? 'Checking…' : 'Use Insert variable for names, arguments, counters and more. $(1) is the first word after the command.'}
         />
 
-        <div className="tw-cmd-grid">
+        <FormGrid>
           <LevelSelect value={draft.level} onChange={(value) => set('level', value)} label="Who can use it" />
           <Field label="Works" help="Limit it to live or offline time.">
             {(control) => (
@@ -174,12 +182,8 @@ export const CommandEditor: React.FC<CommandEditorProps> = ({ channelId, editing
             help={keyword ? `Keyword commands wait at least ${COMMAND_LIMITS.keywordMinCooldown} seconds.` : 'Time between uses by anyone.'} />
           <DurationInput label="Per-viewer cooldown" seconds={draft.user_cooldown_s} min={0} max={COMMAND_LIMITS.cooldownMax}
             onChange={(value) => set('user_cooldown_s', value)} help="Time before the same viewer can use it again." />
-          <Field label={`Cost (${currency})`} error={problem('cost')} help="Taken from the viewer's balance each use; 0 is free.">
-            {(control) => (
-              <NumberInput {...control} className="form-control" min={0} max={COMMAND_LIMITS.costMax} step={1}
-                value={draft.cost} onValueChange={(value) => set('cost', Math.max(0, Math.round(value)))} />
-            )}
-          </Field>
+          <NumberField label="Cost" unit={currency} error={problem('cost')} help="Taken from the viewer's balance each use. 0 is free."
+            min={0} max={COMMAND_LIMITS.costMax} value={draft.cost} onChange={(value) => set('cost', Math.max(0, Math.round(value)))} />
           <Field label="Send as">
             {(control) => (
               <select {...control} className="form-select" value={draft.send_mode}
@@ -200,7 +204,7 @@ export const CommandEditor: React.FC<CommandEditorProps> = ({ channelId, editing
               )}
             </Field>
           )}
-        </div>
+        </FormGrid>
 
         <CommandPreview preview={preview} />
 
@@ -210,7 +214,7 @@ export const CommandEditor: React.FC<CommandEditorProps> = ({ channelId, editing
               onChange={(event) => set('description', event.target.value)} />
           )}
         </Field>
-        <Switch checked={draft.enabled} onChange={(value) => set('enabled', value)} label="Enabled"
+        <Switch checked={draft.enabled} onChange={(value) => set('enabled', value)} label="Command is on"
           description="Turned-off commands stay saved but never answer." />
         <Switch checked={draft.hidden} onChange={(value) => set('hidden', value)} label="Hide from the public command list"
           description="It still works in chat." />

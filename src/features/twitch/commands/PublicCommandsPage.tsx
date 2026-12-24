@@ -6,18 +6,16 @@
  */
 import React, { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Search } from 'lucide-react';
 import { LoadFailed, LoadingSpinner } from '@/components/ui';
 import { publicKey } from '../shared/queryKeys';
 import { twitchRetry } from '../shared/api';
-import { EmptyState, Field, levelLabel } from '../shared/ui';
+import { EmptyState, SearchField, StatusChip, levelLabel } from '../shared/ui';
 import { publicCommandsApi } from './api';
 import { filterCommands, type PublicCustomCommand, type PublicDefaultCommand } from './model';
 import './commands.css';
 
-const LevelTag: React.FC<{ name: string }> = ({ name }) => (
-  <span className="tw-chip tw-chip--neutral"><span>{name === 'everyone' ? 'Everyone' : levelLabel(name)}</span></span>
-);
+/** Only when it is not for everyone: a label on every row says nothing. */
+const LevelTag: React.FC<{ name: string }> = ({ name }) => (name === 'everyone' ? null : <StatusChip tone="neutral">{levelLabel(name)}</StatusChip>);
 
 const CustomItem: React.FC<{ command: PublicCustomCommand }> = ({ command }) => (
   <li className="tw-cmd-public__item">
@@ -51,7 +49,7 @@ export const PublicCommandsPage: React.FC<{ login: string }> = ({ login }) => {
     staleTime: 60_000,
   });
 
-  if (query.isError) {
+  if (query.isLoadingError) {
     return (
       <LoadFailed
         title="Commands didn't load"
@@ -69,20 +67,12 @@ export const PublicCommandsPage: React.FC<{ login: string }> = ({ login }) => {
     || item.description.toLowerCase().includes(needle));
 
   return (
-    <section aria-labelledby="tw-public-commands-title" className="tw-cmd-stack">
+    <section aria-labelledby="tw-public-commands-title" className="tw-stack">
       <h2 id="tw-public-commands-title" className="tw-section-title">Commands</h2>
-      <Field label="Search commands" hideLabel>
-        {(control) => (
-          <div className="tw-cmd-search">
-            <Search size={16} aria-hidden="true" />
-            <input {...control} className="form-control" type="search" placeholder="Search commands" maxLength={100}
-              value={search} onChange={(event) => setSearch(event.target.value)} />
-          </div>
-        )}
-      </Field>
-      <div aria-live="polite" className="tw-cmd-stack">
+      <SearchField label="Search commands" value={search} onChange={setSearch} />
+      <div aria-live="polite" className="tw-stack">
         <section aria-labelledby="tw-public-commands-custom">
-          <h3 id="tw-public-commands-custom" className="tw-cmd-public__title">Channel commands</h3>
+          <h3 id="tw-public-commands-custom" className="tw-subhead tw-note">Channel commands</h3>
           {custom.length === 0 ? (
             <EmptyState
               title={needle ? 'No channel commands match' : 'No channel commands yet'}
@@ -95,7 +85,7 @@ export const PublicCommandsPage: React.FC<{ login: string }> = ({ login }) => {
           )}
         </section>
         <section aria-labelledby="tw-public-commands-defaults">
-          <h3 id="tw-public-commands-defaults" className="tw-cmd-public__title">Built-in commands</h3>
+          <h3 id="tw-public-commands-defaults" className="tw-subhead tw-note">Built-in commands</h3>
           {defaults.length === 0 ? (
             <EmptyState title="No built-in commands match" description="Try another word." />
           ) : (

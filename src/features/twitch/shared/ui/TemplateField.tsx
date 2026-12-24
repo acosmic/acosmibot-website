@@ -95,6 +95,7 @@ export const TemplateField: React.FC<TemplateFieldProps> = ({
         className="form-control tw-template__input"
         value={value}
         rows={rows}
+        style={{ '--tw-rows': rows } as React.CSSProperties}
         maxLength={maxLength}
         placeholder={placeholder}
         disabled={disabled}

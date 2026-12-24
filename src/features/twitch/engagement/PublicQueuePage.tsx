@@ -19,7 +19,7 @@ export const PublicQueuePage: React.FC<{ login: string }> = ({ login }) => {
     refetchInterval: 15_000,
   });
 
-  if (query.isError) {
+  if (query.isLoadingError) {
     return (
       <LoadFailed
         title="The queue didn't load"
@@ -32,7 +32,7 @@ export const PublicQueuePage: React.FC<{ login: string }> = ({ login }) => {
 
   const { open, items } = query.data;
   return (
-    <section aria-labelledby="tw-public-queue-title" className="tw-en-stack">
+    <section aria-labelledby="tw-public-queue-title" className="tw-stack">
       <h2 id="tw-public-queue-title" className="tw-section-title">
         Viewer queue <StatusChip tone={open ? 'active' : 'neutral'}>{open ? 'Open' : 'Closed'}</StatusChip>
       </h2>
@@ -42,12 +42,12 @@ export const PublicQueuePage: React.FC<{ login: string }> = ({ login }) => {
           description={open ? 'Type !queue join in chat to get in line.' : 'The queue is closed right now.'}
         />
       ) : (
-        <ol className="tw-en-public-list" aria-live="polite">
+        <ol className="tw-panel tw-en-public-list" aria-live="polite">
           {items.map((item) => (
             <li key={item.position}>
               <span className="tw-en-public-list__place">{item.position}</span>
-              <span>
-                <span className="tw-en-name">{item.display_name}</span>
+              <span className="tw-en-public-list__name">
+                <strong>{item.display_name}</strong>
                 {item.note && <span className="tw-en-note">{item.note}</span>}
               </span>
             </li>

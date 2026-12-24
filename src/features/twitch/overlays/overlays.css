@@ -1,109 +1,41 @@
-/* Overlays and Activity pages (§12.9). Existing tokens only; cyan marks action, focus and selected state. */
-.tw-ov-stack {
-  display: flex;
-  flex-direction: column;
-  gap: 24px;
-}
+/* Overlays and Activity pages (§12.9). Layout comes from the shared Twitch styles. */
 
-.tw-ov-heading {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 10px;
-}
-
-.tw-ov-heading__title,
-.tw-ov-card__title {
-  margin: 0;
-  color: var(--text-primary);
-  font-size: 16px;
-  font-weight: 650;
-}
-
-.tw-ov-card {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  padding: 18px 20px;
-  border: 1px solid var(--border-light);
-  border-radius: 13px;
-  background: var(--bg-card);
-}
-
-.tw-ov-card__lead,
-.tw-ov-note {
-  margin: 0;
-  color: var(--text-secondary);
-  font-size: 14px;
-}
-
-.tw-ov-note {
-  margin-bottom: 10px;
-}
-
-.tw-ov-inline {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  gap: 10px 12px;
-}
-
-.tw-ov-inline > .tw-field {
-  flex: 0 1 280px;
-  margin-bottom: 0;
-}
-
-.tw-ov-row-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.tw-ov-switches {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-/* Widget catalogue: one shared perimeter per tile, no nested cards. */
+/* Widget catalogue: rows in two columns inside one panel. */
 .tw-ov-catalogue {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
-  gap: 12px;
+  grid-template-columns: repeat(auto-fit, minmax(min(360px, 100%), 1fr));
+  gap: 0 40px;
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
-.tw-ov-widget {
+.tw-ov-catalogue li {
   display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 16px;
-  border: 1px solid var(--border-light);
-  border-radius: 12px;
-  background: var(--bg-card);
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  padding: 14px 0;
+  border-bottom: 1px solid var(--tw-line);
 }
 
-.tw-ov-widget__title {
-  margin: 0;
+.tw-ov-catalogue h3 {
+  margin: 0 0 2px;
   color: var(--text-primary);
   font-size: 15px;
-  font-weight: 650;
+  font-weight: 600;
 }
 
-.tw-ov-widget__text {
-  flex: 1;
+.tw-ov-catalogue p {
   margin: 0;
-  color: var(--text-secondary);
+  color: var(--text-muted);
   font-size: 13px;
   line-height: 1.5;
+  text-wrap: pretty;
 }
 
-.tw-ov-widget .btn {
-  align-self: flex-start;
-  min-height: 44px;
+.tw-ov-catalogue .btn {
+  flex: none;
 }
 
 /* One-time link panel. */
@@ -111,9 +43,9 @@
   display: flex;
   flex-direction: column;
   gap: 12px;
-  padding: 18px 20px;
-  border: 1px solid var(--border-signal, rgba(0, 217, 255, 0.4));
-  border-radius: 13px;
+  padding: var(--tw-pad);
+  border: 1px solid #3b8f98;
+  border-radius: 18px;
   background: var(--bg-card);
 }
 
@@ -123,8 +55,8 @@
   gap: 8px;
   margin: 0;
   color: var(--text-primary);
-  font-size: 16px;
-  font-weight: 650;
+  font-size: 18px;
+  font-weight: 700;
 }
 
 .tw-ov-reveal__title:focus {
@@ -139,11 +71,10 @@
 
 .tw-ov-reveal__warning {
   margin: 0;
-  padding: 10px 12px;
-  border: 1px solid rgba(255, 184, 0, 0.34);
-  border-radius: 8px;
-  background: rgba(255, 184, 0, 0.08);
-  color: var(--text-primary);
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: #3a2f1f;
+  color: #ffe6b8;
   font-size: 14px;
 }
 
@@ -187,19 +118,9 @@
 }
 
 /* Config form. */
-.tw-ov-fields {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.tw-ov-switch {
-  margin-bottom: 8px;
-}
-
 .tw-ov-checks {
-  margin: 0 0 14px;
-  padding: 0;
+  min-width: 0;
+  margin: 0;
   border: 0;
 }
 
@@ -224,73 +145,51 @@
   flex: none;
 }
 
-/* Activity filter chips (checkboxes): cyan only for the selected state. */
+/* Activity filters (checkboxes): tinted only while selected. */
 .tw-ov-filter {
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
   margin: 0;
   padding: 0;
   border: 0;
 }
 
-.tw-ov-filter__chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
 .tw-ov-chip {
+  position: relative;
+  min-height: 36px;
   display: inline-flex;
   align-items: center;
-  min-height: 44px;
-  padding: 0 14px;
+  padding: 0 13px;
   border: 1px solid var(--border-light);
-  border-radius: 8px;
+  border-radius: 9px;
+  background: none;
   color: var(--text-secondary);
-  font-size: 13px;
   cursor: pointer;
-  transition: border-color 0.2s ease, background-color 0.2s ease, color 0.2s ease;
+  font: 500 13px/1.4 'Poppins', sans-serif;
+}
+
+/* 44px target around a 36px chip. */
+.tw-ov-chip::after {
+  position: absolute;
+  inset: -5px -4px;
+  content: '';
 }
 
 .tw-ov-chip:hover {
+  border-color: var(--border-medium);
   color: var(--text-primary);
 }
 
 .tw-ov-chip.is-selected {
-  border-color: var(--border-signal, rgba(0, 217, 255, 0.4));
-  background: var(--control-overlay, rgba(0, 217, 255, 0.08));
-  color: var(--text-primary);
+  border-color: transparent;
+  background: #133538;
+  color: #a6f1e8;
 }
 
-.tw-ov-chip:focus-within {
-  box-shadow: 0 0 0 3px var(--primary-dim, rgba(0, 217, 255, 0.3));
-}
-
-.tw-ov-log__type {
-  display: inline-block;
-  min-width: 9.5em;
-  margin-right: 10px;
-  color: var(--text-secondary);
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.5px;
-  text-transform: uppercase;
-}
-
-.tw-ov-more {
-  display: flex;
-  justify-content: center;
-  margin-top: 14px;
-}
-
-@media (max-width: 768px) {
-  .tw-ov-log__type {
-    display: block;
-    min-width: 0;
-    margin: 0 0 2px;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .tw-ov-chip {
-    transition: none;
-  }
+.tw-ov-chip:focus-within,
+.tw-ov-chip:focus-visible {
+  outline: 2px solid var(--primary-color);
+  outline-offset: 2px;
 }

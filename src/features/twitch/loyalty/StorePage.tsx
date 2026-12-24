@@ -5,18 +5,23 @@
  */
 import React, { useState } from 'react';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
-import { ExternalLink, Plus, RefreshCw } from 'lucide-react';
-import { ConfirmDialog, FeatureToggle, NumberInput } from '@/components/ui';
+import { Plus, RefreshCw } from 'lucide-react';
+import { ConfirmDialog } from '@/components/ui';
 import type { SectionProps, SettingsSectionResponse } from '../types';
 import {
   DurationInput,
   EditorDrawer,
   EmptyState,
   Field,
+  FormGrid,
   LevelSelect,
+  NumberField,
+  Panel,
+  PublicLink,
   ReadOnlyNotice,
   RecordTable,
   RoleGate,
+  Rows,
   SectionPage,
   SettingsSaveBar,
   StatusChip,
@@ -24,9 +29,9 @@ import {
   TabPanel,
   Tabs,
   TemplateField,
+  When,
   combineQueries,
   formatNumber,
-  formatRelative,
   hasRole,
   isTwitchApiError,
   tk,
@@ -172,16 +177,20 @@ export const StorePage: React.FC<SectionProps> = ({ channelId, channel, role }) 
   const queueColumns: Column<Redemption>[] = [
     { key: 'item', header: 'Item', primary: true, render: (row) => row.item_name },
     { key: 'viewer', header: 'Viewer', render: (row) => row.login },
-    { key: 'input', header: 'Message', hideOnMobile: true,
-      render: (row) => (row.user_input ? <span className="tw-loyalty-text" title={row.user_input}>{row.user_input}</span> : <span className="tw-muted">—</span>) },
-    { key: 'cost', header: 'Cost', align: 'end', render: (row) => <span className="tw-loyalty-number">{formatNumber(row.cost)}</span> },
-    { key: 'status', header: 'Status', render: (row) => <StatusChip tone={STATUS_VIEW[row.status].tone}>{STATUS_VIEW[row.status].label}</StatusChip> },
-    { key: 'when', header: 'When', hideOnMobile: true, render: (row) => formatRelative(row.created_at) },
+    { key: 'input', header: 'Message', clip: true, hideOnMobile: true,
+      render: (row) => (row.user_input ? <span className="tw-clip" title={row.user_input}>{row.user_input}</span> : null) },
+    { key: 'cost', header: 'Cost', align: 'end', render: (row) => formatNumber(row.cost) },
+    // One status is filtered, so a pill repeating it on every row would only take space.
+    ...(status === 'all' ? [{
+      key: 'status', header: 'Status',
+      render: (row: Redemption) => <StatusChip tone={STATUS_VIEW[row.status].tone}>{STATUS_VIEW[row.status].label}</StatusChip>,
+    }] : []),
+    { key: 'when', header: 'Redeemed', hideOnMobile: true, render: (row) => <When value={row.created_at} as="relative" /> },
   ];
   const itemColumns: Column<StoreItem>[] = [
     { key: 'name', header: 'Item', primary: true, render: (item) => item.name },
     { key: 'kind', header: 'Type', hideOnMobile: true, render: (item) => kindLabel(item.kind) },
-    { key: 'cost', header: 'Cost', align: 'end', render: (item) => <span className="tw-loyalty-number">{formatNumber(item.cost)}</span> },
+    { key: 'cost', header: 'Cost', align: 'end', render: (item) => formatNumber(item.cost) },
     { key: 'stock', header: 'Stock', hideOnMobile: true, render: (item) => describeStock(item.stock) },
     { key: 'level', header: 'Who can redeem', hideOnMobile: true, render: (item) => levelLabel(item.level) },
     { key: 'enabled', header: 'Status', render: (item) => (item.enabled
@@ -205,83 +214,80 @@ export const StorePage: React.FC<SectionProps> = ({ channelId, channel, role }) 
         </RoleGate>
       )}
     >
-      <div className="tw-loyalty-stack">
-        {settings.value && !storeOn && (
-          <p className="tw-readonly" role="note">The store is closed: !redeem does nothing until you open it in Settings.</p>
-        )}
-        {storeOn && loyaltyOn.data && !loyaltyOn.data.value.enabled && (
-          <p className="tw-readonly" role="note">Loyalty points are turned off, so nothing can be redeemed until they are on again.</p>
-        )}
-        <Tabs
-          label="Store sections" idPrefix="tw-store"
-          tabs={[
-            { id: 'redemptions', label: 'Redemptions' },
-            { id: 'items', label: 'Items', count: itemRows.length },
-            { id: 'settings', label: 'Settings' },
-          ]}
-          active={tab} onChange={(id) => setTab(id as Tab)}
-        />
+      {settings.value && !storeOn && (
+        <p className="tw-readonly" role="note">The store is closed: !redeem does nothing until you open it in Settings.</p>
+      )}
+      {storeOn && loyaltyOn.data && !loyaltyOn.data.value.enabled && (
+        <p className="tw-readonly" role="note">Loyalty points are turned off, so nothing can be redeemed until they are on again.</p>
+      )}
+      <Tabs
+        label="Store sections" idPrefix="tw-store"
+        tabs={[
+          { id: 'redemptions', label: 'Redemptions' },
+          { id: 'items', label: 'Items', count: itemRows.length },
+          { id: 'settings', label: 'Settings' },
+        ]}
+        active={tab} onChange={(id) => setTab(id as Tab)}
+      />
 
-        <TabPanel idPrefix="tw-store" id="redemptions" active={tab}>
-          {redemptions.isError ? (
-            <div className="tw-inline-failed" role="alert">
-              <span>The redemption queue didn't load.</span>
-              <button type="button" className="btn" onClick={() => void redemptions.refetch()}>
-                <RefreshCw size={16} aria-hidden="true" /> Retry
-              </button>
-            </div>
-          ) : (
-            <RecordTable
-              rows={queue} columns={queueColumns} rowKey={(row) => row.id} caption="Redemptions"
-              toolbar={(
-                <div className="tw-loyalty-toolbar">
-                  <Field label="Show" hideLabel>
-                    {(control) => (
-                      <select {...control} className="form-select" value={status}
-                        onChange={(event) => setStatus(event.target.value as RedemptionStatus | 'all')}>
-                        {STATUS_FILTERS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
-                      </select>
-                    )}
-                  </Field>
-                  <button type="button" className="btn" onClick={() => void redemptions.refetch()} disabled={redemptions.isFetching}>
-                    <RefreshCw size={16} aria-hidden="true" /> Refresh
-                  </button>
-                </div>
-              )}
-              rowActions={(row) => (
-                <span className="tw-loyalty-actions">
-                  {redemptionActions(row.status).map((action) => (
-                    <button key={action} type="button" className={`btn${action === 'fulfilled' ? ' primary' : ''}`}
-                      disabled={act.isPending}
-                      onClick={() => (action === 'fulfilled' ? act.mutate({ redemption: row, action }) : setConfirmAction({ redemption: row, action }))}>
-                      {ACTION_LABELS[action]}
-                    </button>
-                  ))}
-                </span>
-              )}
-              footer={(
-                <>
-                  {actError && <p className="tw-field__error" role="alert">{actError}</p>}
-                  {redemptions.hasNextPage && (
-                    <button type="button" className="btn" onClick={() => void redemptions.fetchNextPage()} disabled={redemptions.isFetchingNextPage}>
-                      {redemptions.isFetchingNextPage ? 'Loading…' : 'Load more'}
-                    </button>
+      <TabPanel idPrefix="tw-store" id="redemptions" active={tab}>
+        {redemptions.isLoadingError ? (
+          <div className="tw-inline-failed" role="alert">
+            <span>The redemption queue didn't load.</span>
+            <button type="button" className="btn" onClick={() => void redemptions.refetch()}>
+              <RefreshCw size={16} aria-hidden="true" /> Retry
+            </button>
+          </div>
+        ) : (
+          <RecordTable
+            rows={queue} columns={queueColumns} rowKey={(row) => row.id} caption="Redemptions"
+            toolbar={(
+              <div className="tw-toolbar">
+                <Field label="Show" hideLabel>
+                  {(control) => (
+                    <select {...control} className="form-select" value={status}
+                      onChange={(event) => setStatus(event.target.value as RedemptionStatus | 'all')}>
+                      {STATUS_FILTERS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+                    </select>
                   )}
-                </>
-              )}
-              empty={redemptions.isPending ? <p className="tw-muted">Loading…</p> : (
-                <EmptyState
-                  title={status === 'pending' ? 'Nothing waiting' : 'No redemptions here'}
-                  description={status === 'pending'
-                    ? 'Manual rewards that viewers redeem show up here for you to fulfil. Sounds and chat messages fulfil themselves.'
-                    : 'Redemptions with this status appear here.'}
-                />
-              )}
-            />
-          )}
-        </TabPanel>
+                </Field>
+                <button type="button" className="btn tw-square" aria-label="Refresh" title="Refresh" disabled={redemptions.isFetching}
+                  aria-busy={redemptions.isFetching} onClick={() => void redemptions.refetch()}>
+                  <RefreshCw size={16} aria-hidden="true" />
+                </button>
+                {actError && <p className="tw-field__error tw-full" role="alert">{actError}</p>}
+              </div>
+            )}
+            rowActions={(row) => (
+              <span className="tw-actions">
+                {redemptionActions(row.status).map((action) => (
+                  <button key={action} type="button" className={`btn${action === 'fulfilled' ? ' primary' : ''}`}
+                    disabled={act.isPending}
+                    onClick={() => (action === 'fulfilled' ? act.mutate({ redemption: row, action }) : setConfirmAction({ redemption: row, action }))}>
+                    {ACTION_LABELS[action]}
+                  </button>
+                ))}
+              </span>
+            )}
+            footer={redemptions.hasNextPage ? (
+              <button type="button" className="btn" onClick={() => void redemptions.fetchNextPage()} disabled={redemptions.isFetchingNextPage}>
+                {redemptions.isFetchingNextPage ? 'Loading…' : 'Load more'}
+              </button>
+            ) : undefined}
+            empty={redemptions.isPending ? <p className="tw-muted">Loading…</p> : (
+              <EmptyState
+                title={status === 'pending' ? 'Nothing waiting' : 'No redemptions here'}
+                description={status === 'pending'
+                  ? 'Manual rewards that viewers redeem show up here for you to fulfil. Sounds and chat messages fulfil themselves.'
+                  : 'Redemptions with this status appear here.'}
+              />
+            )}
+          />
+        )}
+      </TabPanel>
 
-        <TabPanel idPrefix="tw-store" id="items" active={tab}>
+      <TabPanel idPrefix="tw-store" id="items" active={tab}>
+        <div className="tw-stack">
           {!isEditor && <ReadOnlyNotice required="editor" role={role} what="the store items" />}
           <RecordTable
             rows={itemRows} columns={itemColumns} rowKey={(item) => item.id} caption="Store items"
@@ -294,35 +300,37 @@ export const StorePage: React.FC<SectionProps> = ({ channelId, channel, role }) 
                 action={isEditor ? <button type="button" className="btn primary" onClick={() => open(null)}>Add item</button> : undefined} />
             )}
           />
-        </TabPanel>
+        </div>
+      </TabPanel>
 
-        <TabPanel idPrefix="tw-store" id="settings" active={tab}>
-          {settings.form && (
-            <section className="tw-loyalty-card" aria-labelledby="tw-store-settings">
-              <h2 id="tw-store-settings" className="tw-loyalty-card__title">Store settings</h2>
-              {!settings.canWrite && <ReadOnlyNotice required={settings.writeRole} role={role} />}
-              <FeatureToggle label="Store open" description="Viewers can use !store and !redeem. Needs loyalty points to be on."
-                enabled={settings.form.enabled} onChange={(enabled) => settings.canWrite && settings.setForm({ enabled })} />
-              <TemplateField
-                label="Message after a redemption" value={settings.form.redeem_template} maxLength={STORE_LIMITS.templateMax}
-                context="other" contextVars={['user', 'item', 'cost']} field="store.redeem_template"
-                issues={settings.issuesFor('store.redeem_template')} disabled={!settings.canWrite} rows={2}
-                onChange={(redeem_template) => settings.setForm({ redeem_template })}
-                help="Leave it empty to redeem silently."
-              />
-              <Switch label="Public store page" description="Lists the items on your public channel page."
-                checked={settings.form.public_page} disabled={!settings.canWrite}
-                onChange={(public_page) => settings.setForm({ public_page })} />
-              {storeOn && settings.value?.public_page && (
-                <a className="btn" href={publicUrl} target="_blank" rel="noopener noreferrer">
-                  <ExternalLink size={16} aria-hidden="true" /> Open the public store<span className="visually-hidden"> (opens in a new tab)</span>
-                </a>
-              )}
-            </section>
-          )}
-          <SettingsSaveBar settings={settings} />
-        </TabPanel>
-      </div>
+      <TabPanel idPrefix="tw-store" id="settings" active={tab}>
+        {settings.form && (
+          <div className="tw-stack">
+            {!settings.canWrite && <ReadOnlyNotice required={settings.writeRole} role={role} />}
+            <Panel
+              title="Store open" description="Viewers can use !store and !redeem. Needs loyalty points to be on."
+              toggle={{ checked: settings.form.enabled, disabled: !settings.canWrite, onChange: (enabled) => settings.setForm({ enabled }) }}
+            >
+              <Rows>
+                <TemplateField
+                  label="Message after a redemption" value={settings.form.redeem_template} maxLength={STORE_LIMITS.templateMax}
+                  context="other" contextVars={['user', 'item', 'cost']} field="store.redeem_template"
+                  issues={settings.issuesFor('store.redeem_template')} disabled={!settings.canWrite} rows={2}
+                  onChange={(redeem_template) => settings.setForm({ redeem_template })}
+                  help="Leave it empty to redeem silently."
+                />
+                <Switch label="Public store page"
+                  description={storeOn && settings.value?.public_page
+                    ? <>Lists the items on your public channel page. <PublicLink to={publicUrl}>Open the store</PublicLink></>
+                    : 'Lists the items on your public channel page.'}
+                  checked={settings.form.public_page} disabled={!settings.canWrite}
+                  onChange={(public_page) => settings.setForm({ public_page })} />
+              </Rows>
+            </Panel>
+          </div>
+        )}
+        <SettingsSaveBar settings={settings} />
+      </TabPanel>
 
       <EditorDrawer
         open={editing !== null}
@@ -373,42 +381,34 @@ export const StorePage: React.FC<SectionProps> = ({ channelId, channel, role }) 
             onChange={(message_template) => setDraft({ ...draft, message_template })}
           />
         )}
-        <Field label={`Cost in ${currency}`}>
-          {(control) => (
-            <NumberInput {...control} className="form-control" min={STORE_LIMITS.costMin} max={STORE_LIMITS.costMax} value={draft.cost}
-              onValueChange={(cost) => setDraft({ ...draft, cost })} />
-          )}
-        </Field>
-        <LevelSelect value={draft.level} onChange={(level) => setDraft({ ...draft, level })} label="Who can redeem it" />
-        <div className="tw-loyalty-grid">
+        <FormGrid>
+          <NumberField label="Cost" unit={currency} min={STORE_LIMITS.costMin} max={STORE_LIMITS.costMax} value={draft.cost}
+            onChange={(cost) => setDraft({ ...draft, cost })} />
+          <LevelSelect value={draft.level} onChange={(level) => setDraft({ ...draft, level })} label="Who can redeem it" />
           <Field label="Stock" optional help="Empty means unlimited.">
             {(control) => (
-              <input {...control} className="form-control" inputMode="numeric" value={draft.stock}
+              <input {...control} className="form-control tw-short" inputMode="numeric" value={draft.stock} placeholder="Unlimited"
                 onChange={(event) => setDraft({ ...draft, stock: event.target.value })} />
             )}
           </Field>
-          <Field label="Per-viewer limit" optional help="Open or fulfilled redemptions per viewer.">
+          <Field label="Limit per viewer" optional help="Open or fulfilled redemptions.">
             {(control) => (
-              <input {...control} className="form-control" inputMode="numeric" value={draft.per_user_limit}
+              <input {...control} className="form-control tw-short" inputMode="numeric" value={draft.per_user_limit} placeholder="No limit"
                 onChange={(event) => setDraft({ ...draft, per_user_limit: event.target.value })} />
             )}
           </Field>
-        </div>
-        <DurationInput label="Cooldown per viewer" seconds={draft.user_cooldown_s} min={0} max={STORE_LIMITS.cooldownMax}
-          onChange={(user_cooldown_s) => setDraft({ ...draft, user_cooldown_s })} />
-        <DurationInput label="Cooldown for everyone" seconds={draft.global_cooldown_s} min={0} max={STORE_LIMITS.cooldownMax}
-          onChange={(global_cooldown_s) => setDraft({ ...draft, global_cooldown_s })} />
+          <DurationInput label="Cooldown per viewer" seconds={draft.user_cooldown_s} min={0} max={STORE_LIMITS.cooldownMax}
+            onChange={(user_cooldown_s) => setDraft({ ...draft, user_cooldown_s })} />
+          <DurationInput label="Cooldown for everyone" seconds={draft.global_cooldown_s} min={0} max={STORE_LIMITS.cooldownMax}
+            onChange={(global_cooldown_s) => setDraft({ ...draft, global_cooldown_s })} />
+        </FormGrid>
         {draft.kind !== 'song' && (
           <Switch label="Ask the viewer for a message" description="Viewers add up to 200 characters after the item name; it shows in the queue."
             checked={draft.requires_input} onChange={(requires_input) => setDraft({ ...draft, requires_input })} />
         )}
         <Switch label="On sale" checked={draft.enabled} onChange={(enabled) => setDraft({ ...draft, enabled })} />
-        <Field label="Sort order" help="Lower numbers come first.">
-          {(control) => (
-            <NumberInput {...control} className="form-control" min={-1_000_000} max={1_000_000} value={draft.sort_order}
-              onValueChange={(sort_order) => setDraft({ ...draft, sort_order })} />
-          )}
-        </Field>
+        <NumberField label="Place in the list" help="Lower numbers come first." min={-1_000_000} max={1_000_000} value={draft.sort_order}
+          onChange={(sort_order) => setDraft({ ...draft, sort_order })} />
       </EditorDrawer>
 
       {confirmDelete && (

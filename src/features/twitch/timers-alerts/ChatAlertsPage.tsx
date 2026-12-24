@@ -1,17 +1,20 @@
 /**
- * Chat alerts (§11.4, §12.2): one card per alert type with its message template,
+ * Chat alerts (§11.4, §12.2): one expandable row per alert type with its message template,
  * minimum amount and how it is sent, the raid shoutout options, and a "Send test"
  * button per alert. A test uses the saved message, so unsaved edits are flagged.
  */
 import React from 'react';
 import { Send } from 'lucide-react';
-import { FeatureToggle, NumberInput } from '@/components/ui';
 import { showToast } from '@/utils/toast';
 import type { SectionProps } from '../types';
 import {
-  DurationInput,
+  ExpandList,
+  ExpandRow,
   Field,
+  NumberField,
+  Panel,
   ReadOnlyNotice,
+  Rows,
   SectionPage,
   SettingsSaveBar,
   Switch,
@@ -35,9 +38,8 @@ import {
   type ChatAlertsSettings,
   type SendMode,
 } from './model';
-import './timers-alerts.css';
 
-interface AlertCardProps {
+interface AlertRowProps {
   meta: AlertMeta;
   value: AlertTemplate;
   saved: AlertTemplate | undefined;
@@ -49,33 +51,25 @@ interface AlertCardProps {
   onTest: (key: AlertKey) => void;
 }
 
-const AlertCard: React.FC<AlertCardProps> = ({ meta, value, saved, issues, disabled, canTest, testing, onChange, onTest }) => {
+const AlertRow: React.FC<AlertRowProps> = ({ meta, value, saved, issues, disabled, canTest, testing, onChange, onTest }) => {
   const unsaved = alertChanged(value, saved);
   const patch = (next: Partial<AlertTemplate>) => onChange({ ...value, ...next });
   return (
-    <section className="tw-ta-card" aria-labelledby={`tw-alert-${meta.key}`}>
-      <div className="tw-ta-card__header">
-        <div>
-          <h2 id={`tw-alert-${meta.key}`} className="tw-ta-card__title">{meta.label}</h2>
-          <p className="tw-muted">{meta.description}</p>
-        </div>
-        <Switch label={`${meta.label} alert`} checked={value.enabled} disabled={disabled}
-          onChange={(enabled) => patch({ enabled })} />
-      </div>
-      <TemplateField
-        label="Message" value={value.template} maxLength={ALERT_TEMPLATE_MAX} context="alert" rows={2}
-        contextVars={meta.vars} field={`chat_alerts.${meta.key}.template`}
-        issues={issues} disabled={disabled}
-        onChange={(template) => patch({ template })}
-      />
-      <div className="tw-ta-card__grid">
+    <ExpandRow
+      title={meta.label} description={meta.description} forceOpen={issues.length > 0}
+      toggle={{ checked: value.enabled, disabled, label: `${meta.label} alert`, onChange: (enabled) => patch({ enabled }) }}
+    >
+      <Rows>
+        <TemplateField
+          label="Message" value={value.template} maxLength={ALERT_TEMPLATE_MAX} context="alert" rows={2}
+          contextVars={meta.vars} field={`chat_alerts.${meta.key}.template`}
+          issues={issues} disabled={disabled}
+          onChange={(template) => patch({ template })}
+        />
         {meta.minLabel && (
-          <Field label={meta.minLabel} help="Smaller amounts do not post. 0 posts every time.">
-            {(control) => (
-              <NumberInput {...control} className="form-control" min={0} max={1_000_000} value={value.min_amount}
-                disabled={disabled} onValueChange={(min_amount) => patch({ min_amount })} />
-            )}
-          </Field>
+          <NumberField label={meta.minLabel} help="Smaller amounts do not post. 0 posts every time."
+            min={0} max={1_000_000} value={value.min_amount} disabled={disabled}
+            onChange={(min_amount) => patch({ min_amount })} />
         )}
         <Field label="Send as">
           {(control) => (
@@ -96,9 +90,9 @@ const AlertCard: React.FC<AlertCardProps> = ({ meta, value, saved, issues, disab
             )}
           </Field>
         )}
-      </div>
+      </Rows>
       {meta.testable && (
-        <div className="tw-ta-card__footer">
+        <div className="tw-actions">
           <button type="button" className="btn" disabled={!canTest || unsaved || testing}
             aria-label={`Send a test ${meta.label} alert`} onClick={() => onTest(meta.key)}>
             <Send size={16} aria-hidden="true" /> Send test
@@ -112,7 +106,7 @@ const AlertCard: React.FC<AlertCardProps> = ({ meta, value, saved, issues, disab
           </span>
         </div>
       )}
-    </section>
+    </ExpandRow>
   );
 };
 
@@ -139,36 +133,40 @@ export const ChatAlertsPage: React.FC<SectionProps> = ({ channelId, role }) => {
     >
       {!settings.canWrite && <ReadOnlyNotice required={settings.writeRole} role={role} what="these alerts" />}
       {form && (
-        <div className="tw-ta-stack">
-          <FeatureToggle
-            label="Chat alerts" description="Turn every alert below on or off at once."
-            enabled={form.enabled}
-            onChange={(enabled) => settings.canWrite && settings.setForm({ enabled })}
-          />
-          {ALERTS.map((meta) => (
-            <AlertCard
-              key={meta.key}
-              meta={meta}
-              value={form[meta.key]}
-              saved={saved?.[meta.key]}
-              issues={settings.issuesFor(`chat_alerts.${meta.key}.template`)}
-              disabled={!settings.canWrite}
-              canTest={canTest}
-              testing={test.isPending}
-              onChange={(next) => settings.updateForm((current) => ({ ...current, [meta.key]: next }))}
-              onTest={(kind) => test.mutate(kind)}
-            />
-          ))}
-
-          <section className="tw-ta-card" aria-labelledby="tw-alert-shoutout">
-            <div className="tw-ta-card__header">
-              <div>
-                <h2 id="tw-alert-shoutout" className="tw-ta-card__title">Raid shoutout</h2>
-                <p className="tw-muted">After a raid, the bot can thank the raider and point chat at their channel.</p>
-              </div>
-              <Switch label="Raid shoutout" checked={form.raid_shoutout.enabled} disabled={!settings.canWrite}
-                onChange={(enabled) => settings.updateForm((c) => ({ ...c, raid_shoutout: { ...c.raid_shoutout, enabled } }))} />
-            </div>
+        <Panel
+          flush
+          title="Chat alerts"
+          description="Turns every alert below on or off at once. Open one to change its message."
+          toggle={{ checked: form.enabled, disabled: !settings.canWrite, label: 'All chat alerts', onChange: (enabled) => settings.setForm({ enabled }) }}
+        >
+          <ExpandList>
+            {ALERTS.map((meta) => (
+              <AlertRow
+                key={meta.key}
+                meta={meta}
+                value={form[meta.key]}
+                saved={saved?.[meta.key]}
+                issues={settings.issuesFor(`chat_alerts.${meta.key}.template`)}
+                disabled={!settings.canWrite}
+                canTest={canTest}
+                testing={test.isPending}
+                onChange={(next) => settings.updateForm((current) => ({ ...current, [meta.key]: next }))}
+                onTest={(kind) => test.mutate(kind)}
+              />
+            ))}
+          </ExpandList>
+        </Panel>
+      )}
+      {form && (
+        <Panel
+          title="Raid shoutout"
+          description="After a raid, the bot can thank the raider and point chat at their channel."
+          toggle={{
+            checked: form.raid_shoutout.enabled, disabled: !settings.canWrite,
+            onChange: (enabled) => settings.updateForm((c) => ({ ...c, raid_shoutout: { ...c.raid_shoutout, enabled } })),
+          }}
+        >
+          <Rows>
             <TemplateField
               label="Shoutout message" value={form.raid_shoutout_template} maxLength={ALERT_TEMPLATE_MAX} context="alert"
               contextVars={[...RAID_SHOUTOUT_VARS]} field="chat_alerts.raid_shoutout_template" rows={2}
@@ -176,38 +174,30 @@ export const ChatAlertsPage: React.FC<SectionProps> = ({ channelId, role }) => {
               help="$(raider_game) is the last game the raider played; it reads “a game” when Twitch does not say."
               onChange={(raid_shoutout_template) => settings.setForm({ raid_shoutout_template })}
             />
-            <div className="tw-ta-card__grid">
-              <Field label="Minimum raid size" help="Smaller raids get no shoutout.">
-                {(control) => (
-                  <NumberInput {...control} className="form-control" min={0} max={100_000}
-                    value={form.raid_shoutout.min_viewers} disabled={!settings.canWrite}
-                    onValueChange={(min_viewers) => settings.updateForm((c) => ({ ...c, raid_shoutout: { ...c.raid_shoutout, min_viewers } }))} />
-                )}
-              </Field>
-              <DurationInput
-                label="Wait before the shoutout" seconds={form.raid_shoutout.delay_s} min={0} max={120} units={['s']}
-                disabled={!settings.canWrite}
-                onChange={(delay_s) => settings.updateForm((c) => ({ ...c, raid_shoutout: { ...c.raid_shoutout, delay_s } }))}
-              />
-            </div>
+            <NumberField label="Smallest raid" help="Smaller raids get no shoutout." unit="viewers" min={0} max={100_000}
+              value={form.raid_shoutout.min_viewers} disabled={!settings.canWrite}
+              onChange={(min_viewers) => settings.updateForm((c) => ({ ...c, raid_shoutout: { ...c.raid_shoutout, min_viewers } }))} />
+            <NumberField label="Wait before the shoutout" unit="seconds" min={0} max={120}
+              value={form.raid_shoutout.delay_s} disabled={!settings.canWrite}
+              onChange={(delay) => settings.updateForm((c) => ({ ...c, raid_shoutout: { ...c.raid_shoutout, delay_s: Math.min(120, Math.max(0, Math.round(delay))) } }))} />
             <Switch
               label="Also use Twitch's shoutout"
               description="Sends Twitch's own shoutout card too. Twitch only allows it while the raider is live, and the bot needs to be a moderator."
               checked={form.raid_shoutout.native} disabled={!settings.canWrite}
               onChange={(native) => settings.updateForm((c) => ({ ...c, raid_shoutout: { ...c.raid_shoutout, native } }))}
             />
-          </section>
-
-          <section className="tw-ta-card" aria-labelledby="tw-alert-shared">
-            <h2 id="tw-alert-shared" className="tw-ta-card__title">Shared chat</h2>
-            <Switch
-              label="Alert for subscriptions in shared chat sessions"
-              description="Off by default. When on, subs and gifts that happen in another channel of a shared chat session also post here."
-              checked={form.shared_chat_alerts} disabled={!settings.canWrite}
-              onChange={(shared_chat_alerts) => settings.setForm({ shared_chat_alerts })}
-            />
-          </section>
-        </div>
+          </Rows>
+        </Panel>
+      )}
+      {form && (
+        <Panel
+          title="Shared chat"
+          description="Also post subs and gifts that happen in another channel while you share chat with them."
+          toggle={{
+            checked: form.shared_chat_alerts, disabled: !settings.canWrite, label: 'Alerts from shared chat',
+            onChange: (shared_chat_alerts) => settings.setForm({ shared_chat_alerts }),
+          }}
+        />
       )}
       <SettingsSaveBar settings={settings} />
     </SectionPage>

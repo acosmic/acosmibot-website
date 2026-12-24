@@ -10,6 +10,7 @@ import type { SectionProps } from '../types';
 import {
   EmptyState,
   Field,
+  Panel,
   RecordTable,
   SectionPage,
   combineQueries,
@@ -59,7 +60,7 @@ const BarChart: React.FC<{ id: string; label: string; data: AnalyticsResponse; m
   const active = hover !== null ? series[hover] : null;
 
   return (
-    <figure className="tw-chart" aria-labelledby={`${id}-title`}>
+    <figure className="tw-panel tw-chart" aria-labelledby={`${id}-title`}>
       <figcaption className="tw-chart__head">
         <h3 id={`${id}-title`} className="tw-chart__title">{label}</h3>
         <span className="tw-chart__value" aria-live="polite">
@@ -154,9 +155,9 @@ export const AnalyticsPage: React.FC<SectionProps> = ({ channelId }) => {
   const data = analytics.data;
   const totals = data?.totals;
   const streamColumns: Column<StreamRow>[] = [
-    { key: 'started', header: 'Started', primary: true, render: (row) => formatDateTime(row.started_at) },
-    { key: 'length', header: 'Length', render: (row) => (row.ended_at ? formatMinutes(row.duration_minutes) : 'Live now') },
-    { key: 'title', header: 'Title', hideOnMobile: true, render: (row) => <span className="tw-admin-clip">{row.title ?? ''}</span> },
+    { key: 'started', header: 'Started', primary: true, render: (row) => <span className="tw-nowrap">{formatDateTime(row.started_at)}</span> },
+    { key: 'length', header: 'Length', render: (row) => <span className="tw-nowrap">{row.ended_at ? formatMinutes(row.duration_minutes) : 'Live now'}</span> },
+    { key: 'title', header: 'Title', hideOnMobile: true, clip: true, render: (row) => <span className="tw-clip" title={row.title ?? undefined}>{row.title ?? ''}</span> },
     { key: 'category', header: 'Category', hideOnMobile: true, render: (row) => row.category_name ?? '' },
     { key: 'peak', header: 'Peak viewers', align: 'end', render: (row) => formatNumber(row.peak_viewers) },
   ];
@@ -167,7 +168,7 @@ export const AnalyticsPage: React.FC<SectionProps> = ({ channelId }) => {
       description="Daily activity Acosmibot recorded in your channel, in UTC days. New numbers appear about every five minutes."
       query={combineQueries(analytics, streams)}
     >
-      <div className="tw-admin-inline tw-analytics-range">
+      <div className="tw-toolbar">
         <Field label="Range">
           {(control) => (
             <select {...control} className="form-select" value={preset}
@@ -187,7 +188,7 @@ export const AnalyticsPage: React.FC<SectionProps> = ({ channelId }) => {
               {(control) => <input {...control} type="date" className="form-control" value={draft.to}
                 onChange={(event) => setDraft({ ...draft, to: event.target.value })} />}
             </Field>
-            <button type="button" className="btn tw-admin-inline__action" disabled={Boolean(draftProblem)}
+            <button type="button" className="btn" disabled={Boolean(draftProblem)}
               onClick={() => setCustom(draft)}>Show</button>
           </>
         )}
@@ -199,16 +200,18 @@ export const AnalyticsPage: React.FC<SectionProps> = ({ channelId }) => {
           description="Acosmibot records chat messages, follows, subs, bits, raids, points and stream time while it is in your channel. Numbers for this range will appear here once there is activity." />
       ) : (
         <>
-          <dl className="tw-analytics-totals" aria-label="Totals for this range">
-            <div><dt>Messages</dt><dd>{formatNumber(totals.messages)}</dd></div>
-            <div><dt>Most chatters in a day</dt><dd>{formatNumber(totals.unique_chatters)}</dd></div>
-            <div><dt>New followers</dt><dd>{formatNumber(totals.new_followers)}</dd></div>
-            <div><dt>Subs and gifted subs</dt><dd>{formatNumber(totals.subs + totals.gift_subs)}</dd></div>
-            <div><dt>Bits</dt><dd>{formatNumber(totals.bits)}</dd></div>
-            <div><dt>Time live</dt><dd>{formatMinutes(totals.stream_minutes)}</dd></div>
-            <div><dt>Peak viewers</dt><dd>{formatNumber(totals.peak_viewers)}</dd></div>
-            <div><dt>Raids received</dt><dd>{formatNumber(totals.raids_received)}</dd></div>
-          </dl>
+          <Panel>
+            <dl className="tw-analytics-totals" aria-label="Totals for this range">
+              <div><dt>Messages</dt><dd>{formatNumber(totals.messages)}</dd></div>
+              <div><dt>Most chatters in a day</dt><dd>{formatNumber(totals.unique_chatters)}</dd></div>
+              <div><dt>New followers</dt><dd>{formatNumber(totals.new_followers)}</dd></div>
+              <div><dt>Subs and gifted subs</dt><dd>{formatNumber(totals.subs + totals.gift_subs)}</dd></div>
+              <div><dt>Bits</dt><dd>{formatNumber(totals.bits)}</dd></div>
+              <div><dt>Time live</dt><dd>{formatMinutes(totals.stream_minutes)}</dd></div>
+              <div><dt>Peak viewers</dt><dd>{formatNumber(totals.peak_viewers)}</dd></div>
+              <div><dt>Raids received</dt><dd>{formatNumber(totals.raids_received)}</dd></div>
+            </dl>
+          </Panel>
           <div className="tw-analytics-grid">
             {CHART_METRICS.map((metric) => (
               <BarChart key={metric.key} id={`tw-chart-${metric.key}`} label={metric.label} data={data} metric={metric.key} />
@@ -217,11 +220,10 @@ export const AnalyticsPage: React.FC<SectionProps> = ({ channelId }) => {
         </>
       ))}
 
-      <section className="tw-admin-section" aria-labelledby="tw-analytics-streams">
-        <h2 id="tw-analytics-streams" className="tw-section-title">Recent streams</h2>
+      <Panel flush title="Recent streams">
         <RecordTable rows={streams.data?.items ?? []} columns={streamColumns} rowKey={(row) => row.id} caption="Recent streams"
           empty={<EmptyState title="No streams recorded yet" description="Each stream Acosmibot sees go live is listed here with its length and peak viewers." />} />
-      </section>
+      </Panel>
     </SectionPage>
   );
 };

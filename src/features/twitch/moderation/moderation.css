@@ -1,106 +1,55 @@
-/* Moderation pages (§12.3). Existing tokens only; cyan marks action and active state. */
-.tw-mod-stack {
-  display: flex;
-  flex-direction: column;
-  gap: 18px;
+/* Moderation pages (§12.3). Layout comes from the shared Twitch styles; only what is special to these pages is here. */
+.tw-mod-user {
+  width: 190px;
 }
 
-.tw-mod-card {
-  padding: 18px 20px;
-  border: 1px solid var(--border-light);
-  border-radius: 15px;
-  background: var(--bg-card);
-}
-
-.tw-mod-card__header {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 16px;
-  margin-bottom: 12px;
-}
-
-.tw-mod-card__title {
-  margin: 0 0 4px;
+.tw-mod-message {
   color: var(--text-primary);
-  font-size: 16px;
-  font-weight: 650;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
 }
 
-.tw-mod-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-  gap: 0 16px;
-  margin-top: 8px;
+.tw-mod-message.is-deleted {
+  color: var(--text-muted);
+  text-decoration: line-through;
 }
 
-.tw-mod-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  gap: 12px;
-}
-
-.tw-mod-row > .tw-field {
-  flex: 1 1 200px;
-}
-
-.tw-mod-divider {
-  margin: 14px 0;
-  border: 0;
-  border-top: 1px solid var(--border-light);
-}
-
-.tw-mod-ladder {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  margin: 0 0 12px;
-  padding: 0;
-  list-style: none;
-}
-
-.tw-mod-ladder__step {
-  display: grid;
-  grid-template-columns: 72px minmax(160px, 1fr) minmax(160px, 1fr) 44px;
-  align-items: end;
-  gap: 12px;
-  padding: 10px 0;
-  border-bottom: 1px solid var(--border-light);
-}
-
-.tw-mod-ladder__label {
-  padding-bottom: 28px;
+.tw-log__what small.tw-mod-message {
+  margin-top: 3px;
   color: var(--text-secondary);
-  font-size: 13px;
-  font-weight: 600;
-  text-transform: uppercase;
 }
 
-.tw-mod-chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin: 0 0 12px;
-  padding: 0;
-  list-style: none;
-}
-
-.tw-mod-chip {
+.tw-mod-action {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  min-height: 36px;
-  padding: 0 4px 0 12px;
-  border: 1px solid var(--border-light);
-  border-radius: 8px;
-  color: var(--text-primary);
-  font-size: 14px;
+  flex-wrap: wrap;
+  gap: 4px 10px;
 }
 
-.tw-mod-chip .tw-icon-button {
-  width: 36px;
-  height: 36px;
+/* Shown on hover and focus; always there on touch screens. */
+.tw-mod-only {
+  width: 32px;
+  height: 32px;
+  position: relative;
+  border-color: transparent;
+  background: none;
+}
+
+.tw-mod-only::after {
+  position: absolute;
+  inset: -6px;
+  content: '';
+}
+
+@media (hover: hover) {
+  .tw-mod-only {
+    opacity: 0;
+  }
+
+  .tw-log__day li:hover .tw-mod-only,
+  .tw-mod-only:focus-visible {
+    opacity: 1;
+  }
 }
 
 .tw-mod-pattern {
@@ -109,104 +58,100 @@
   overflow-wrap: anywhere;
 }
 
-.tw-mod-message {
-  display: block;
-  max-width: 52ch;
+.tw-mod-subtitle {
+  margin: 24px 0 8px;
   color: var(--text-primary);
-  overflow-wrap: anywhere;
-  white-space: pre-wrap;
-}
-
-.tw-mod-message.is-deleted {
-  color: var(--text-secondary);
-  text-decoration: line-through;
-}
-
-.tw-mod-tester {
-  margin-top: 8px;
-  padding-top: 12px;
-  border-top: 1px solid var(--border-light);
-}
-
-.tw-mod-result {
-  margin: 8px 0 0;
-  font-size: 14px;
-}
-
-.tw-mod-toolbar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  gap: 12px;
-}
-
-.tw-mod-toolbar > .tw-field {
-  flex: 1 1 200px;
-  margin-bottom: 0;
-}
-
-.tw-mod-more {
-  display: flex;
-  justify-content: center;
-  padding: 16px 0 0;
+  font-size: 15px;
+  font-weight: 650;
 }
 
 .tw-mod-facts {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
-  gap: 12px;
-  margin: 0 0 16px;
+  margin-bottom: 4px;
 }
 
-.tw-mod-facts dt {
-  color: var(--text-secondary);
-  font-size: 12px;
-  font-weight: 600;
-  text-transform: uppercase;
+.tw-mod-subtitle + .tw-muted {
+  margin-bottom: 12px;
 }
 
-.tw-mod-facts dd {
-  margin: 2px 0 0;
-  color: var(--text-primary);
-  font-size: 15px;
-}
-
-.tw-mod-history {
-  margin: 0 0 16px;
+/* Strike ladder: one line per strike. */
+.tw-mod-ladder {
+  margin: 0 0 14px;
   padding: 0;
   list-style: none;
 }
 
-.tw-mod-history li {
-  padding: 8px 0;
-  border-bottom: 1px solid var(--border-light);
-  font-size: 14px;
+.tw-mod-ladder li {
+  display: grid;
+  grid-template-columns: 116px 230px minmax(0, 1fr) 44px;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 0;
+  border-top: 1px solid var(--tw-line);
 }
 
-.tw-mod-history time {
-  display: block;
-  color: var(--text-secondary);
-  font-size: 12px;
+.tw-mod-ladder li:first-child {
+  border-top: 0;
+  padding-top: 0;
 }
 
-.tw-mod-subtitle {
-  margin: 16px 0 6px;
+.tw-mod-ladder .tw-field {
+  margin: 0;
+}
+
+.tw-mod-ladder .form-label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+}
+
+.tw-mod-ladder__label {
   color: var(--text-primary);
   font-size: 14px;
-  font-weight: 650;
+  font-weight: 600;
+}
+
+.tw-mod-domain {
+  width: 260px;
+}
+
+.tw-mod-tester {
+  margin-top: 24px;
+  padding-top: 20px;
+  border-top: 1px solid var(--border-light);
+}
+
+.tw-mod-result {
+  margin: 12px 0 0;
+  font-size: 14px;
 }
 
 @media (max-width: 768px) {
-  .tw-mod-ladder__step {
-    grid-template-columns: 1fr 44px;
+  .tw-mod-user {
+    width: auto;
+    flex: 1 1 140px;
+  }
+
+  .tw-mod-domain {
+    width: auto;
+    flex: 1 1 160px;
+  }
+
+  .tw-mod-ladder li {
+    grid-template-columns: minmax(0, 1fr) 44px;
   }
 
   .tw-mod-ladder__label {
-    grid-column: 1 / -1;
-    padding-bottom: 0;
+    grid-column: 1;
   }
 
-  .tw-mod-card {
-    padding: 16px;
+  .tw-mod-ladder .tw-icon-button {
+    grid-column: 2;
+    grid-row: 1;
+  }
+
+  .tw-mod-ladder .tw-field {
+    grid-column: 1 / -1;
   }
 }

@@ -6,7 +6,7 @@
 import React, { useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Plus, Send } from 'lucide-react';
-import { ConfirmDialog, FeatureToggle, NumberInput } from '@/components/ui';
+import { ConfirmDialog } from '@/components/ui';
 import { showToast } from '@/utils/toast';
 import type { SectionProps } from '../types';
 import {
@@ -14,8 +14,12 @@ import {
   EditorDrawer,
   EmptyState,
   Field,
+  FormGrid,
+  NumberField,
+  Panel,
   ReadOnlyNotice,
   RecordTable,
+  Rows,
   SectionPage,
   SettingsSaveBar,
   StatusChip,
@@ -23,9 +27,9 @@ import {
   TabPanel,
   Tabs,
   TemplateField,
+  When,
   combineQueries,
   describeDuration,
-  formatRelative,
   isTwitchApiError,
   parseTemplateIssues,
   tk,
@@ -60,7 +64,6 @@ import {
   type TimerGroup,
   type TimersSettings,
 } from './model';
-import './timers-alerts.css';
 
 type Editing<T> = { kind: 'new' } | { kind: 'edit'; record: T } | null;
 
@@ -82,30 +85,25 @@ interface ConditionFieldsProps {
 
 const ConditionFields: React.FC<ConditionFieldsProps> = ({ draft, onChange, disabled, note }) => (
   <>
-    {note && <p className="tw-muted">{note}</p>}
-    <DurationInput
-      label="Send every"
-      seconds={draft.interval_s}
-      min={TIMER_LIMITS.intervalMin}
-      max={TIMER_LIMITS.intervalMax}
-      units={['m', 'h']}
-      help="At least 5 minutes. The first message comes one full interval after the bot starts, the stream goes live or you change this."
-      disabled={disabled}
-      onChange={(interval_s) => onChange({ interval_s })}
-    />
-    <Field label="Minimum chat lines" help="Chat messages that must arrive since the last message. 0 sends on the interval alone.">
-      {(control) => (
-        <NumberInput
-          {...control}
-          className="form-control"
-          min={0}
-          max={TIMER_LIMITS.linesMax}
-          value={draft.min_chat_lines}
-          disabled={disabled}
-          onValueChange={(min_chat_lines) => onChange({ min_chat_lines })}
-        />
-      )}
-    </Field>
+    {note && <p className="tw-muted tw-note">{note}</p>}
+    <FormGrid>
+      <DurationInput
+        label="Send every"
+        seconds={draft.interval_s}
+        min={TIMER_LIMITS.intervalMin}
+        max={TIMER_LIMITS.intervalMax}
+        units={['m', 'h']}
+        help="At least 5 minutes. The first one waits a full interval after a restart, going live or a change."
+        disabled={disabled}
+        onChange={(interval_s) => onChange({ interval_s })}
+      />
+      <NumberField
+        label="After at least" unit="chat messages"
+        help="Since the last time it was sent. 0 sends on the interval alone."
+        min={0} max={TIMER_LIMITS.linesMax} value={draft.min_chat_lines} disabled={disabled}
+        onChange={(min_chat_lines) => onChange({ min_chat_lines })}
+      />
+    </FormGrid>
     <Field label="When">
       {(control) => (
         <select {...control} className="form-select" value={draft.availability} disabled={disabled}
@@ -114,7 +112,7 @@ const ConditionFields: React.FC<ConditionFieldsProps> = ({ draft, onChange, disa
         </select>
       )}
     </Field>
-    <Field label="Only in these categories" optional help="One category name or id per line (up to 20). Leave empty for any category.">
+    <Field label="Only in these categories" optional wide help="One category name or id per line (up to 20). Leave empty for any category.">
       {(control) => (
         <textarea {...control} className="form-control" rows={3} value={draft.categories} disabled={disabled}
           onChange={(event) => onChange({ categories: event.target.value })} />
@@ -226,6 +224,7 @@ export const TimersPage: React.FC<SectionProps> = ({ channelId, role }) => {
   const groupLimit = groupsQuery.data?.limit ?? 10;
   const timerServer = serverProblem(saveTimer.error);
   const groupServer = serverProblem(saveGroup.error);
+  // A grouped timer shows its group's schedule, because that is what the bot follows.
   const timerGroup = timerDraft.group_id !== null ? groups.find((group) => group.id === timerDraft.group_id) : undefined;
 
   const submitTimer = () => {
@@ -242,18 +241,22 @@ export const TimersPage: React.FC<SectionProps> = ({ channelId, role }) => {
   const timerColumns: Column<Timer>[] = [
     { key: 'name', header: 'Name', primary: true, render: (timer) => timer.name },
     {
-      key: 'message', header: 'Message', hideOnMobile: true,
-      render: (timer) => <span className="tw-ta-message" title={timer.message}>{timer.message}</span>,
+      key: 'message', header: 'Message', clip: true, hideOnMobile: true,
+      render: (timer) => <span className="tw-clip" title={timer.message}>{timer.message}</span>,
     },
     {
       key: 'when', header: 'Runs',
-      render: (timer) => timer.group_id !== null
-        ? `In group ${groupName.get(timer.group_id) ?? '(unknown)'}`
-        : describeSchedule(timer, describeDuration),
+      render: (timer) => (
+        <span className="tw-cell-wide">
+          {timer.group_id !== null
+            ? `In group ${groupName.get(timer.group_id) ?? '(unknown)'}`
+            : describeSchedule(timer, describeDuration)}
+        </span>
+      ),
     },
-    { key: 'last', header: 'Last sent', hideOnMobile: true, render: (timer) => timer.last_sent_at ? formatRelative(timer.last_sent_at) : 'Not yet' },
+    { key: 'last', header: 'Last sent', hideOnMobile: true, render: (timer) => <When value={timer.last_sent_at} as="relative" empty="Not yet" /> },
     {
-      key: 'enabled', header: 'On', width: '84px',
+      key: 'enabled', header: 'On', width: '72px',
       render: (timer) => (
         <Switch checked={timer.enabled} hideLabel label={`${timer.name} enabled`}
           disabled={toggle.isPending}
@@ -294,65 +297,61 @@ export const TimersPage: React.FC<SectionProps> = ({ channelId, role }) => {
         </>
       )}
     >
-      <div className="tw-ta-stack">
-        <Tabs
-          label="Timer lists" idPrefix="tw-timers"
-          tabs={[{ id: 'timers', label: 'Timers', count: timers.length }, { id: 'groups', label: 'Groups', count: groups.length }]}
-          active={tab} onChange={(id) => setTab(id as 'timers' | 'groups')}
+      <Tabs
+        label="Timer lists" idPrefix="tw-timers"
+        tabs={[{ id: 'timers', label: 'Timers', count: timers.length }, { id: 'groups', label: 'Groups', count: groups.length }]}
+        active={tab} onChange={(id) => setTab(id as 'timers' | 'groups')}
+      />
+      <TabPanel idPrefix="tw-timers" id="timers" active={tab}>
+        <RecordTable
+          rows={timers} columns={timerColumns} rowKey={(timer) => timer.id} caption="Timers"
+          onRowClick={openTimer} rowLabel={(timer) => `Edit timer ${timer.name}`}
+          activeKey={editingTimer?.kind === 'edit' ? editingTimer.record.id : null}
+          rowActions={(timer) => (
+            <button type="button" className="btn" disabled={runNow.isPending}
+              aria-label={`Send ${timer.name} now`} onClick={() => runNow.mutate(timer)}>
+              <Send size={16} aria-hidden="true" /> Send now
+            </button>
+          )}
+          empty={(
+            <EmptyState title="No timers yet"
+              description="A timer posts a message to chat every so often, for example a reminder to follow or a link to your socials."
+              action={<button type="button" className="btn primary" onClick={() => openTimer(null)}>New timer</button>} />
+          )}
         />
-        <TabPanel idPrefix="tw-timers" id="timers" active={tab}>
-          <RecordTable
-            rows={timers} columns={timerColumns} rowKey={(timer) => timer.id} caption="Timers"
-            onRowClick={openTimer} rowLabel={(timer) => `Edit timer ${timer.name}`}
-            activeKey={editingTimer?.kind === 'edit' ? editingTimer.record.id : null}
-            rowActions={(timer) => (
-              <div className="tw-ta-row-actions">
-                <button type="button" className="btn" disabled={runNow.isPending}
-                  aria-label={`Send ${timer.name} now`} onClick={() => runNow.mutate(timer)}>
-                  <Send size={16} aria-hidden="true" /> Send now
-                </button>
-              </div>
-            )}
-            empty={(
-              <EmptyState title="No timers yet"
-                description="A timer posts a message to chat every so often, for example a reminder to follow or a link to your socials."
-                action={<button type="button" className="btn primary" onClick={() => openTimer(null)}>New timer</button>} />
-            )}
-          />
-        </TabPanel>
-        <TabPanel idPrefix="tw-timers" id="groups" active={tab}>
-          <RecordTable
-            rows={groups} columns={groupColumns} rowKey={(group) => group.id} caption="Timer groups"
-            onRowClick={openGroup} rowLabel={(group) => `Edit group ${group.name}`}
-            activeKey={editingGroup?.kind === 'edit' ? editingGroup.record.id : null}
-            empty={(
-              <EmptyState title="No groups yet"
-                description="A group shares one interval and one set of conditions between several timers and sends them one at a time, in order or at random."
-                action={<button type="button" className="btn primary" onClick={() => openGroup(null)}>New group</button>} />
-            )}
-          />
-        </TabPanel>
+      </TabPanel>
+      <TabPanel idPrefix="tw-timers" id="groups" active={tab}>
+        <RecordTable
+          rows={groups} columns={groupColumns} rowKey={(group) => group.id} caption="Timer groups"
+          onRowClick={openGroup} rowLabel={(group) => `Edit group ${group.name}`}
+          activeKey={editingGroup?.kind === 'edit' ? editingGroup.record.id : null}
+          empty={(
+            <EmptyState title="No groups yet"
+              description="A group shares one interval and one set of conditions between several timers and sends them one at a time, in order or at random."
+              action={<button type="button" className="btn primary" onClick={() => openGroup(null)}>New group</button>} />
+          )}
+        />
+      </TabPanel>
 
-        {settings.form && (
-          <section className="tw-ta-card" aria-labelledby="tw-timer-settings">
-            <h2 id="tw-timer-settings" className="tw-ta-card__title">Channel timer settings</h2>
-            {!settings.canWrite && <ReadOnlyNotice required={settings.writeRole} role={role} />}
-            <FeatureToggle
-              label="Timers" description="Turn every timer in this channel on or off."
-              enabled={settings.form.enabled}
-              onChange={(enabled) => settings.canWrite && settings.setForm({ enabled })}
-            />
+      {settings.form && !settings.canWrite && <ReadOnlyNotice required={settings.writeRole} role={role} />}
+      {settings.form && (
+        <Panel
+          title="All timers"
+          description="Turns every timer in this channel on or off without changing them."
+          toggle={{ checked: settings.form.enabled, disabled: !settings.canWrite, onChange: (enabled) => settings.setForm({ enabled }) }}
+        >
+          <Rows>
             <DurationInput
-              label="Minimum gap between timer messages"
+              label="Shortest gap between two timer messages"
               seconds={settings.form.min_gap_s} min={TIMER_LIMITS.minGapMin} max={TIMER_LIMITS.minGapMax}
               units={['s', 'm']}
-              help="No two timers in this channel send closer together than this."
+              help="Different timers never post closer together than this."
               disabled={!settings.canWrite}
               onChange={(min_gap_s) => settings.setForm({ min_gap_s })}
             />
-          </section>
-        )}
-      </div>
+          </Rows>
+        </Panel>
+      )}
       <SettingsSaveBar settings={settings} />
 
       <EditorDrawer
@@ -380,25 +379,27 @@ export const TimersPage: React.FC<SectionProps> = ({ channelId, role }) => {
           issues={timerServer.template}
           onChange={(message) => setTimerDraft({ ...timerDraft, message })}
         />
-        <Field label="Send as">
-          {(control) => (
-            <select {...control} className="form-select" value={timerDraft.send_mode}
-              onChange={(event) => setTimerDraft({ ...timerDraft, send_mode: event.target.value as SendMode })}>
-              <option value="say">A chat message</option>
-              <option value="announce">An announcement</option>
-            </select>
-          )}
-        </Field>
-        {timerDraft.send_mode === 'announce' && (
-          <Field label="Announcement colour">
+        <FormGrid>
+          <Field label="Send as">
             {(control) => (
-              <select {...control} className="form-select" value={timerDraft.announce_color}
-                onChange={(event) => setTimerDraft({ ...timerDraft, announce_color: event.target.value as AnnounceColor })}>
-                {ANNOUNCE_COLORS.map((color) => <option key={color.value} value={color.value}>{color.label}</option>)}
+              <select {...control} className="form-select" value={timerDraft.send_mode}
+                onChange={(event) => setTimerDraft({ ...timerDraft, send_mode: event.target.value as SendMode })}>
+                <option value="say">A chat message</option>
+                <option value="announce">An announcement</option>
               </select>
             )}
           </Field>
-        )}
+          {timerDraft.send_mode === 'announce' && (
+            <Field label="Announcement colour">
+              {(control) => (
+                <select {...control} className="form-select" value={timerDraft.announce_color}
+                  onChange={(event) => setTimerDraft({ ...timerDraft, announce_color: event.target.value as AnnounceColor })}>
+                  {ANNOUNCE_COLORS.map((color) => <option key={color.value} value={color.value}>{color.label}</option>)}
+                </select>
+              )}
+            </Field>
+          )}
+        </FormGrid>
         <Field label="Group" optional help="A grouped timer follows the group's interval and conditions and takes its turn in the group.">
           {(control) => (
             <select {...control} className="form-select" value={timerDraft.group_id ?? ''}
@@ -409,20 +410,17 @@ export const TimersPage: React.FC<SectionProps> = ({ channelId, role }) => {
           )}
         </Field>
         <ConditionFields
-          draft={timerDraft} disabled={timerGroup !== undefined}
+          key={timerGroup?.id ?? 'own'}
+          draft={timerGroup ? draftFromGroup(timerGroup) : timerDraft} disabled={timerGroup !== undefined}
           note={timerGroup ? `These are set by the group "${timerGroup.name}".` : undefined}
           onChange={(patch) => setTimerDraft({ ...timerDraft, ...patch })}
         />
         {timerGroup && (
-          <Field label="Order in the group" help="Lower numbers go first in a group that runs in order.">
-            {(control) => (
-              <NumberInput {...control} className="form-control" min={-TIMER_LIMITS.sortOrderMax} max={TIMER_LIMITS.sortOrderMax}
-                value={timerDraft.sort_order}
-                onValueChange={(sort_order) => setTimerDraft({ ...timerDraft, sort_order })} />
-            )}
-          </Field>
+          <NumberField label="Order in the group" help="Lower numbers go first in a group that runs in order."
+            min={-TIMER_LIMITS.sortOrderMax} max={TIMER_LIMITS.sortOrderMax} value={timerDraft.sort_order}
+            onChange={(sort_order) => setTimerDraft({ ...timerDraft, sort_order })} />
         )}
-        <Switch label="Enabled" checked={timerDraft.enabled} onChange={(enabled) => setTimerDraft({ ...timerDraft, enabled })} />
+        <Switch label="Timer is on" checked={timerDraft.enabled} onChange={(enabled) => setTimerDraft({ ...timerDraft, enabled })} />
       </EditorDrawer>
 
       <EditorDrawer
@@ -455,8 +453,8 @@ export const TimersPage: React.FC<SectionProps> = ({ channelId, role }) => {
           )}
         </Field>
         <ConditionFields draft={groupDraft} onChange={(patch) => setGroupDraft({ ...groupDraft, ...patch })} />
-        <Switch label="Enabled" checked={groupDraft.enabled} onChange={(enabled) => setGroupDraft({ ...groupDraft, enabled })} />
-        <p className="tw-muted">Add timers to this group from each timer's Group field. Deleting a group keeps its timers as ordinary timers.</p>
+        <Switch label="Group is on" checked={groupDraft.enabled} onChange={(enabled) => setGroupDraft({ ...groupDraft, enabled })} />
+        <p className="tw-muted tw-note">Add timers to this group from each timer's Group field. Deleting a group keeps its timers as ordinary timers.</p>
       </EditorDrawer>
 
       {confirmDelete && (

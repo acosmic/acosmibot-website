@@ -1,56 +1,17 @@
-/* Song requests pages (§12.7). Existing tokens only; cyan marks action and active state. */
-.tw-sr-card {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-  padding: 18px 20px;
-  border: 1px solid var(--border-light);
-  border-radius: 13px;
-  background: var(--bg-card);
-}
-
-.tw-sr-card__head {
-  display: flex;
-  flex-wrap: wrap;
+/* Song requests (§12.7). Layout comes from the shared Twitch styles. */
+.tw-sr-player > .tw-panel__body {
+  display: grid;
+  grid-template-columns: minmax(200px, 320px) minmax(0, 1fr);
   align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-}
-
-.tw-sr-card .tw-st-card__title,
-.tw-sr-card .tw-st-card__lead {
-  margin-bottom: 0;
-}
-
-.tw-sr-gate {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 10px;
-  padding: 16px;
-  border: 1px dashed var(--border-light);
-  border-radius: 10px;
-}
-
-.tw-sr-gate__lead {
-  margin: 0;
-  color: var(--text-primary);
-  font-size: 14px;
-}
-
-.tw-sr-player {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
+  gap: 24px;
 }
 
 .tw-sr-frame {
   position: relative;
   width: 100%;
-  max-width: 480px;
-  aspect-ratio: 16 / 9;
   overflow: hidden;
-  border-radius: 10px;
+  aspect-ratio: 16 / 9;
+  border-radius: 12px;
   background: #000;
 }
 
@@ -62,20 +23,26 @@
   border: 0;
 }
 
-.tw-sr-now__title {
-  margin: 0;
+.tw-sr-side {
+  min-width: 0;
+  display: grid;
+  gap: 14px;
+}
+
+.tw-sr-now {
+  margin: 0 0 2px;
   color: var(--text-primary);
-  font-size: 16px;
+  font-size: 17px;
   font-weight: 650;
+  line-height: 1.4;
   overflow-wrap: anywhere;
 }
 
 .tw-sr-progress {
   height: 6px;
-  max-width: 480px;
   overflow: hidden;
   border-radius: 3px;
-  background: var(--border-light);
+  background: var(--tw-well);
 }
 
 .tw-sr-progress span {
@@ -85,39 +52,36 @@
   transition: width 0.4s linear;
 }
 
-.tw-sr-controls {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px 12px;
-}
-
 .tw-sr-volume {
-  display: flex;
+  display: inline-flex;
   align-items: center;
   gap: 10px;
-  min-height: 44px;
   color: var(--text-secondary);
   font-size: 13px;
+  font-variant-numeric: tabular-nums;
 }
 
 .tw-sr-volume input {
-  width: 140px;
+  width: 120px;
+  height: 44px;
+  accent-color: var(--primary-color);
 }
 
 .tw-sr-warning {
   margin: 0;
-  padding: 10px 12px;
-  border: 1px solid var(--border-light);
-  border-left: 3px solid var(--warning-color, #f5a524);
-  border-radius: 8px;
-  color: var(--text-primary);
-  font-size: 13px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: #3a2f1f;
+  color: #ffe6b8;
+  font-size: 14px;
+}
+
+.dashboard-shell .tw-rows > .tw-field > input.form-control.tw-sr-region {
+  width: 64px;
+  text-align: center;
 }
 
 .tw-sr-public-list {
-  display: flex;
-  flex-direction: column;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -125,29 +89,52 @@
 
 .tw-sr-public-list li {
   display: flex;
-  gap: 14px;
   align-items: baseline;
+  gap: 14px;
   padding: 10px 0;
-  border-bottom: 1px solid var(--border-light);
+  border-bottom: 1px solid var(--tw-line);
+}
+
+.tw-sr-public-list li:first-child {
+  padding-top: 0;
 }
 
 .tw-sr-public-list li:last-child {
+  padding-bottom: 0;
   border-bottom: 0;
 }
 
 .tw-sr-public-list__n {
-  min-width: 28px;
-  color: var(--text-secondary);
+  min-width: 24px;
+  color: var(--text-muted);
   font-variant-numeric: tabular-nums;
 }
 
 .tw-sr-public-list__body {
-  display: flex;
-  flex-direction: column;
   min-width: 0;
+  display: grid;
   overflow-wrap: anywhere;
 }
 
+.tw-sr-public-list__body strong {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
 .tw-sr-public-list__body small {
-  color: var(--text-secondary);
+  color: var(--text-muted);
+  font-size: 13px;
+}
+
+@media (max-width: 768px) {
+  .tw-sr-player > .tw-panel__body {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tw-sr-progress span {
+    transition: none;
+  }
 }

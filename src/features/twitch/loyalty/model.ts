@@ -421,7 +421,7 @@ export const redemptionActions = (status: RedemptionStatus): RedemptionAction[] 
 };
 
 export const ACTION_LABELS: Record<RedemptionAction, string> = {
-  fulfilled: 'Mark fulfilled', refunded: 'Refund', rejected: 'Reject',
+  fulfilled: 'Fulfil', refunded: 'Refund', rejected: 'Reject',
 };
 
 export const STATUS_VIEW: Record<RedemptionStatus, { tone: 'active' | 'neutral' | 'warning' | 'error'; label: string }> = {

@@ -14,8 +14,8 @@ import {
   Field,
   RecordTable,
   SectionPage,
+  When,
   formatNumber,
-  formatRelative,
   isTwitchApiError,
   tk,
   twitchErrorMessage,
@@ -32,7 +32,6 @@ import {
   parseCounterValue,
   type Counter,
 } from './model';
-import './stream-tools.css';
 
 type Editing = { kind: 'new' } | { kind: 'edit'; counter: Counter } | null;
 interface Draft { name: string; value: string }
@@ -88,8 +87,8 @@ export const CountersPage: React.FC<SectionProps> = ({ channelId }) => {
 
   const columns: Column<Counter>[] = [
     { key: 'name', header: 'Name', primary: true, render: (counter) => counter.name },
-    { key: 'value', header: 'Value', align: 'end', render: (counter) => <span className="tw-st-value">{formatNumber(counter.value)}</span> },
-    { key: 'updated', header: 'Last changed', hideOnMobile: true, render: (counter) => (counter.updated_at ? formatRelative(counter.updated_at) : '') },
+    { key: 'value', header: 'Value', align: 'end', render: (counter) => formatNumber(counter.value) },
+    { key: 'updated', header: 'Last changed', hideOnMobile: true, render: (counter) => <When value={counter.updated_at} as="relative" /> },
   ];
 
   return (
@@ -107,7 +106,7 @@ export const CountersPage: React.FC<SectionProps> = ({ channelId }) => {
         rows={counters} columns={columns} rowKey={(counter) => counter.name} caption="Counters"
         onRowClick={open} rowLabel={(counter) => `Edit counter ${counter.name}`}
         activeKey={editing?.kind === 'edit' ? editing.counter.name : null}
-        footer={<p className="tw-muted">{counters.length} of {limit} counters used.</p>}
+        footer={<span className="tw-muted">{counters.length} of {limit} counters</span>}
         empty={(
           <EmptyState title="No counters yet"
             description="A counter is created the first time a moderator uses !counter with a new name, or you can add one here."
@@ -136,7 +135,7 @@ export const CountersPage: React.FC<SectionProps> = ({ channelId }) => {
         </Field>
         <Field label="Value" help="A whole number. Chat commands can add to it or set it later.">
           {(control) => (
-            <input {...control} className="form-control" type="text" inputMode="numeric" value={draft.value}
+            <input {...control} className="form-control tw-short" type="text" inputMode="numeric" value={draft.value}
               onChange={(event) => setDraft({ ...draft, value: event.target.value })} />
           )}
         </Field>

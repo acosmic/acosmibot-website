@@ -381,7 +381,11 @@ export const describeCommand = (
 };
 
 /** Short "5s / 15s" cell text. */
-export const cooldownSummary = (global: number, user: number): string => `${global}s / ${user}s`;
+export const cooldownSummary = (global: number, user: number): string => (global || user ? `${global}s / ${user}s` : 'None');
+
+/** The same in words, for a tooltip. */
+export const cooldownDetail = (global: number, user: number): string =>
+  (global || user ? `${global} seconds for everyone, ${user} seconds for the same viewer` : 'Can be used at any time');
 
 /* ── Server issues ───────────────────────────────────────────────────────── */
 
@@ -413,10 +417,6 @@ export const filterCommands = <T extends { name: string; aliases: string[]; resp
     || (item.response ?? '').toLowerCase().includes(needle)
     || (item.description ?? '').toLowerCase().includes(needle));
 };
-
-/** Trim a response for a table cell. */
-export const shorten = (text: string, max = 90): string =>
-  text.length <= max ? text : `${text.slice(0, max - 1).trimEnd()}…`;
 
 /* ── Built-in override drafts ────────────────────────────────────────────── */
 
