@@ -1,6 +1,6 @@
 // A three-pixel grid keeps the scenery distinct from the emotes and HUD. All
 // artwork is anchored to collision ledges, including on the original maps.
-import {WIDTH, HEIGHT} from './engine.js?v=retro1';
+import {WIDTH, HEIGHT} from './engine.js?v=retro2';
 
 const scale = 3;
 const painters = {sunset: sunsetCircuit, blossom: cherryCascade, keep: moonlitKeep};

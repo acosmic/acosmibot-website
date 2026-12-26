@@ -1,4 +1,4 @@
-import { activity, clearArena, configure, installEmotes } from './render.js?v=retro1';
+import { activity, clearArena, configure, installEmotes } from './render.js?v=retro2';
 
 const key = new URLSearchParams(location.hash.slice(1)).get('key');
 if (location.hash) history.replaceState(null, '', location.pathname + location.search);

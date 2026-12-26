@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { ArenaSettings, streamAlertsApi } from '@/api/streamAlerts';
 import './EmoteArena.css';
 
-const version = 'retro1';
+const version = 'retro2';
 const preview = '/stream-overlay/arena/index.html?v=' + version;
 const retro = { sunset: 'Sunset Circuit', blossom: 'Cherry Cascade', keep: 'Moonlit Keep' } as const;
 const retroOptions = Object.entries(retro).map(([id, label]) => <option key={id} value={id}>{label}</option>);
