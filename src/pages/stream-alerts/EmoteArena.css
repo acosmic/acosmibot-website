@@ -1,6 +1,9 @@
 .arena-page iframe { display: block; width: 100%; aspect-ratio: 16/9; height: auto; border: 1px solid #967543; border-radius: 10px; }
 .arena-page .arena-actions { display: flex; flex-wrap: wrap; gap: 12px 20px; align-items: center; justify-content: space-between; }
 .arena-page .arena-actions label { display: flex; align-items: center; gap: 8px; min-height: 44px; }
+.arena-page .arena-appearance { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr)); gap: 12px; }
+.arena-page .arena-appearance label { display: grid; gap: 6px; min-width: 0; }
+.arena-page .arena-appearance select { width: 100%; min-width: 0; min-height: 44px; padding: 8px; border: 1px solid var(--border-light); border-radius: 6px; background: var(--bg-secondary); color: var(--text-primary); font: inherit; }
 .arena-page .arena-range { display: grid; grid-template-columns: 6em 1fr 4em; align-items: center; gap: 12px; }
 .arena-page .arena-range input { width: 100%; min-width: 0; }
 .arena-page output { text-align: right; }

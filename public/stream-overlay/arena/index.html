@@ -5,6 +5,9 @@ html,body{margin:0;width:100%;height:100%;overflow:hidden;background:transparent
 #stage canvas,#avatars{position:absolute;inset:0;width:100%;height:100%}
 #avatars img{position:absolute;top:0;left:0;width:62px;height:62px;transform-origin:0 0;object-fit:contain;will-change:transform}
 body.demo{background:radial-gradient(ellipse at 50% 76%,#32473f,#17282b 58%,#0c161a)}
+body.demo:where([data-style="sunset"]){background:radial-gradient(ellipse at 50% 47%,#502254,#211645 56%,#0c0a21)}
+body.demo:where([data-style="blossom"]){background:radial-gradient(ellipse at 43% 85%,#32607e,#283556 58%,#151731)}
+body.demo:where([data-style="keep"]){background:radial-gradient(ellipse at 50% 40%,#32396b,#161736 64%,#0b0920)}
 body.demo.transparent-preview{background:transparent}
 body.demo.bright,body.demo.dark{background:linear-gradient(120deg,#eed7ac,#fffff4,#acdbce,#f5c3ac);background-size:300% 300%;animation:drift 8s infinite alternate ease-in-out}
 body.demo.dark{background-image:linear-gradient(120deg,#060d26,#21554a,#271938,#07181a)}
@@ -34,13 +37,19 @@ input[type=range]{width:55%}output{font-variant-numeric:tabular-nums;color:#eed3
 </style></head><body><div id="stage"><canvas id="arena" width="1920" height="1080"></canvas><div id="avatars" aria-hidden="true"></div><canvas id="foreground" width="1920" height="1080"></canvas></div>
 <aside id="panel"><button id="close">Hide · H</button><div class="kicker">EMOTE ARENA · PREVIEW</div>
 <h1>Emote Arena</h1>
-<label>Map<select id="map"></select></label><label>Emote source<select id="emotes"><option value="streamer">Streamer first</option><option value="seventv">7TV first</option><option value="twitch">Twitch only</option><option value="mixed">Mixed</option></select></label><label>Art direction<select id="art"><option value="map">Map theme</option><option value="crystal">Celestial forge</option><option value="garden">Enchanted storybook</option><option value="neon">Neon arcade</option></select></label>
+<label>Map<select id="map"></select></label>
+<label>Stage art<select id="art">
+  <option value="auto">Match map</option><option value="garden">Enchanted Storybook</option>
+  <optgroup label="Retro" id="retro-art"></optgroup>
+  <optgroup label="Demo only"><option value="map">Original map theme</option><option value="crystal">Celestial forge</option><option value="neon">Neon arcade</option></optgroup>
+</select></label>
+<label>Emote source<select id="emotes"><option value="streamer">Streamer first</option><option value="seventv">7TV first</option><option value="twitch">Twitch only</option><option value="mixed">Mixed</option></select></label>
 <div class="row actions"><button id="pause">Pause</button><button id="spawn">Chat +1</button><button id="pickup">Drop weapon</button><button id="reset">Reset</button></div>
 <button id="showcase" title="Start a fresh offline fight with all seven weapons">Start weapon showcase</button>
 <div class="row inspect"><button id="gallery">Inspect all skins</button><button id="statuses">Inspect effects</button></div>
 <details open><summary>Overlay</summary>
 <div class="row"><button id="transparent">Transparent mode</button><button id="clean">Clean preview</button></div>
-<label>Backdrop<select id="backdrop"><option value="">Storybook</option><option value="bright">Moving light</option><option value="dark">Moving dark</option><option value="transparent-preview">Transparent</option></select></label>
+<label>Backdrop<select id="backdrop"><option value="">Match stage</option><option value="bright">Moving light</option><option value="dark">Moving dark</option><option value="transparent-preview">Transparent</option></select></label>
 <div class="options"><label>Kill feed<input type="checkbox" id="killfeed" checked></label>
 <label>Platforms<input type="checkbox" id="showPlatforms" checked></label>
 <label>Fighters<input type="checkbox" id="showFighters" checked></label>
@@ -55,4 +64,4 @@ input[type=range]{width:55%}output{font-variant-numeric:tabular-nums;color:#eed3
 <label>Redemption<select id="weapon"></select></label><label>Rarity<select id="rarity"><option value="random">Random (weighted)</option><option value="common">Common · 60% · +0% dmg</option><option value="rare">Rare · 25% · +5% dmg</option><option value="epic">Epic · 12% · +10% dmg</option><option value="legendary">Legendary · 3% · +15% dmg</option></select></label>
 <p id="weapon-info"></p><button id="redeem">Simulate redemption</button></details>
 <div id="stat"></div><small>H to show or hide controls · No real points</small>
-</aside><script type="module" src="./source.js?v=motion2"></script></body></html>
+</aside><script type="module" src="./source.js?v=retro1"></script></body></html>
