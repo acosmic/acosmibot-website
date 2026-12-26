@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
-import {Arena,MAPS,WEAPONS,RARITIES,rollRarity,bowPose,bowAnchor,punchPose} from '../public/stream-overlay/arena/engine.js';
+import {Arena,MAPS,WIDTH,HEIGHT,WEAPONS,RARITIES,rollRarity,bowPose,bowAnchor,punchPose} from '../public/stream-overlay/arena/engine.js';
 import {plateBounds} from '../public/stream-overlay/arena/plates.js';
 import {avatar,emoteUrl} from '../public/stream-overlay/arena/emotes.js';
+import {isRetro,stageArt} from '../public/stream-overlay/arena/retro.js';
 {
   let now=100;
   const live=new Arena({maxFighters:1,retireIdle:true,activityClock:()=>now});
@@ -269,6 +270,32 @@ for(const side of [-1,1]){
 }
 console.log('Fist direction, ranged spacing, moving shots and ledge braking passed');
 
+const retroMaps=['sunset','blossom','keep'];
+for(const [id,map] of Object.entries(MAPS)){
+  const expected=retroMaps.includes(id)?id:'garden';
+  assert.equal(stageArt(map),expected);
+  assert.equal(stageArt(map,'auto'),expected);
+  assert.equal(stageArt(map,'map'),map.theme);
+  for(const style of ['garden',...retroMaps])assert.equal(stageArt(map,style),style);
+}
+for(const map of retroMaps){
+  const {platforms}=MAPS[map];
+  assert.equal(MAPS[map].theme,map);
+  assert(isRetro(MAPS[map].theme));
+  for(const [index,[x,y,w]] of platforms.entries()){
+    assert(x>=0&&w>90&&x+w<=WIDTH&&y>120&&y+60<=HEIGHT);
+    // Sample each ledge, including the smaller ones that a single match may skip.
+    const match=new Arena({map},()=>(index+.5)/platforms.length);
+    match.chat({id:'one',name:'Fighter'});
+    match.addPickup();
+    const fighter=match.fighters[0],item=match.items[0];
+    assert(fighter.x>=x+45&&fighter.x<=x+w-45&&fighter.y===y-25);
+    assert(item.x>=x+45&&item.x<=x+w-45&&item.y===y-24);
+    match.step(1/60);
+    assert(fighter.grounded&&fighter.y===y-25);
+    assert.equal(fighter.weapon,item.weapon);
+  }
+}
 const rounds=process.argv.includes('--stress')?12:1;
 for(const count of [8,12])for(const map of Object.keys(MAPS))for(let run=1;run<=rounds;run++){
   let seed=run;
@@ -290,4 +317,4 @@ for(const count of [8,12])for(const map of Object.keys(MAPS))for(let run=1;run<=
     arena.step(1/60);
   }
 }
-console.log(rounds*8+' seeded matches: upper recovery and fixed nameplate anchors passed');
+console.log(rounds*2*Object.keys(MAPS).length+' seeded matches: upper recovery and fixed nameplate anchors passed');

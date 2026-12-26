@@ -542,7 +542,8 @@ const account = (accountId: number) => `${BASE}/accounts/${accountId}`;
 /** One function per route of the stream alert accounts API. Routes under an account take its id first. */
 export interface ArenaSettings {
   enabled: boolean;
-  map: 'ruins' | 'islands' | 'citadel' | 'arcade';
+  map: 'ruins' | 'islands' | 'citadel' | 'arcade' | 'sunset' | 'blossom' | 'keep';
+  style: 'auto' | 'garden' | 'sunset' | 'blossom' | 'keep';
   effectsMode: 'full' | 'light' | 'off';
   scale: number;
   offsetX: number;

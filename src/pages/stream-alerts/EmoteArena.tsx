@@ -3,7 +3,10 @@ import { useQuery } from '@tanstack/react-query';
 import { ArenaSettings, streamAlertsApi } from '@/api/streamAlerts';
 import './EmoteArena.css';
 
-const preview = '/stream-overlay/arena/index.html';
+const version = 'retro1';
+const preview = '/stream-overlay/arena/index.html?v=' + version;
+const retro = { sunset: 'Sunset Circuit', blossom: 'Cherry Cascade', keep: 'Moonlit Keep' } as const;
+const retroOptions = Object.entries(retro).map(([id, label]) => <option key={id} value={id}>{label}</option>);
 const ranges = [['scale', 'Size', 35, 100], ['offsetX', 'Horizontal', -50, 50], ['offsetY', 'Vertical', -50, 50]] as const;
 const switches = [['showPlatforms', 'Platforms'], ['showDamage', 'Damage numbers'], ['showKillFeed', 'Kill feed']] as const;
 
@@ -35,7 +38,7 @@ export function EmoteArena({ accountId }: { accountId: number }) {
       if (action === 'copy') {
         const link = streamAlertsApi.arenaUrl(accountId).then(response => {
           const url = new URL(response.url);
-          url.searchParams.set('v', 'motion2');
+          url.searchParams.set('v', version);
           return url.href;
         });
         if (typeof ClipboardItem !== 'undefined' && navigator.clipboard?.write) {
@@ -89,13 +92,21 @@ export function EmoteArena({ accountId }: { accountId: number }) {
       </section>
       <section className="stream-accounts__card">
         <div className="arena-actions"><strong>Preview · simulated chat</strong>
-          <a href={preview + '?demo=1'} target="_blank" rel="noreferrer">Open full demo ↗</a>
+          <a href={preview + '&demo=1&map=' + settings.map + '&style=' + (settings.style ?? 'auto')} target="_blank" rel="noreferrer">Open full demo ↗</a>
         </div>
-        <iframe ref={frame} onLoad={showPreview} title="Emote Arena preview with simulated chat" src={preview + '?preview=1'} />
-        <div className="arena-actions">
+        <iframe ref={frame} onLoad={showPreview} title="Emote Arena preview with simulated chat" src={preview + '&preview=1'} />
+        <div className="arena-appearance">
           <label>Map <select value={settings.map} onChange={event => change({ map: event.target.value as ArenaSettings['map'] })}>
-            <option value="ruins">Sky Garden</option><option value="citadel">Celestial Citadel</option>
-            <option value="islands">Floating Isles</option><option value="arcade">Neon Rift</option>
+            <optgroup label="Classic">
+              <option value="ruins">Sky Garden</option><option value="citadel">Celestial Citadel</option>
+              <option value="islands">Floating Isles</option><option value="arcade">Neon Rift</option>
+            </optgroup>
+            <optgroup label="Retro">{retroOptions}</optgroup>
+          </select></label>
+          <label>Stage art <select value={settings.style ?? 'auto'} onChange={event => change({ style: event.target.value as ArenaSettings['style'] })}>
+            <option value="auto">Match map</option>
+            <option value="garden">Enchanted Storybook</option>
+            <optgroup label="Retro">{retroOptions}</optgroup>
           </select></label>
           <label>Effects <select value={settings.effectsMode} onChange={event => change({ effectsMode: event.target.value as ArenaSettings['effectsMode'] })}>
             <option value="full">Full</option><option value="light">Reduced</option><option value="off">Off</option>

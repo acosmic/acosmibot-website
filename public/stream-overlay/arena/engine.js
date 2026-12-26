@@ -3,7 +3,19 @@ export const MAPS={
   citadel:{name:'Celestial Citadel',theme:'crystal',platforms:[[500,885,920],[540,670,280],[1100,670,280],[820,460,280]]},
   ruins:{name:'Sky Garden',theme:'garden',platforms:[[290,940,1340],[350,740,280],[820,640,280],[1290,740,280],[620,420,240],[1060,420,240]]},
   arcade:{name:'Neon Rift',theme:'neon',platforms:[[560,930,800],[250,700,350],[1320,700,350],[760,520,400],[400,320,260],[1260,320,260]]},
-  islands:{name:'Floating Isles',theme:'garden',platforms:[[310,915,480],[1130,915,480],[790,720,340],[400,500,360],[1160,500,360]]}
+  islands:{name:'Floating Isles',theme:'garden',platforms:[[310,915,480],[1130,915,480],[790,720,340],[400,500,360],[1160,500,360]]},
+  sunset:{name:'Sunset Circuit',theme:'sunset',platforms:[
+    [354,927,1212],[237,741,330],[1353,741,330],[816,744,288],
+    [525,546,354],[1041,546,354],[750,348,420]
+  ]},
+  blossom:{name:'Cherry Cascade',theme:'blossom',platforms:[
+    [276,927,516],[948,927,660],[555,726,522],[1326,666,318],
+    [279,483,336],[909,420,342]
+  ]},
+  keep:{name:'Moonlit Keep',theme:'keep',platforms:[
+    [369,918,1182],[186,708,330],[1404,708,330],[612,600,696],
+    [396,390,300],[1224,390,300]
+  ]}
 };
 export const WEAPONS={
   fists:{name:'Fists',damage:10,range:83,cooldown:.75,force:310,hitstun:.15,color:'#d7dce7',ability:'Basic punch'},
@@ -51,7 +63,7 @@ export function rollRarity(random=Math.random){
   const n=random()*100;let sum=0;for(const [key,tier] of Object.entries(RARITIES)){sum+=tier.weight;if(n<sum)return key;}return 'legendary';
 }
 const choices=Object.keys(WEAPONS).filter(x=>x!=='fists');
-export const DEFAULTS={map:'citadel',emoteMode:'streamer',maxFighters:12,idleSeconds:180,respawnSeconds:10,pickupSeconds:4,showPlatforms:true,showKillFeed:true,showFighters:true,showDamage:true,effectsMode:"full",hideIdle:true,scale:1,offsetX:0,offsetY:0};
+export const DEFAULTS={map:'citadel',style:'auto',emoteMode:'streamer',maxFighters:12,idleSeconds:180,respawnSeconds:10,pickupSeconds:4,showPlatforms:true,showKillFeed:true,showFighters:true,showDamage:true,effectsMode:"full",hideIdle:true,scale:1,offsetX:0,offsetY:0};
 const fallback=['😺','😎','🦊','🐙','🐸','👻','🤖','🐼','🐻','🌝','🐉','🦄'];
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 export function punchPose(fighter,time){

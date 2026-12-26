@@ -1,4 +1,5 @@
-import{Arena,WIDTH,HEIGHT,MAPS,WEAPONS,RARITIES,CONDITION_COLORS,damageFor,bowPose,bowAnchor,punchPose}from './engine.js?v=motion2';
+import{Arena,WIDTH,HEIGHT,MAPS,WEAPONS,RARITIES,CONDITION_COLORS,damageFor,bowPose,bowAnchor,punchPose}from './engine.js?v=retro1';
+import {drawRetroStage, isRetro, stageArt} from './retro.js?v=retro1';
 import {plateBounds} from './plates.js';
 import {avatar,emoteUrl} from './emotes.js';
 const $=id=>document.getElementById(id);
@@ -11,7 +12,8 @@ function fitStage(){
 fitStage();
 window.addEventListener('resize',fitStage);
 const query=new URLSearchParams(location.search),demo=!location.hash&&(query.get('demo')==='1'||query.has('preview'));if(demo)document.body.classList.add('demo');
-let game=new Arena({map:'ruins'}), art='garden',paused=false,gallery=false,statusGallery=false,visualTime=0,seq=0,last=performance.now(),acc=0;
+const startMap=demo&&Object.hasOwn(MAPS,query.get('map'))?query.get('map'):'ruins';
+let game=new Arena({map:startMap}),paused=false,gallery=false,statusGallery=false,visualTime=0,seq=0,last=performance.now(),acc=0;
 const images=new Map(),names=['MoonMoth','Ashboish','NebulaFox','Starling','CozyCritter','Cosmic','SillyGoose','FrostBunny','Mochi','LunarCat','JellyBean','Orbit'];
 const seed=()=>{for(let i=0;i<8;i++)game.chat({id:'demo'+i,name:names[i]});seq=8;};if(demo)seed();
 function poly(points,fill,stroke='#ffffff40',lw=2){c.beginPath();points.forEach(([x,y],i)=>i?c.lineTo(x,y):c.moveTo(x,y));c.closePath();c.fillStyle=fill;c.fill();if(stroke){c.strokeStyle=stroke;c.lineWidth=lw;c.stroke();}}
@@ -51,7 +53,10 @@ function loadAtlas(key,columns,rows){
 }
 loadAtlas('common',4,1);loadAtlas('forge',4,3);loadAtlas('platforms',1,3);loadAtlas('staves',3,4);
 const weaponSpriteIndex={sword:0,mace:1,dagger:2,bow:3,frost:4,fire:5,void:6,fists:7};
-function useStorybook(){return (art==='map'?game.map.theme:art)==='garden'}
+function useStorybook(){
+  const theme=stageArt(game.map,game.config.style);
+  return gallery||theme==='garden'||isRetro(theme);
+}
 const staffKeys=['frost','fire','void'];
 const isStaff=key=>staffKeys.includes(key);
 const rarityKeys=['common','rare','epic','legendary'];
@@ -529,9 +534,7 @@ function drawGallery(){
  rect(370,25,1520,1030,22,'#101b1dea');text('ENCHANTED ARMORY',1130,62,36,'#ffe3a8',900);
  text('Rarity boosts damage  ·  each weapon has a distinct combat role',1130,100,20,'#cddfcf',600);
  tiers.forEach((tier,i)=>{const x=700+i*307;let r=RARITIES[tier];rect(x-130,123,260,47,9,r.color+'20');text(r.name.toUpperCase()+'  ·  '+r.weight+'%',x,140,20,r.color,800);text('+'+Math.round((r.damageMultiplier-1)*100)+'% damage',x,159,13,r.color,600);});
- const prior=art;art='garden';
  rows.forEach((key,row)=>{const y=222+row*121;text(WEAPONS[key].name,460,y-11,21,'#e5ecdf',700);text(WEAPONS[key].damage+' dmg · '+WEAPONS[key].cooldown+'s',460,y+12,13,'#b8d8c4',600);tiers.forEach((tier,col)=>{const x=700+col*307;rect(x-130,y-47,260,94,9,'#233435aa');glow(x,y,48,RARITIES[tier].color+'28');weaponAura(key,x,y,tier,isStaff(key)?47:67,0,row*.33+col*.8);weapon(key,x,y-6,isStaff(key)?43:63,0,tier);text(damageFor(key,tier)+' dmg',x+90,y+30,13,RARITIES[tier].color,700);});});
- art=prior;
 }
 
 function drawStatusGallery(){
@@ -592,8 +595,11 @@ function draw(){
     c.save();c.globalAlpha=opacity;
     c.translate(WIDTH*(.5+config.offsetX),HEIGHT*(.5+config.offsetY));
     c.scale(config.scale,config.scale);c.translate(-WIDTH/2,-HEIGHT/2);
-    const theme=art==='map'?game.map.theme:art;
-    if(config.showPlatforms)game.map.platforms.forEach(platformData=>platform(platformData,theme));
+    const theme=stageArt(game.map,config.style);
+    if(config.showPlatforms){
+      if(isRetro(theme))drawRetroStage(c,game.map,theme,game.time,richFX());
+      else game.map.platforms.forEach(platformData=>platform(platformData,theme));
+    }
     for(const item of game.items){
       const bob=activeFX()?Math.sin(game.time*3+item.x)*5:0;
       const tier=RARITIES[item.rarity],angle=activeFX()?Math.sin(game.time*2)*.13:0;
@@ -629,9 +635,15 @@ let lastOccupied=-1;
 function frame(now){visualTime=now/1000;acc+=Math.min((now-last)/1000,.12);last=now;while(acc>=1/60){if(!paused&&!gallery&&!statusGallery)game.step(1/60);acc-=1/60;}draw();requestAnimationFrame(frame);}
 requestAnimationFrame(frame);
 if(demo){
-  for(const [key,map] of Object.entries(MAPS))$('map').add(new Option(map.name,key));
+  for(const [key,map] of Object.entries(MAPS)){
+    $('map').add(new Option(map.name,key));
+    if(isRetro(map.theme))$('retro-art').append(new Option(map.name,map.theme));
+  }
   $('map').value=game.config.map;
-  $('art').value=art;
+  const startStyle=query.get('style');
+  if(startStyle==='garden'||isRetro(startStyle))game.config.style=startStyle;
+  $('art').value=game.config.style;
+  document.body.dataset.style=stageArt(game.map,game.config.style);
   for(const [key,weapon] of Object.entries(WEAPONS)){
     if(key!=='fists')$('weapon').add(new Option(weapon.name,key));
   }
@@ -651,8 +663,8 @@ if(demo){
   $('gallery').onclick=()=>inspect(gallery?'':'gallery');
   $('statuses').onclick=()=>inspect(statusGallery?'':'statuses');
   $('killfeed').onchange=event=>game.config.showKillFeed=event.target.checked;
-  $('map').onchange=event=>{game.setMap(event.target.value);plates=[];};
-  $('art').onchange=event=>art=event.target.value;
+  $('map').onchange=event=>configure({map:event.target.value,style:game.config.style});
+  $('art').onchange=event=>configure({map:game.config.map,style:event.target.value});
   $('emotes').onchange=event=>game.config.emoteMode=event.target.value;
   $('pause').onclick=()=>{paused=!paused;$('pause').textContent=paused?'Resume':'Pause';};
   $('spawn').onclick=()=>{
@@ -708,8 +720,14 @@ if(demo){
   setInterval(()=>{for(const f of game.fighters)game.chat({id:f.id,name:f.name});},25000);
 }
 export function configure(settings){
+  if(!settings)return;
   if(settings.map!==game.config.map){game.setMap(settings.map);plates=[];}
-  Object.assign(game.config,settings);
+  Object.assign(game.config,{style:'auto'},settings);
+  if(demo){
+    $('map').value=game.config.map;
+    $('art').value=game.config.style;
+    document.body.dataset.style=stageArt(game.map,game.config.style);
+  }
 }
 
 export function clearArena(){
