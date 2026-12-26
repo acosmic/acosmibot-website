@@ -1,5 +1,5 @@
-import{Arena,WIDTH,HEIGHT,MAPS,WEAPONS,RARITIES,CONDITION_COLORS,damageFor,bowPose,bowAnchor,punchPose}from './engine.js?v=retro1';
-import {drawRetroStage, isRetro, stageArt} from './retro.js?v=retro1';
+import{Arena,WIDTH,HEIGHT,MAPS,WEAPONS,RARITIES,CONDITION_COLORS,damageFor,bowPose,bowAnchor,punchPose}from './engine.js?v=retro2';
+import {drawRetroStage, isRetro, stageArt} from './retro.js?v=retro2';
 import {plateBounds} from './plates.js';
 import {avatar,emoteUrl} from './emotes.js';
 const $=id=>document.getElementById(id);
@@ -358,9 +358,13 @@ function feedName(s,x,y,maxWidth,color,align){
 }
 function killFeed(){
   if(!game.config.showKillFeed)return;
+  const width=440,h=56,step=h+6,margin=28;
+  // Reserve the first two row slots for the streamer's graphics.
+  const x=WIDTH-width-margin,top=margin+2*step;
   game.killFeed.forEach((entry,i)=>{
     const age=game.time-entry.time;if(age>=7)return;
-    const width=440,h=56,x=WIDTH-width-28,y=28+i*62;c.save();c.globalAlpha=Math.min(1,.45+age*4,(7-age)/1.1);
+    const y=top+i*step;
+    c.save();c.globalAlpha=Math.min(1,.45+age*4,(7-age)/1.1);
     rect(x,y,width,h,5,gradient(x,y,x+width,y,['#11182715','#101520e8','#0a101be8']));
     rect(x+width-4,y+3,3,h-6,2,RARITIES[entry.rarity]?.color||'#ff6577');
     feedName(entry.killer||'FALL',x+176,y+25,162,entry.killer?'#95ddff':'#c0c8db','right');
